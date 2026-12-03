@@ -27,7 +27,7 @@ tasks:
       - '!/target/**/*'
       - '!/**/.DS_Store'
       - '!/site/shots/**/*'
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # The README's prose, through Vale (.vale.ini, styles/Millpond). The
   # site's pages are the site's own (site:prose).

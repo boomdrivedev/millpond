@@ -4,7 +4,7 @@ $schema: 'https://moonrepo.dev/schemas/project.json'
 # seams/ holds millpond's side of the seams between the family's tools,
 # what it reads of others' records and what it asks of them. Allium has no
 # formatter, lint or test of its own; its checker is the one check, in the
-# fast tier, run by the allium devenv.nix pins.
+# fast tier and the gate's check-static, run by the allium devenv.nix pins.
 language: 'allium'
 layer: 'configuration'
 
@@ -15,5 +15,5 @@ tasks:
   typecheck:
     command: 'allium check models'
     inputs: ['**/*.allium', '/devenv.nix', '/devenv.lock']
-    tags: [check-fast]
+    tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}

@@ -59,25 +59,30 @@ as the decision that changes it.
 
 Every tool runs through the shell, one command at a time:
 `devenv shell -- <command>`. moon runs the checks, tagged by layer
-(`.moon/workspace.yml`); `.config/sluice.toml` says which layers each
-branch requires:
+(`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`
+alone of every branch, for the projects a candidate affects: no test,
+and no cargo, nix or site build, runs in a gate (the user, 2026-12-03).
+The layer `check-fast` is for agents and people to run by hand:
 
-| layer | what | who requires it |
+| tag | what | who requires it |
 |---|---|---|
-| `check-fast` | the root's format (treefmt), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the site's prose (Vale) and its build | every bolt and main |
+| `check-static` | each project's format, lint and typecheck: the root's format (treefmt); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
+| `check-fast` | the root's format (treefmt), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | no gate |
 
 main and every bolt take changes only through sluice's merge queue,
-which lands a submission once the layers its branch requires pass on
+which lands a submission once the tasks its branch requires pass on
 the combination; nothing is pushed to either by hand.
 
 Run suites through sluice, so the agents on this host take turns under
 its bound: once your work is committed, `sluice exec main` for the
-gate's checks, and while iterating `sluice exec main -- moon run
+gate's checks, and the tasks of each project you changed, the tests
+among them, since no gate runs a test: `sluice exec main -- moon run
 <project>:<task>`. The projects are those `.moon/workspace.yml` lists:
 `millpond` (`crates/millpond`), `site` (`site/`, which
-`.github/workflows/pages.yml` publishes) and
+`.github/workflows/pages.yml` publishes), `models` (`models/`) and
 `root`.
-`devenv shell -- check-fast` runs the fast layer
+`devenv shell -- moon run :#check-static` runs what the gate requires,
+and `devenv shell -- check-fast` the fast layer
 (`moon run :#check-fast`). The site's own notes are `site/README.md`.
 
 ## Commits

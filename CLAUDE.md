@@ -83,7 +83,11 @@ among them, since no gate runs a test: `sluice exec main -- moon run
 `root`.
 `devenv shell -- moon run :#check-static` runs what the gate requires,
 and `devenv shell -- check-fast` the fast layer
-(`moon run :#check-fast`). The site's own notes are `site/README.md`.
+(`moon run :#check-fast`). A project's `test` always runs its whole
+suite and takes no argument after `--`. One test file runs by its
+project's `test-files`, which is never cached, as
+`moon run millpond:test-files -- --test flow`. The site's own notes are
+`site/README.md`.
 
 ## Commits
 

@@ -1,7 +1,7 @@
 -- allium: 3
--- millpond at its seams (millpond 55, B.5, B.7; flume 228). millpond asks
--- flume to launch a kind with an intent as its input, and reads sluice's
--- record to show a landing.
+-- millpond at its seams. millpond asks flume to launch a kind that takes
+-- an intent, with the intent as its input, and shows a landing only as
+-- sluice's record of the place's branch shows it.
 
 -- What millpond reads of flume and sluice. Their models, in their own
 -- repositories, state them; these are the fields millpond relies on.
@@ -40,7 +40,8 @@ rule Routed {
     ensures: Launch(place_name, intent, intent.hash, "millpond")
 }
 
--- An intent shows a landing only from the merge queue's record (55).
+-- An intent shows a landing only from the merge queue's record, never from
+-- where the branch stands.
 rule LandingShown {
     when: s: Submission.status transitions_to landed
     for intent in Intents where hash = s.route:

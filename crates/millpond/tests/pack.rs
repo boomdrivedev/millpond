@@ -1,5 +1,5 @@
-//! millpond held to weir's conformance pack as a host (27, 102; C.1): each
-//! host case of the pack run against the binary through the pack's seam,
+//! millpond held to weir's conformance pack as a host: each host case of
+//! the pack run against the binary through the pack's seam,
 //! `--inbox <repo> --branch inbox --limit <bytes>` and the step's flags,
 //! its printed report and its branch's tip compared by weir-pack.
 

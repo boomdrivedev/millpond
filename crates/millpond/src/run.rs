@@ -1,9 +1,9 @@
-//! A run: one start of one adapter by millpond until it exits (20 to 26,
-//! 30, 78; C.1). It is handed the configuration the settings give it,
-//! checked against its declaration's schema, the secrets its declaration
-//! names from this host's folder and no others, an empty raw place of its
-//! own and the cursor of its last complete run; its lines are taken, and
-//! its cursor and status kept on this host.
+//! A run: one start of one adapter by millpond until it exits. It is
+//! handed the configuration the settings give it, checked against its
+//! declaration's schema, the secrets its declaration names from this
+//! host's folder and no others, an empty raw place of its own and the
+//! cursor of its last complete run; its lines are taken, and its cursor
+//! and status kept on this host.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,8 @@ pub fn declared(path: &Path, name: Option<&str>) -> Result<Option<Declared>, Str
     }))
 }
 
-/// The declaration of the adapter `name` among the host's (C.1 describe).
+/// The declaration of the adapter `name` among the host's: its command,
+/// the schema of its configuration and the secrets it needs.
 pub fn find(host: &HostConfig, name: &str) -> Result<Declared, String> {
     for path in &host.declarations {
         if let Some(found) = declared(path, Some(name))? {
@@ -65,7 +66,8 @@ pub fn find(host: &HostConfig, name: &str) -> Result<Declared, String> {
     ))
 }
 
-/// Runs the adapter as its settings say (20, 21), on this host only (3).
+/// Runs the adapter as the inbox's settings say, refused unless they name
+/// this host as the one it runs on.
 pub fn configured(taker: &Taker, host: &HostConfig, name: &str) -> Result<Report, String> {
     let (_, _, settings) = store::read(&taker.inbox.branch)?;
     let setting = settings
@@ -90,8 +92,9 @@ pub fn configured(taker: &Taker, host: &HostConfig, name: &str) -> Result<Report
 
 /// One run of the declared adapter: refused, with its status saying why,
 /// when its configuration does not fit its schema or a secret it names is
-/// not held here (21); otherwise started with a fresh raw place, its lines
-/// taken, its cursor moved only by a complete run (23, 24).
+/// not held here; otherwise started with a fresh raw place and its lines
+/// taken, each capture kept whether or not the run completes, and its
+/// cursor moved only by a complete run.
 pub fn run(
     taker: &Taker,
     declared: &Declared,

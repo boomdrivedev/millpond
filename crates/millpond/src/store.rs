@@ -1,6 +1,7 @@
 //! The inbox store: the shared branch, read and written by weir's
 //! protocol, every write formed from the inbox read at the tip and checked
-//! there by weir's records (4, 80 to 82; C.2).
+//! there by weir's records, so writes from every host never interleave,
+//! and none is half applied or lost.
 
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ pub fn inbox_at(tip: Option<&Tip>) -> Result<InboxAt, String> {
     InboxAt::read(&files).map_err(|error| error.to_string())
 }
 
-/// The settings at `tip`, read at the version the inbox was (C.2).
+/// The settings at `tip`, read at the version the inbox was.
 pub fn settings_at(tip: Option<&Tip>) -> Result<Settings, String> {
     let text = match tip {
         Some(tip) => tip
@@ -39,8 +40,9 @@ pub fn read(branch: &Branch) -> Result<(Option<Tip>, InboxAt, Settings), String>
 }
 
 /// Writes the branch: `form` gives the write from the inbox at the tip
-/// read, again at each new tip the branch moved to, or none for nothing to
-/// write, or refuses naming why (81).
+/// read, and again at each new tip the branch moved to, so each check it
+/// makes is made again there; it gives none for nothing to write, or
+/// refuses naming why.
 pub fn write(
     branch: &Branch,
     what: &str,
@@ -62,7 +64,7 @@ pub fn write(
     .map_err(|error| error.to_string())
 }
 
-/// Who asks for every write a host makes (50).
+/// Who asks for every write a host makes: millpond, on that host.
 pub fn who(machine: &str) -> String {
     format!("millpond@{machine}")
 }

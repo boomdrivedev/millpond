@@ -1,9 +1,8 @@
 //! The must-work path, end to end through the binary: a release lands
-//! once (9, 27), the family's rule gathers it into its item as it lands
-//! (127 to 130), and at the first tick after the window closes the item is
-//! closed with its brief and sent to a place of the rule's kind through
-//! flume's launch (52, 115, 130, 131; C.5); the place's landing is read
-//! from sluice's record at a later tick (55, 117; C.7).
+//! once, the family's rule gathers it into its item as it lands, and at
+//! the first tick after the window closes the item is closed with its
+//! brief and sent to a place of the rule's kind through flume's launch;
+//! the place's landing is read from sluice's record at a later tick.
 
 mod common;
 
@@ -120,8 +119,9 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
     let item = &items.as_array().unwrap()[0];
     assert_eq!(item["state"], "sent");
     assert_eq!(item["sends"][0]["outcome"], "open");
-    // A second tick sends nothing again (115), and a later release joins
-    // the rule's next item (130).
+    // A second tick sends nothing again, since the item has its send, and
+    // a later release joins the rule's next item, since a closed item
+    // takes no more.
     let again = world.json(&["tick"], "2026-11-19T10:12:00Z", "");
     assert_eq!(again["sent"], serde_json::json!([]));
     assert_eq!(world.out("flume/calls").unwrap().lines().count(), 1);
@@ -160,7 +160,8 @@ fn a_tick_records_the_places_landing_from_sluice() {
     assert_eq!(tick["landed"][0]["item"], ITEM, "{tick}");
     let items = world.json(&["items"], "2026-11-19T10:21:00Z", "");
     assert_eq!(items[0]["sends"][0]["outcome"], "landing main abc1234");
-    // Read once: the next tick reads nothing more (55).
+    // Read once: the landing closes the send, so the next tick reads
+    // nothing more.
     let tick = world.json(&["tick"], "2026-11-19T10:30:30Z", "");
     assert_eq!(tick["landed"], serde_json::json!([]));
 }
@@ -215,7 +216,8 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     assert_eq!(tick["ran"][0]["report"]["complete"], true, "{tick}");
     let status = world.json(&["status"], LANDED_AT, "");
     assert_eq!(status["adapters"]["releases"]["cursor"], "2026-11-19");
-    // Not due again until 10:05; then the same release is held (S2).
+    // Not due again until 10:05; then the same release, offered again, is
+    // held, and nothing is written.
     let tick = world.json(&["tick"], "2026-11-19T10:04:00Z", "");
     assert_eq!(tick["ran"], serde_json::json!([]));
     let report = world.json(&["run", "releases"], "2026-11-19T10:06:00Z", "");

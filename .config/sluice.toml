@@ -11,7 +11,7 @@ toolchain = ["devenv", "print-dev-env"]
 # and submit, signing as sessions with its own key, as sluice's own policy
 # names it. A policy that takes pull requests on a branch names its signers,
 # so the branch's state is on its remote and the host that keeps main on
-# origin takes its pull requests in (sluice record 0125).
+# origin takes its pull requests in.
 [signers.sessions]
 ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxTLpPrka3ei69M/ sluice deneb"
 

@@ -1,8 +1,9 @@
 //! The raw bank on this host: each capture's raw files under
 //! `<bank>/<key>/`, byte for byte, with a cut excerpt's whole text beside
-//! them as `_excerpt` (14 to 16, 19, 83 to 85; C.3). millpond never deletes
-//! what a taken capture names (103); `discard` removes only what was
-//! banked for a capture that was not written.
+//! them as `_excerpt`, so nothing the cut left out is lost. Raw material
+//! stays here and never enters the inbox's records. millpond never deletes
+//! what a taken capture names; `discard` removes only what was banked for
+//! a capture that was not written.
 
 use std::fs;
 use std::io;

@@ -1,5 +1,5 @@
-//! A tick: one pass over an inbox on this host (28, 117, 130; C.1). It
-//! runs every adapter of the inbox that names this host and is due; reads
+//! A tick: one pass over an inbox on this host. It runs every adapter of
+//! the inbox that names this host and is due; reads
 //! the merge queue's record of the branch of each open send to a place,
 //! writing a landing once; and, on the host the settings name for the
 //! policy, closes each rule's item whose window has come, writing its
@@ -55,7 +55,7 @@ pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
 
 /// Runs every adapter that names this host and is due: never run here, or
 /// a time its schedule names has come since its last run, missed times
-/// caught up once (28, 29; C.4).
+/// caught up once.
 fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> {
     let now = clock::zoned();
     let dir = taker.inbox.state_dir();
@@ -110,7 +110,8 @@ fn open_sends(inbox: &InboxAt) -> Vec<(String, String, String)> {
 }
 
 /// Reads sluice's record of each open send's branch, and writes a landing
-/// where the branch's work landed, once (55, 117).
+/// where the branch's work landed, once: the landing closes the send, so
+/// no later tick reads its branch again.
 fn read_landings(
     taker: &Taker,
     settings: &Settings,
@@ -150,8 +151,8 @@ fn read_landings(
 }
 
 /// Closes each rule's item whose window has come: a time the window names
-/// since the item was made, or at once for a rule with no window (130;
-/// weir 129).
+/// since the item was made, the making standing for the window's last
+/// run, or at once for a rule with no window.
 fn close_due(
     taker: &Taker,
     settings: &Settings,
@@ -203,8 +204,9 @@ fn close_due(
 
 /// Sends each closed item of a rule that names a kind, with a brief and no
 /// send yet, to a place of that kind in the rule's repository: the launch
-/// first, then the send's record (52, 53, 115, 130, 131). An item of a
-/// person's turn stays proposed, for a person to send.
+/// first, then the send's record, so no send is recorded before its place
+/// holds the brief. An item of a person's turn stays proposed, for a
+/// person to send.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,

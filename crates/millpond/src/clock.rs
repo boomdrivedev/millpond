@@ -16,7 +16,7 @@ pub fn now() -> Timestamp {
         .unwrap_or_else(Timestamp::now)
 }
 
-/// Now in the machine's time zone, the zone a schedule is read in (C.4).
+/// Now in the machine's time zone, the zone a schedule is read in.
 pub fn zoned() -> Zoned {
     now().to_zoned(zone())
 }

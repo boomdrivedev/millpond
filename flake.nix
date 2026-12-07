@@ -5,7 +5,7 @@
 # tree's, Cargo.toml's [workspace.package]: 0.0.0 on main, and the
 # release's at a release's tag. The binary says the revision it was built
 # from, which this gives it, and the build that made it. recutils' recfix
-# is on its PATH: weir's write protocol holds every record to it (C.2).
+# is on its PATH: weir's write protocol holds every record to it.
 {
   description = "millpond: the inbox for events that should change a repository's work";
 

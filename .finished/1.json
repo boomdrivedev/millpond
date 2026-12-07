@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 1,
+  "branch": "bolt/millponds-comments-say-their-point-plainly",
+  "head": "441509b3cbfbf90c318fee5bbc3989d9984b79de",
+  "from": {
+    "agent": "chore/millponds-comments-say-their-point",
+    "worktree": "chore/millponds-comments-say-their-point",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millponds-comments-say-their-point",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-07T01:18:19Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "c9c6f44a1bd507e604d4a3809580f22e6333bfa7",
+    "on": "fc6cfa3a8b3cbd69dbab976c6d1c3c547d3d4af6",
+    "submissions": [
+      1
+    ]
+  },
+  "result": "passed",
+  "landed_as": "09e3098cdde70234e8b727d38220caa185b27b21",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 26000
+}

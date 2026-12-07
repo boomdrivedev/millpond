@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millponds-comments-say-their-point-plainly",
+  "log": "sluice/log@1",
+  "base": "09e3098cdde70234e8b727d38220caa185b27b21",
+  "verified": true,
+  "covered_by": {
+    "at": "09e3098cdde70234e8b727d38220caa185b27b21",
+    "result": "passed",
+    "ran": 0,
+    "replayed": 5
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "09e3098cdde70234e8b727d38220caa185b27b21",
+  "kept": "2026-12-07T01:19:18Z"
+}

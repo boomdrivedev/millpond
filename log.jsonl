@@ -1,0 +1,21 @@
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:21Z","event":"carried","to":"origin","numbers":{"1":1}}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:26Z","event":"took","by":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:30Z","event":"opened","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","run":0}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:30Z","event":"claimed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","host":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:30Z","event":"testing","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","submissions":[1],"place":"sluice/try/bolt/millponds-comments-say-their-point-plainly/1"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:46Z","event":"running","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","run":0}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"replayed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","task":"millpond:format","hash":"09b9f0c114d8bde8b9a46c13cd91d0780948682581e6eb80f68c0e0ce36b95dc","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"replayed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","task":"millpond:lint","hash":"737b766bc64d16afb2ea00fe195d4bb9d66966864dc83d074cd23c328ea5c698","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"replayed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","task":"millpond:typecheck","hash":"fff0ca590978f31c31112c9166b0444b79c90f690be1379ed46fe698f9acc627","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"replayed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","task":"models:typecheck","hash":"76426652e1feff2bc7fff883dc9d227abc41bf406639d7cbadb51b1a8f5be5d9","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"replayed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","task":"root:format","hash":"b30a37e93a2dcdbb77e269c09a60b23be39a8ea8faa4bafc5f60898a601b493d","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"detail","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","detail":{"took_ms":55,"estimate_ms":791,"changed":["crates/millpond/tests/pack.rs","crates/millpond/src/take.rs","crates/millpond/src/send.rs","Cargo.toml","crates/millpond/src/tick.rs","devenv.nix","models/seams/millpond.allium","flake.nix","crates/millpond/src/items.rs","crates/millpond/src/bank.rs","crates/millpond/src/store.rs","crates/millpond/src/host.rs","crates/millpond/src/lib.rs","crates/millpond/src/clock.rs","crates/millpond/src/settings.rs","crates/millpond/tests/flow.rs",".config/sluice.toml","crates/millpond/tests/common/mod.rs","crates/millpond/src/run.rs","crates/millpond/src/main.rs","crates/millpond/src/state.rs"]}}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"ended","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","run":0}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"result","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","result":"passed"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:52Z","event":"landing","ids":[1],"from":"fc6cfa3a8b3cbd69dbab976c6d1c3c547d3d4af6","to":"09e3098cdde70234e8b727d38220caa185b27b21"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:18:59Z","event":"released","place":"sluice/try/bolt/millponds-comments-say-their-point-plainly/1"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:19:01Z","event":"closed","combination":"c9c6f44a1bd507e604d4a3809580f22e6333bfa7","run":0}
+{"schema":"sluice/log@1","at":"2026-12-07T01:19:04Z","event":"landed","ids":[1],"to":"09e3098cdde70234e8b727d38220caa185b27b21"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:19:06Z","event":"pending","id":1,"notification":"1:landed","why":"no session recorded"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:19:14Z","event":"handed","id":1,"key":"1:landed","by":"inbox","to":"/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millponds-comments-say-their-point"}
+{"schema":"sluice/log@1","at":"2026-12-07T01:19:18Z","event":"confirmed","id":1,"key":"1:landed","reader":"chore/millponds-comments-say-their-point","by":"confirm"}

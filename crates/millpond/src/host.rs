@@ -1,4 +1,4 @@
-//! The host's configuration (C.3): the inboxes this host keeps, the
+//! The host's configuration: the inboxes this host keeps, the
 //! adapters' declarations it can run, where its secrets lie, and its
 //! directories under XDG's.
 
@@ -22,7 +22,9 @@ pub struct HostConfig {
     pub host: Option<String>,
     /// The folder holding one file per secret, named as declared.
     pub secrets: Option<PathBuf>,
-    /// The adapters' declaration files this host can run (C.1 describe).
+    /// The adapters' declaration files this host can run, each giving an
+    /// adapter's command, the schema of its configuration and the secrets
+    /// it needs.
     #[serde(default)]
     pub declarations: Vec<PathBuf>,
     #[serde(default)]
@@ -114,7 +116,7 @@ pub struct Inbox {
 impl Inbox {
     /// The inbox of a configured entry: a local repository's branch where
     /// the repository is a path on this host, else the remote's, through
-    /// the bare cache (C.2, C.3).
+    /// the bare cache.
     pub fn of(entry: &InboxEntry) -> Result<Inbox, String> {
         Ok(Inbox {
             name: entry.name.clone(),
@@ -123,7 +125,8 @@ impl Inbox {
     }
 
     /// An inbox named by its repository and branch on the command line,
-    /// in place of the host's configuration (C.1), named for the
+    /// in place of the host's configuration, as weir's conformance pack
+    /// and a person testing by hand name one, and named for the
     /// repository's path in the host's directories.
     pub fn ad_hoc(repository: &str, name: &str) -> Result<Inbox, String> {
         let hash = content_hash(repository.as_bytes());
@@ -138,14 +141,14 @@ impl Inbox {
         })
     }
 
-    /// The host's raw bank for this inbox (C.3).
+    /// The host's raw bank for this inbox.
     pub fn bank_dir(&self) -> PathBuf {
         xdg("XDG_DATA_HOME", ".local/share")
             .join("millpond")
             .join(&self.name)
     }
 
-    /// The host's per-host state for this inbox (C.3).
+    /// The host's per-host state for this inbox.
     pub fn state_dir(&self) -> PathBuf {
         xdg("XDG_STATE_HOME", ".local/state")
             .join("millpond")

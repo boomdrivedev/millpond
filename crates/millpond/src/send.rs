@@ -1,11 +1,11 @@
-//! A send to a place, by flume (89 to 92; C.5, C.6), and the merge queue's
-//! record of the place's branch, by sluice (93, 94; C.7).
+//! A send to a place, which flume makes and starts, and the merge queue's
+//! record of the place's branch, which sluice keeps.
 //!
 //! The launch is `flume launch` with the rule's kind in the rule's
 //! repository, the place named `<item>--<n>`, the item's brief by
 //! `--brief-file`, its parameters by `--params-file`, the priority the
 //! settings give the rule's level, and a mark naming the inbox, the item,
-//! the send's number and the rule that asked (51, 52, 131). The program is
+//! the send's number and the rule that asked. The program is
 //! `flume` on PATH, or the one `MILLPOND_FLUME` names; the record is read
 //! from `sluice status <base> --all --json` in the repository, or the
 //! program `MILLPOND_SLUICE` names.
@@ -38,7 +38,7 @@ pub struct Launch {
 
 impl Launch {
     /// The send's target as the item's record keeps it: the place, by
-    /// kind and name, in the repository (51).
+    /// kind and name, in the repository.
     pub fn target(&self) -> String {
         target(&self.kind, &self.name, &self.repository)
     }
@@ -113,9 +113,9 @@ pub fn expand(repository: &str) -> PathBuf {
 }
 
 /// The branch the place `name` landed onto and the landing's revision, as
-/// sluice recorded it, or none while it has not landed (55, 93, 94). The
-/// place's branch is `<prefix>/<name>`, its kind's prefix; its submission
-/// is the one from that branch.
+/// sluice recorded it, or none while it has not landed; never inferred
+/// from where the branch stands. The place's branch is `<prefix>/<name>`,
+/// its kind's prefix; its submission is the one from that branch.
 pub fn landed(repository: &str, name: &str) -> Result<Option<(String, String)>, String> {
     let dir = expand(repository);
     let base = default_branch(&dir);

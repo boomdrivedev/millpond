@@ -160,7 +160,7 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
     }
 }
 
-/// A capture of a release as headwater offers one (C.12): its key from its
+/// A capture of a release as headwater offers one: its key from its
 /// Package URL, its notes as raw material and its own excerpt, and its
 /// facts.
 pub fn release_line(name: &str, version: &str, pin: &str, event_at: &str) -> String {

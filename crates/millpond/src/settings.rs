@@ -1,9 +1,9 @@
 //! An inbox's settings, `.config/millpond.toml` at the root of its branch,
-//! read at the version the inbox was read at; millpond never writes them
-//! (2; C.2). The policy and the people list are read by weir's crate as
-//! it reads them (125); millpond adds the checks C.2 gives it: each level a
-//! rule names has its number in `[priorities]`, and a rule that gathers
-//! items has `[policy]` naming the host that closes them.
+//! read at the version the inbox was read at. They are the keeper's, and
+//! millpond never writes them. The policy and the people list are read by
+//! weir's crate as it reads them; millpond adds two checks of its own: each
+//! level a rule names has its number in `[priorities]`, and a rule that
+//! gathers items has `[policy]` naming the host that closes them.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -16,13 +16,15 @@ use weir_policy::{Outcome, People, Policy, Priority};
 /// Where the settings lie on the inbox's branch.
 pub const PATH: &str = ".config/millpond.toml";
 
-/// The limit when the settings give none (C.4).
+/// The limit an own excerpt is cut to, in bytes, when the settings give
+/// none.
 pub const LIMIT: usize = 8192;
 
 /// How old a lock grows before it is stale, when the settings give none.
 pub const LOCK_STALE: Duration = Duration::from_secs(3600);
 
-/// Where an inbox's items go (50).
+/// Where an inbox's items go: to the sends millpond makes, or to a planner
+/// that takes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ItemsGo {
@@ -30,7 +32,8 @@ pub enum ItemsGo {
     Planner,
 }
 
-/// One adapter of the inbox (A.1 3; C.2).
+/// One adapter of the inbox: the one host it runs on, its schedule and its
+/// configuration.
 #[derive(Clone, Debug)]
 pub struct AdapterSetting {
     pub host: String,
@@ -38,14 +41,17 @@ pub struct AdapterSetting {
     pub config: serde_json::Value,
 }
 
-/// The keeper's policy, as the crates read it, with what C.2 adds.
+/// The keeper's policy, as the crates read it, with the host and the
+/// priorities millpond adds.
 #[derive(Clone, Debug)]
 pub struct Keeper {
     pub policy: Policy,
     pub people: People,
-    /// The one host whose tick closes and sends every rule's item (130).
+    /// The one host whose tick closes and sends every rule's item, so no
+    /// item is sent twice.
     pub host: Option<String>,
-    /// Each level's number in flume's order (131).
+    /// Each level's number in flume's order, which a rule's send hands
+    /// flume as the launch's priority.
     pub priorities: BTreeMap<Priority, i64>,
 }
 
@@ -64,7 +70,7 @@ pub struct Settings {
     pub lock_stale: Duration,
     pub adapters: BTreeMap<String, AdapterSetting>,
     /// The policy, or why it is refused: where it is refused no rule runs
-    /// and every signal stays unmoved for curation (125).
+    /// and every signal stays unmoved for curation.
     pub keeper: Result<Keeper, String>,
 }
 
@@ -100,7 +106,7 @@ const FIELDS: [&str; 9] = [
 
 impl Settings {
     /// The settings `text` holds, the defaults where there is none. A
-    /// policy refused leaves the rest of the settings standing (125).
+    /// policy refused leaves the rest of the settings standing.
     pub fn read(text: Option<&str>) -> Result<Settings, String> {
         let Some(text) = text else {
             return Ok(Settings::default());

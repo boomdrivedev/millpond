@@ -1,5 +1,6 @@
 //! What an inbox's records say of its items and signals, read from one
-//! tip, as JSON (45, 49, 64 to 67; A.12). Nothing here writes.
+//! tip, as JSON a program reads. Nothing here writes, runs an adapter or
+//! reaches a source.
 
 use std::collections::BTreeMap;
 
@@ -21,7 +22,8 @@ pub fn names(inbox: &InboxAt) -> Vec<String> {
 }
 
 /// The stated facts of each of the item's signals' captures, one entry
-/// per signal in the order of their event times (C.5).
+/// per signal in the order of their event times: the parameters a rule's
+/// send hands its place, for the kind's stages to read.
 pub fn params(inbox: &InboxAt, item: &str) -> Value {
     let mut entries: Vec<(Option<Timestamp>, String, Value)> = inbox
         .item_signals(item)
@@ -95,7 +97,8 @@ pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
 }
 
 /// Every item with signals, or made from a conclusion, as a listing gives
-/// it; an item left with no signals is left out (114).
+/// it; an item left with no signals is left out, and no other item may
+/// take its name.
 pub fn listing(inbox: &InboxAt) -> Value {
     Value::Array(
         names(inbox)
@@ -111,7 +114,7 @@ pub fn listing(inbox: &InboxAt) -> Value {
     )
 }
 
-/// The count and the oldest event time of unmoved signals by source (67).
+/// The count and the oldest event time of unmoved signals by source.
 pub fn unmoved(inbox: &InboxAt) -> Value {
     let mut by_source: BTreeMap<String, (usize, String)> = BTreeMap::new();
     for unmoved in inbox.unmoved() {

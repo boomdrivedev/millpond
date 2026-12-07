@@ -1,8 +1,9 @@
-//! Taking lines: weir's seven steps (C.1), through an inbox that writes
-//! each capture in one write of the shared branch (104) and the host's
-//! bank, with the keeper's policy read in each capture's write where it
-//! stands (127, 128); and the import, one write of weir's import (60 to
-//! 63, 119, 120).
+//! Taking lines: weir's seven steps, from checking a line to recording
+//! the run, through an inbox that writes each capture in a write of its
+//! own on the shared branch, never holding the branch for the length of a
+//! run, and the host's bank, with the keeper's policy read in each
+//! capture's write where it stands; and the import, one write of weir's
+//! import.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -21,7 +22,8 @@ use crate::settings::Settings;
 use crate::store;
 
 /// The inbox take writes through: each capture one write of the branch,
-/// formed and checked at its tip (9, 104; C.2).
+/// formed and checked at its tip, so the branch holds at most one capture
+/// per key, whatever writes at once.
 struct BranchInbox<'a> {
     branch: &'a Branch,
     held: BTreeSet<Key>,
@@ -58,7 +60,7 @@ pub struct Taker<'a> {
 impl Taker<'_> {
     /// Takes `lines` through the branch's inbox and this host's bank, the
     /// keys the tip holds before the take held, the policy of the settings
-    /// at that tip read in each capture's write where it stands (C.1).
+    /// at that tip read in each capture's write where it stands.
     pub fn take_lines(
         &self,
         lines: &[String],
@@ -83,7 +85,7 @@ impl Taker<'_> {
 
     /// The import of `lines` as one write, formed and checked at the tip:
     /// a line that is no import line refused by its number, and each
-    /// capture the import refuses by its line (60 to 63, 119, 120).
+    /// capture the import refuses by its line.
     pub fn import(&self, lines: &[String]) -> Result<Report, String> {
         let mut refused = Vec::new();
         let mut captures: Vec<ImportedCapture> = Vec::new();
@@ -140,7 +142,8 @@ impl Taker<'_> {
     }
 }
 
-/// The take of a host, given the keeper's policy where it stands (125).
+/// The take of a host, given the keeper's policy where it stands and has
+/// rules; a refused policy runs no rule.
 fn take_with(
     settings: &Settings,
     machine: &str,

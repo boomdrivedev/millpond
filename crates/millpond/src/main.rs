@@ -1,5 +1,5 @@
-//! The `millpond` command line: one caller of the core (64), printing what
-//! a program reads as JSON (65).
+//! The `millpond` command line: one caller of the core, printing what a
+//! program reads as JSON.
 
 use std::io::{self, BufRead};
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ struct Cli {
 }
 
 /// Which inbox: one the host's configuration names, or a repository and
-/// its branch named here in place of it (C.1).
+/// its branch named here in place of it.
 #[derive(Args, Clone)]
 struct Which {
     /// The inbox, by its name in the host's configuration; with --branch,
@@ -48,19 +48,19 @@ struct Which {
 
 #[derive(Subcommand)]
 enum Command {
-    /// The intake: take capture-contract lines on standard input (27), or
+    /// The intake: take capture-contract lines on standard input, or
     /// run a declared adapter (--run) or import (--import), and print
     /// weir-report/1 last
     Land {
         #[command(flatten)]
         which: Which,
-        /// The folder the lines' raw files are in (106)
+        /// The folder the lines' raw files are in
         #[arg(long, conflicts_with_all = ["run", "import"])]
         raw_dir: Option<PathBuf>,
         /// Run the one adapter this declaration file declares, as a run
         #[arg(long, conflicts_with = "import")]
         run: Option<PathBuf>,
-        /// Take weir's import lines on standard input (60 to 63)
+        /// Take weir's import lines on standard input
         #[arg(long)]
         import: bool,
     },

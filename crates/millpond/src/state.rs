@@ -1,8 +1,8 @@
 //! The per-host state: each adapter's cursor and last run's status, one
 //! file per adapter under the inbox's state folder, written whole by
 //! replacing it, and a lock beside it so an adapter never runs twice at
-//! once (22, 26, 86 to 88; C.3). Losing it loses no record of the inbox:
-//! the next run starts with no cursor (25).
+//! once. Losing it loses no record of the inbox: the next run starts with
+//! no cursor.
 
 use std::fs;
 use std::io::Write as _;
@@ -14,17 +14,17 @@ use serde::{Deserialize, Serialize};
 /// One adapter's state on this host.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AdapterState {
-    /// The cursor its last complete run kept (23).
+    /// The cursor its last complete run kept.
     pub cursor: Option<String>,
     pub status: Option<Status>,
 }
 
-/// What an adapter's last run on this host did (26).
+/// What an adapter's last run on this host did.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Status {
     pub ran_at: String,
     pub complete: bool,
-    /// Why it was not run, where it was not (21).
+    /// Why it was not run, where it was not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_run: Option<String>,
     /// The run's `weir-report/1`: what it took, held and refused, and each
@@ -32,7 +32,7 @@ pub struct Status {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<serde_json::Value>,
     /// The last of what the adapter reported when it failed, each secret's
-    /// value taken out (75).
+    /// value taken out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_report: Option<String>,
 }

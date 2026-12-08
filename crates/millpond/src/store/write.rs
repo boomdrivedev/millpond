@@ -314,9 +314,18 @@ mod tests {
             assert_eq!(place, &format!("inbox/items/{ITEM}/sends.rec"));
             assert!(text.contains("place:update:second"), "{text}");
             assert!(!text.contains("place:update:first"), "{text}");
+            // The item holds the first send, so the read passes over the
+            // second, which the write committed all the same.
             let head = read::read(&store).unwrap();
             let sends = &head.inbox.item(ITEM).unwrap().sends;
-            assert_eq!(sends.len(), 2, "{sends:?}");
+            assert_eq!(sends.len(), 1, "{sends:?}");
+            assert_eq!(sends[0].target, "place:update:first:~/a");
+            let over: Vec<(&str, &str)> = head
+                .passed_over
+                .iter()
+                .map(|over| (over.event.as_str(), over.why.as_str()))
+                .collect();
+            assert_eq!(over, [("v1.ItemSent", "the item holds a send")]);
         });
     }
 

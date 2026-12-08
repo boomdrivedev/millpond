@@ -15,7 +15,12 @@ use tokio_util::task::TaskTracker;
 use weir_resident::store::{DriveId, OpenError, OpenStore};
 use weir_resident::sync::Attached;
 
+use weir_resident::health::SyncHealth;
+
 use super::open::{self, store_id, Stores};
+use super::read::{self, Read};
+use super::write::{self, Formed};
+use crate::events::Event;
 
 /// How long an opening waits for another process to let the store go.
 pub const WAIT: Duration = Duration::from_secs(30);
@@ -88,6 +93,117 @@ impl Stores {
             act,
         )
         .await
+    }
+
+    /// Holds `drive`'s store of this host, as [`hold`] opens it, for the
+    /// synchronous code of a command: the store is shut when the [`Held`]
+    /// is shut or dropped.
+    pub fn hold(&self, drive: &DriveId) -> Result<Held<'_>, String> {
+        let store = self.block_on(hold(
+            &self.state,
+            drive,
+            self.accounts.attached(drive),
+            self.tasks(),
+            self.stop(),
+        ))?;
+        Ok(Held {
+            stores: self,
+            store: Some(store),
+        })
+    }
+
+    /// The inbox and the settings at the head of `drive`'s store, the
+    /// store held for the read alone.
+    pub fn read(&self, drive: &DriveId) -> Result<Read, String> {
+        let held = self.hold(drive)?;
+        let read = held.read();
+        held.shut();
+        read
+    }
+}
+
+/// A drive's store held for a command's read or write, each call of it
+/// blocking on the stores' runtime. It shuts the store when it is shut or
+/// dropped, so the store is held no longer than the command's act.
+pub struct Held<'a> {
+    stores: &'a Stores,
+    store: Option<OpenStore>,
+}
+
+impl Held<'_> {
+    fn store(&self) -> &OpenStore {
+        self.store
+            .as_ref()
+            .expect("a held store is open until it is shut")
+    }
+
+    /// The store's id, `millpond_<drive>`.
+    pub fn id(&self) -> &str {
+        self.store().id()
+    }
+
+    /// Each event of the host's copy, in the store's order: its sequence,
+    /// its name and its arguments.
+    pub fn acts(&self) -> Result<Vec<(u64, String, serde_json::Value)>, String> {
+        open::acts(self.store())
+    }
+
+    /// The inbox and the settings at the head of the host's copy.
+    pub fn read(&self) -> Result<Read, String> {
+        read::read(self.store())
+    }
+
+    /// Writes one act, as [`write::write`] forms, checks, commits and
+    /// waits on it.
+    pub fn write<T>(
+        &self,
+        host: &str,
+        at: &str,
+        form: impl FnOnce(&Read) -> Result<(Option<Formed>, T), String>,
+    ) -> Result<T, String> {
+        self.stores
+            .block_on(write::write(self.store(), host, at, form))
+    }
+
+    /// Commits `event` alone, all or none, and waits on it as a write
+    /// does.
+    pub fn commit(&self, event: Event) -> Result<(), String> {
+        self.stores.block_on(async {
+            write::commit(self.store(), event).await?;
+            write::settle(self.store()).await;
+            Ok(())
+        })
+    }
+
+    /// Waits as [`write::settle`] waits, for every event of the host's
+    /// copy.
+    pub fn settle(&self) {
+        self.stores.block_on(write::settle(self.store()));
+    }
+
+    /// The store's sync now, read with no call to the network.
+    pub fn health(&self) -> SyncHealth {
+        self.store().health()
+    }
+
+    /// Shuts the store, so the next opening finds it free.
+    pub fn shut(mut self) {
+        self.end();
+    }
+
+    fn end(&mut self) {
+        if let Some(store) = self.store.take() {
+            // The shut lets the store's own lock go even where LiveStore's
+            // is still held, so the next opening is free whatever it
+            // answers.
+            let _ = self.stores.block_on(store.shut());
+        }
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.end();
     }
 }
 

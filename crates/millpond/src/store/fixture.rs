@@ -8,15 +8,15 @@ use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 use weir_capture::{
-    read_import_line, take as take_lines, Bank, CameIn, Inbox, Key, RawFile, Refusal, RuleOutcome,
-    Take, Taken, Wrote,
+    read_import_line, take as take_lines, Bank, CameIn, Inbox, Key, RawFile, Refusal, Take, Taken,
+    Wrote,
 };
 use weir_policy::{People, Policy};
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Outcome, Write};
 
 use super::read::lay;
-use super::write::{self, Act, Formed, Join};
+use super::write::{self, Act, Formed};
 
 /// The key of sluice 0.97.0's release.
 pub const KEY: &str = "release/github/boomdrivedev/sluice/0.97.0";
@@ -128,21 +128,7 @@ pub fn taken_on(host: &str, name: &str, version: &str, policy: Option<&str>, at:
 
 /// The act of taking `taken` by the intake.
 pub fn act(taken: &Taken) -> Act {
-    let join = taken.rule_move.as_ref().and_then(|rule_move| {
-        let RuleOutcome::Join { item, .. } = &rule_move.outcome else {
-            return None;
-        };
-        Some(Join {
-            signal: format!("{}#1", taken.capture.key),
-            item: item.clone(),
-            rule: rule_move.rule.clone(),
-        })
-    });
-    Act::Take {
-        key: taken.capture.key.to_string(),
-        adapter: None,
-        join,
-    }
+    crate::take::act(taken, None)
 }
 
 /// Takes `taken` into `store` as `host`'s act, through the store's write.

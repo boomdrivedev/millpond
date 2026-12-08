@@ -1,6 +1,6 @@
-//! An inbox's settings, `.config/millpond.toml` at the root of its branch,
-//! read at the version the inbox was read at. They are the keeper's, and
-//! millpond never writes them. The policy and the people list are read by
+//! A drive's inbox's settings, the newest `SettingsSet` of the drive's
+//! store, read at the version the inbox was read at. They are the
+//! keeper's, and millpond never writes settings of its own. The policy and the people list are read by
 //! weir's crate as it reads them; millpond adds two checks of its own: each
 //! level a rule names has its number in `[priorities]`, and a rule that
 //! gathers items has `[policy]` naming the host that closes them.

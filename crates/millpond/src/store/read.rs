@@ -555,7 +555,7 @@ mod tests {
                 .map(|n| vega.take("tool", &format!("1.{n}.0"), Some(FAMILY), &format!("2026-11-19T10:0{}:30Z", n + 1)))
                 .collect();
             let acts = interleave(&a, &b, &order);
-            let read = lay(&acts).map_err(|why| TestCaseError::fail(why))?;
+            let read = lay(&acts).map_err(TestCaseError::fail)?;
             let keys: BTreeSet<String> = first.iter().chain(&second).map(|n| format!("release/github/boomdrivedev/tool/1.{n}.0")).collect();
             let held: BTreeSet<String> = read.inbox.keys().map(|key| key.to_string()).collect();
             prop_assert_eq!(held, keys);

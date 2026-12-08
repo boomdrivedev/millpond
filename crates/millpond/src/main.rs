@@ -9,11 +9,11 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use weir_capture::CameIn;
 
-use millpond::branch;
 use millpond::host::{HostConfig, Inbox};
 use millpond::run;
 use millpond::state;
-use millpond::store::open::Stores;
+use millpond::store::drive::command_drive;
+use millpond::store::open::{store_id, Stores};
 use millpond::take::Taker;
 use millpond::{items, tick};
 
@@ -31,17 +31,12 @@ struct Cli {
     command: Command,
 }
 
-/// Which inbox: one the host's configuration names, or a repository and
-/// its branch named here in place of it.
+/// Which drive's inbox: the drive's store holds it.
 #[derive(Args, Clone)]
 struct Which {
-    /// The inbox, by its name in the host's configuration; with --branch,
-    /// a repository's path or address
+    /// The drive, else MILLPOND_DRIVE, else `local`
     #[arg(long)]
-    inbox: Option<String>,
-    /// The inbox's branch, with --inbox naming its repository
-    #[arg(long)]
-    branch: Option<String>,
+    drive: Option<String>,
     /// The limit in bytes, in place of the settings'
     #[arg(long)]
     limit: Option<usize>,
@@ -126,18 +121,13 @@ fn main() -> ExitCode {
     }
 }
 
-/// The inbox `which` names, this host's configuration, and its machine.
+/// The drive's inbox `which` names, this host's configuration, and its
+/// machine; a drive of no drive's form is refused before anything is read.
 fn reach(which: &Which) -> Result<(Inbox, HostConfig, String), String> {
+    let drive = command_drive(which.drive.as_deref())?;
     let host = HostConfig::load()?;
     let machine = host.machine()?;
-    let inbox = match (&which.inbox, &which.branch) {
-        (Some(repository), Some(branch)) => Inbox::ad_hoc(repository, branch)?,
-        (None, Some(_)) => {
-            return Err("--branch names the branch of the repository --inbox names".into())
-        }
-        (name, None) => Inbox::of(host.inbox(name.as_deref())?)?,
-    };
-    Ok((inbox, host, machine))
+    Ok((Inbox::of(drive), host, machine))
 }
 
 fn stdin_lines() -> Result<Vec<String>, String> {
@@ -148,7 +138,7 @@ fn stdin_lines() -> Result<Vec<String>, String> {
         .map_err(|error| format!("standard input: {error}"))
 }
 
-fn command(command: Command, _stores: &Stores) -> Result<Value, String> {
+fn command(command: Command, stores: &Stores) -> Result<Value, String> {
     match command {
         Command::Land {
             which,
@@ -157,15 +147,16 @@ fn command(command: Command, _stores: &Stores) -> Result<Value, String> {
             import,
         } => {
             let (inbox, host, machine) = reach(&which)?;
-            let (_, _, settings) = branch::read(&inbox.branch)?;
             let taker = Taker {
                 inbox: &inbox,
+                stores,
                 machine: &machine,
-                limit: which.limit.unwrap_or(settings.limit),
+                limit: which.limit,
             };
             let report = if let Some(path) = declaration {
                 let declared = run::declared(&path, None)?
                     .ok_or_else(|| format!("{} declares no adapter", path.display()))?;
+                let settings = taker.settings()?;
                 run::run(
                     &taker,
                     &declared,
@@ -184,35 +175,39 @@ fn command(command: Command, _stores: &Stores) -> Result<Value, String> {
         }
         Command::Run { adapter, which } => {
             let (inbox, host, machine) = reach(&which)?;
-            let (_, _, settings) = branch::read(&inbox.branch)?;
             let taker = Taker {
                 inbox: &inbox,
+                stores,
                 machine: &machine,
-                limit: which.limit.unwrap_or(settings.limit),
+                limit: which.limit,
             };
             let report = run::configured(&taker, &host, &adapter)?;
             Ok(serde_json::from_str(&report.to_json()).map_err(|e| e.to_string())?)
         }
         Command::Tick { which } => {
             let (inbox, host, machine) = reach(&which)?;
-            let (_, _, settings) = branch::read(&inbox.branch)?;
             let taker = Taker {
                 inbox: &inbox,
+                stores,
                 machine: &machine,
-                limit: which.limit.unwrap_or(settings.limit),
+                limit: which.limit,
             };
             tick::tick(&taker, &host)
         }
         Command::Status { which, .. } => {
             let (inbox, _, machine) = reach(&which)?;
-            let (_, at, settings) = branch::read(&inbox.branch)?;
-            let dir = inbox.state_dir();
+            let read = stores.read(&inbox.drive)?;
+            let settings = millpond::settings::Settings::read(
+                read.settings
+                    .as_ref()
+                    .map(|recorded| recorded.text.as_str()),
+            )?;
             let adapters: serde_json::Map<String, Value> = settings
                 .adapters
                 .iter()
                 .filter(|(_, setting)| setting.host == machine)
                 .map(|(name, _)| {
-                    let kept = state::read(&dir, name);
+                    let kept = state::read(&inbox.state, name);
                     (
                         name.clone(),
                         json!({"cursor": kept.cursor, "status": kept.status}),
@@ -224,17 +219,18 @@ fn command(command: Command, _stores: &Stores) -> Result<Value, String> {
                 Err(why) => json!({"refused": why}),
             };
             Ok(json!({
-                "inbox": inbox.name,
+                "drive": inbox.drive.as_str(),
+                "store": store_id(&inbox.drive),
                 "host": machine,
                 "adapters": adapters,
                 "policy": policy,
-                "unmoved": items::unmoved(&at),
+                "unmoved": items::unmoved(&read.inbox),
             }))
         }
         Command::Items { which, .. } => {
             let (inbox, _, _) = reach(&which)?;
-            let (_, at, _) = branch::read(&inbox.branch)?;
-            Ok(items::listing(&at))
+            let read = stores.read(&inbox.drive)?;
+            Ok(items::listing(&read.inbox))
         }
     }
 }

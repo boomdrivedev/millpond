@@ -1,5 +1,5 @@
-//! What an inbox's records say of its items and signals, read from one
-//! tip, as JSON a program reads. Nothing here writes, runs an adapter or
+//! What an inbox's records say of its items and signals, read at one head
+//! of the drive's store, as JSON a program reads. Nothing here writes, runs an adapter or
 //! reaches a source.
 
 use std::collections::BTreeMap;

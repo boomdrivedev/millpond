@@ -1,13 +1,11 @@
-//! The host's configuration: the inboxes this host keeps, the
-//! adapters' declarations it can run, where its secrets lie, and its
-//! directories under XDG's.
+//! The host's configuration: the adapters' declarations it can run, where
+//! its secrets lie, and its folders for a drive under XDG's.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde::Deserialize;
-use weir_branch::Branch;
-use weir_capture::content_hash;
+use weir_resident::store::DriveId;
 
 /// The variable naming the host's configuration file in place of
 /// `$XDG_CONFIG_HOME/millpond/config.toml`.
@@ -87,95 +85,32 @@ impl HostConfig {
         }
         Ok(short.to_string())
     }
-
-    /// The inbox named `name`, or the only one where none is named.
-    pub fn inbox(&self, name: Option<&str>) -> Result<&InboxEntry, String> {
-        match name {
-            Some(name) => self
-                .inbox
-                .iter()
-                .find(|entry| entry.name == name)
-                .ok_or_else(|| format!("this host keeps no inbox named `{name}`")),
-            None => match self.inbox.as_slice() {
-                [only] => Ok(only),
-                [] => Err("this host keeps no inbox: name one with --inbox <repository> --branch <branch>, or list it in the host's configuration".into()),
-                _ => Err("this host keeps several inboxes: name one with --inbox <name>".into()),
-            },
-        }
-    }
 }
 
-/// An inbox as a command reaches it: its name, for the host's
-/// directories, and its shared branch.
+/// A drive's inbox as a command reaches it on this host: the drive, whose
+/// store holds the inbox's records, and the host's folders for it, which
+/// hold what stays on the host that took a capture or runs an adapter
+/// (millponds-raw-bank-and-each-adapters-state-stay-on-their-host).
 #[derive(Clone, Debug)]
 pub struct Inbox {
-    pub name: String,
-    pub branch: Branch,
+    pub drive: DriveId,
+    /// The raw bank, `$XDG_DATA_HOME/millpond/<drive>/`.
+    pub bank: PathBuf,
+    /// Each adapter's cursor, status and lock,
+    /// `$XDG_STATE_HOME/millpond/adapters/<drive>/`, apart from the stores'
+    /// folder.
+    pub state: PathBuf,
 }
 
 impl Inbox {
-    /// The inbox of a configured entry: a local repository's branch where
-    /// the repository is a path on this host, else the remote's, through
-    /// the bare cache.
-    pub fn of(entry: &InboxEntry) -> Result<Inbox, String> {
-        Ok(Inbox {
-            name: entry.name.clone(),
-            branch: branch(&entry.repository, &entry.branch, &entry.name)?,
-        })
-    }
-
-    /// An inbox named by its repository and branch on the command line,
-    /// in place of the host's configuration, as weir's conformance pack
-    /// and a person testing by hand name one, and named for the
-    /// repository's path in the host's directories.
-    pub fn ad_hoc(repository: &str, name: &str) -> Result<Inbox, String> {
-        let hash = content_hash(repository.as_bytes());
-        let short: String = hash
-            .trim_start_matches("sha256:")
-            .chars()
-            .take(12)
-            .collect();
-        Ok(Inbox {
-            name: format!("inbox-{short}"),
-            branch: branch(repository, name, &short)?,
-        })
-    }
-
-    /// The host's raw bank for this inbox.
-    pub fn bank_dir(&self) -> PathBuf {
-        xdg("XDG_DATA_HOME", ".local/share")
+    /// The inbox of `drive`, its folders under XDG's.
+    pub fn of(drive: DriveId) -> Inbox {
+        let bank = xdg("XDG_DATA_HOME", ".local/share")
             .join("millpond")
-            .join(&self.name)
+            .join(drive.as_str());
+        let state = xdg("XDG_STATE_HOME", ".local/state")
+            .join("millpond/adapters")
+            .join(drive.as_str());
+        Inbox { drive, bank, state }
     }
-
-    /// The host's per-host state for this inbox.
-    pub fn state_dir(&self) -> PathBuf {
-        xdg("XDG_STATE_HOME", ".local/state")
-            .join("millpond")
-            .join(&self.name)
-    }
-}
-
-fn branch(repository: &str, name: &str, cache: &str) -> Result<Branch, String> {
-    let path = Path::new(repository);
-    if path.exists() {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(path)
-            .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
-            .output()
-            .map_err(|error| format!("git could not be run: {error}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "{repository} is no git repository: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        let git_dir = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        return Ok(Branch::local(name, git_dir));
-    }
-    let cache = xdg("XDG_CACHE_HOME", ".cache")
-        .join("millpond/git")
-        .join(format!("{cache}.git"));
-    Ok(Branch::remote(name, cache, repository))
 }

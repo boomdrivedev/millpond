@@ -14,10 +14,10 @@ license = "MIT"
 [workspace.dependencies]
 # The family's shared crates, which millpond takes as an external standard
 # and keeps no rule of its own beside: the capture contract, the inbox's
-# records, the shared-branch write protocol, the cadence, the policy and
-# the conformance pack, at one revision of weir's main, 76604699, the
-# landing of `bolt/a-host-downloads-a-drives-files-through-weir`, which
-# boom and timber take too, moved together when weir changes.
+# records, the cadence, the policy and the conformance pack, at one
+# revision of weir's main, 76604699, the landing of
+# `bolt/a-host-downloads-a-drives-files-through-weir`, which boom and
+# timber take too, moved together when weir changes.
 weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-signals = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-branch = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }

@@ -1,11 +1,12 @@
-// Lines into git, raw files on the host. One adapter run prints a line and
-// writes a transcript; millpond banks the transcript on the host and commits
-// the capture, with a pointer to it, into the inbox. The push carries the
-// commit to GitHub, and the transcript never leaves the host.
+// Lines into the store, raw files on the host. One adapter run prints a line
+// and writes a transcript; millpond banks the transcript on the host and
+// records the capture, with a pointer to it, as one event of the drive's
+// store. The sync carries the event to the cloud, and the transcript never
+// leaves the host.
 //
 // Timeline, percent of a 12 s loop:
-//   4-28 the run prints and writes · 28-44 bank, record, point, commit
-//   50-62 push · 62-96 hold
+//   4-28 the run prints and writes · 28-44 bank, record, point, one event
+//   50-62 sync · 62-96 hold
 import { Diagram, type Layout } from './kit';
 
 const T = 12;
@@ -99,7 +100,7 @@ export function lines(layout: Layout) {
     add(`<path class="edge" d="M110,180 V222" stroke-width="1.5"/>`);
     add(`<text class="m xxs" x="118" y="206">a cursor line</text>`);
     add(`<rect class="box2" x="24" y="222" width="172" height="86" rx="6"/>`);
-    add(`<text class="hd" x="36" y="240">RUN STATE · NOT IN GIT</text>`);
+    add(`<text class="hd" x="36" y="240">RUN STATE · THIS HOST</text>`);
     add(`<text class="m xxs" x="36" y="260">cursor</text>`);
     add(`<text class="t mono xxs ${d.show('cur0', 0, 26)}" x="84" y="260">…16T09:00Z</text>`);
     add(`<text class="ac mono xxs ${d.show('cur1', 26, 96)}" x="84" y="260">…16T15:00Z</text>`);
@@ -118,11 +119,11 @@ export function lines(layout: Layout) {
   // The inbox and the raw bank.
   const I = g.inbox;
   add(`<rect class="box2" x="${I.x}" y="${I.y}" width="${I.w}" height="${I.h}" rx="8"/>`);
-  add(`<text class="hd" x="${I.x + 12}" y="${I.y + 16}">${n ? 'THE INBOX · GIT' : 'THE INBOX · A GIT CHECKOUT'}</text>`);
+  add(`<text class="hd" x="${I.x + 12}" y="${I.y + 16}">${n ? 'THE DRIVE’S STORE' : 'THE INBOX · THE DRIVE’S STORE'}</text>`);
   const B = g.bank;
   add(`<rect class="box2" x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}" rx="8"/>`);
-  add(`<text class="hd" x="${B.x + 12}" y="${B.y + 16}">${n ? 'THE RAW BANK' : 'THE RAW BANK · NEVER IN GIT'}</text>`);
-  if (n) add(`<text class="m xxs" x="${B.x + 12}" y="${B.y + 30}">never in git</text>`);
+  add(`<text class="hd" x="${B.x + 12}" y="${B.y + 16}">${n ? 'THE RAW BANK' : 'THE RAW BANK · NEVER SYNCED'}</text>`);
+  if (n) add(`<text class="m xxs" x="${B.x + 12}" y="${B.y + 30}">never synced</text>`);
 
   // The line, in flight: small, one per event.
   const R = g.record;
@@ -186,22 +187,22 @@ export function lines(layout: Layout) {
   d.rule('.ptrline{fill:none;stroke:var(--dg-accent);stroke-width:1.5;stroke-dasharray:120}');
   add(`<text class="ac xxs ${d.show('ptrl', 38, 96)}" x="${g.pointerLabel.x}" y="${g.pointerLabel.y}">the pointer</text>`);
 
-  // The inbox's log: one commit for the capture.
+  // The store's log: one event for the capture.
   const L = g.log;
   add(`<line class="edge" x1="${L.x}" y1="${L.y}" x2="${L.x + 46}" y2="${L.y}" stroke-width="1.5"/>`);
   add(`<circle class="dot" cx="${L.x + 6}" cy="${L.y}" r="4"/><circle class="dot" cx="${L.x + 26}" cy="${L.y}" r="4"/>`);
   add(`<circle class="commit ${d.show('cm', 40, 96)}" cx="${L.x + 46}" cy="${L.y}" r="5.5"/>`);
   d.rule('.commit{fill:var(--dg-accent)}');
-  add(`<text class="ac xxs ${d.show('cml', 41, 96)}" x="${L.x + 58}" y="${L.y + 4}">${n ? 'a commit' : 'capture meeting/wispr/7c1e04'}</text>`);
+  add(`<text class="ac xxs ${d.show('cml', 41, 96)}" x="${L.x + 58}" y="${L.y + 4}">${n ? 'an event' : 'capture meeting/wispr/7c1e04'}</text>`);
 
-  // GitHub, off the host.
+  // The cloud, off the host.
   const G = g.gh;
   add(`<rect class="box2" x="${G.x}" y="${G.y}" width="${G.w}" height="${G.h}" rx="8"/>`);
-  add(`<text class="hd" x="${G.x + 12}" y="${G.y + 16}">GITHUB</text>`);
-  add(`<text class="m xxs" x="${G.x + 12}" y="${G.y + 32}">${n ? 'the inbox’s remote' : 'the remote'}</text>`);
+  add(`<text class="hd" x="${G.x + 12}" y="${G.y + 16}">THE CLOUD</text>`);
+  add(`<text class="m xxs" x="${G.x + 12}" y="${G.y + 32}">${n ? 'the drive’s object' : 'the store’s object'}</text>`);
   add(`<path class="edge" d="${g.push}" stroke-width="1.5"/>`);
-  add(`<text class="m xxs" x="${g.pushLabel.x}" y="${g.pushLabel.y}"${n ? '' : ' text-anchor="middle"'}>push</text>`);
-  // The commit travels across the host's edge.
+  add(`<text class="m xxs" x="${g.pushLabel.x}" y="${g.pushLabel.y}"${n ? '' : ' text-anchor="middle"'}>sync</text>`);
+  // The event travels across the host's edge.
   const pushFrom = { x: L.x + 46, y: L.y };
   const GR = g.ghRecord;
   d.fly('pk', pushFrom.x - (GR.x + 4), pushFrom.y - (GR.y + 4), 50, 51, 60, 61);
@@ -218,24 +219,24 @@ export function lines(layout: Layout) {
       `<path class="nevp" d="M${X.x - 3.5},${X.y - 3.5} l7,7 M${X.x + 3.5},${X.y - 3.5} l-7,7"/></g>`,
   );
   d.rule('.nevc{fill:var(--dg-bg);stroke:var(--dg-bad);stroke-width:1.5} .nevp{stroke:var(--dg-bad);stroke-width:1.75;stroke-linecap:round}');
-  add(`<text class="bad xxs ${d.show('nevl', 52, 96, 0.25)}" x="${g.neverLabel.x}" y="${g.neverLabel.y}"${n ? '' : ' text-anchor="middle"'}>${n ? 'never pushed' : 'never pushed'}</text>`);
+  add(`<text class="bad xxs ${d.show('nevl', 52, 96, 0.25)}" x="${g.neverLabel.x}" y="${g.neverLabel.y}"${n ? '' : ' text-anchor="middle"'}>${n ? 'never synced' : 'never synced'}</text>`);
   if (!n) {
     add(`<text class="m xxs ${d.show('ghn', 62, 96)}" x="${G.x + 12}" y="${G.y + 124}">the meeting’s words</text>`);
-    add(`<text class="m xxs ${d.show('ghn2', 62, 96)}" x="${G.x + 12}" y="${G.y + 138}">never reach GitHub</text>`);
+    add(`<text class="m xxs ${d.show('ghn2', 62, 96)}" x="${G.x + 12}" y="${G.y + 138}">stay on the host</text>`);
   } else {
     add(`<text class="m xxs ${d.show('ghn', 62, 96)}" x="${G.x + G.w - 12}" y="${G.y + 56}" text-anchor="end">the meeting’s words</text>`);
-    add(`<text class="m xxs ${d.show('ghn2', 62, 96)}" x="${G.x + G.w - 12}" y="${G.y + 70}" text-anchor="end">never reach GitHub</text>`);
+    add(`<text class="m xxs ${d.show('ghn2', 62, 96)}" x="${G.x + G.w - 12}" y="${G.y + 70}" text-anchor="end">stay on the host</text>`);
   }
 
   return d.render({
     id: n ? 'ln' : 'lw',
     width: g.W,
     height: g.H,
-    title: 'Lines go into git, raw files stay on the host',
+    title: 'Lines go into the store, raw files stay on the host',
     desc:
       'One run of eddy’s wispr part prints one capture line on standard output and writes the meeting’s transcript, 2.4 MB, into its raw directory. ' +
-      'millpond banks the transcript in the raw bank on this host, writes the capture into the inbox’s git checkout with a pointer of the form host:path, ' +
-      'and commits it. The push carries the commit, 0.6 KB, to GitHub. The transcript is never pushed, so the meeting’s words never reach GitHub.',
+      'millpond banks the transcript in the raw bank on this host, and records the capture, with a pointer of the form host:path, as one event of the drive’s store. ' +
+      'The sync carries the event, 0.6 KB, to the store’s object in the cloud. The transcript is never synced, so the meeting’s words stay on the host.',
     still: 92,
   });
 }

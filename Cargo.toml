@@ -49,6 +49,9 @@ livestore-sync = { git = "https://github.com/afterthought/livestore-contrib", re
 # The runtime the store runs on, which main builds, at the version and
 # with the features weir takes.
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time"] }
+# The tasks a store's opening runs on and their stop, at the version
+# weir-resident takes.
+tokio-util = { version = "0.7", features = ["rt"] }
 clap = { version = "4", features = ["derive"] }
 # Each input's table of wrong cases compares each answer as a snapshot
 # (wrong-input-is-one-table-of-cases-for-each-input), reading the cases

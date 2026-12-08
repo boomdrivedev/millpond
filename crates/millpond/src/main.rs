@@ -13,6 +13,7 @@ use millpond::branch;
 use millpond::host::{HostConfig, Inbox};
 use millpond::run;
 use millpond::state;
+use millpond::store::open::Stores;
 use millpond::take::Taker;
 use millpond::{items, tick};
 
@@ -97,7 +98,23 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match command(cli.command) {
+    // The process's one runtime, its flavour chosen here
+    // (the-runtime-flavour-is-chosen-in-main-and-tests-pause-tokios-clock):
+    // the drive's store runs on its threads while main's thread blocks on
+    // each of the store's calls.
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("millpond: the runtime could not be built: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let stores = Stores::new(runtime.handle().clone());
+    match command(cli.command, &stores) {
         Ok(value) => {
             println!("{value}");
             ExitCode::SUCCESS
@@ -131,7 +148,7 @@ fn stdin_lines() -> Result<Vec<String>, String> {
         .map_err(|error| format!("standard input: {error}"))
 }
 
-fn command(command: Command) -> Result<Value, String> {
+fn command(command: Command, _stores: &Stores) -> Result<Value, String> {
     match command {
         Command::Land {
             which,

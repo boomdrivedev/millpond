@@ -11,11 +11,10 @@ use weir_capture::CameIn;
 
 use millpond::host::{HostConfig, Inbox};
 use millpond::run;
-use millpond::state;
 use millpond::store::drive::command_drive;
-use millpond::store::open::{store_id, Stores};
+use millpond::store::open::Stores;
 use millpond::take::Taker;
-use millpond::{clock, items, settings, tick};
+use millpond::{clock, items, settings, status, tick};
 
 const VERSION: &str = concat!(
     "revision ",
@@ -216,36 +215,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
         }
         Command::Status { which, .. } => {
             let (inbox, _, machine) = reach(&which)?;
-            let read = stores.read(&inbox.drive)?;
-            let settings = settings::Settings::read(
-                read.settings
-                    .as_ref()
-                    .map(|recorded| recorded.text.as_str()),
-            )?;
-            let adapters: serde_json::Map<String, Value> = settings
-                .adapters
-                .iter()
-                .filter(|(_, setting)| setting.host == machine)
-                .map(|(name, _)| {
-                    let kept = state::read(&inbox.state, name);
-                    (
-                        name.clone(),
-                        json!({"cursor": kept.cursor, "status": kept.status}),
-                    )
-                })
-                .collect();
-            let policy = match &settings.keeper {
-                Ok(keeper) => json!({"rules": keeper.policy.rules().len(), "host": keeper.host}),
-                Err(why) => json!({"refused": why}),
-            };
-            Ok(json!({
-                "drive": inbox.drive.as_str(),
-                "store": store_id(&inbox.drive),
-                "host": machine,
-                "adapters": adapters,
-                "policy": policy,
-                "unmoved": items::unmoved(&read.inbox),
-            }))
+            status::status(stores, &inbox, &machine)
         }
         Command::Settings { drive, set, .. } => {
             let (inbox, _, machine) = reach_drive(drive.as_deref())?;

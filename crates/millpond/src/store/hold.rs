@@ -16,6 +16,7 @@ use weir_resident::store::{DriveId, OpenError, OpenStore};
 use weir_resident::sync::Attached;
 
 use weir_resident::health::SyncHealth;
+use weir_resident::sync::Backend;
 
 use super::open::{self, store_id, Stores};
 use super::read::{self, Read};
@@ -179,6 +180,11 @@ impl Held<'_> {
     /// copy.
     pub fn settle(&self) {
         self.stores.block_on(write::settle(self.store()));
+    }
+
+    /// The store's backend, which does not change while it is open.
+    pub fn backend(&self) -> &Backend {
+        self.store().backend()
     }
 
     /// The store's sync now, read with no call to the network.

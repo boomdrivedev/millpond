@@ -3,6 +3,7 @@
 //! Rust (each-stores-events-have-one-schema-and-one-generator).
 
 pub mod drive;
+pub mod hold;
 pub mod open;
 
 /// The versions of millpond's store that the cloud speaks, each one of

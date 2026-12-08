@@ -3,8 +3,12 @@
 //! Rust (each-stores-events-have-one-schema-and-one-generator).
 
 pub mod drive;
+#[cfg(test)]
+pub(crate) mod fixture;
 pub mod hold;
 pub mod open;
+pub mod read;
+pub mod write;
 
 /// The versions of millpond's store that the cloud speaks, each one of
 /// [`crate::events::VERSIONS`], listed apart from the versions the schema holds:

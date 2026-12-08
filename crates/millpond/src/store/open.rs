@@ -297,7 +297,7 @@ pub fn acts(store: &OpenStore) -> Result<Vec<(u64, String, Value)>, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use livestore_schema::EventInput;
     use weir_resident::health::SyncHealth;
     use weir_resident::kit::{self, Kit, Setup};
@@ -307,7 +307,11 @@ mod tests {
     use crate::events::Event;
     use crate::store::drive::{local, LOCAL};
 
-    async fn opened(kit: &Kit, drive: &DriveId, attached: Option<Attached>) -> OpenStore {
+    pub(crate) async fn opened(
+        kit: &Kit,
+        drive: &DriveId,
+        attached: Option<Attached>,
+    ) -> OpenStore {
         open(
             kit.state(),
             drive,

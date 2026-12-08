@@ -1,0 +1,352 @@
+//! A write to the drive's store: weir's operation forms it from the inbox
+//! read at the head of the host's copy and checks it there, and millpond
+//! commits it as one event that carries the records weir formed, in weir's
+//! text, by their place
+//! (millponds-inbox-is-weirs-records-laid-in-its-stores-order). Where the
+//! store has a backend, a command that wrote waits for its events to reach
+//! the cloud before it shuts the store
+//! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
+
+use std::time::Duration;
+
+use tokio::time::Instant;
+use weir_resident::health::SyncHealth;
+use weir_resident::store::OpenStore;
+use weir_signals::{InboxAt, Place, Write};
+
+use super::read::{self, appends, Read};
+use crate::events::{v1, Event};
+
+/// How long a command waits for the host's copy to have no event waiting
+/// on the cloud before it shuts the store.
+pub const PUSH_WAIT: Duration = Duration::from_secs(30);
+
+/// How long the wait for the push sleeps between its looks at the sync.
+const LOOK: Duration = Duration::from_millis(250);
+
+/// The move by which a capture's rule joined its own signal to the rule's
+/// item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Join {
+    pub signal: String,
+    pub item: String,
+    pub rule: String,
+}
+
+/// The act an event records, with what it names: each but its host, its
+/// time and its records.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// A capture taken by a run of `adapter`, or by the intake.
+    Take {
+        key: String,
+        adapter: Option<String>,
+        join: Option<Join>,
+    },
+    /// Captures imported by weir's import.
+    Import { keys: Vec<String> },
+    /// A rule's item closed at its window.
+    Close { item: String, rule: String },
+    /// An item's send, by its number, to its target.
+    Send {
+        item: String,
+        send: i64,
+        target: String,
+    },
+    /// A send's landing, onto `branch` as `revision`.
+    Land {
+        item: String,
+        send: i64,
+        branch: String,
+        revision: String,
+    },
+}
+
+/// What a write formed at the head: its act and weir's write.
+#[derive(Clone, Debug)]
+pub struct Formed {
+    pub act: Act,
+    pub write: Write,
+}
+
+/// The records of `write`, formed at `head`, each by its place: the
+/// records added after the head's text where weir appends there, which
+/// weir's check holds to begin with it, and the place's whole text
+/// elsewhere.
+pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<v1::RecordsItem>, String> {
+    write
+        .files
+        .iter()
+        .map(|(path, text)| {
+            let append = matches!(Place::of(path), Some(Ok(place)) if appends(&place));
+            let text = if append {
+                let before = head.files().get(path).map(String::as_str).unwrap_or("");
+                text.strip_prefix(before)
+                    .ok_or_else(|| format!("`{path}` does not begin with the head's text"))?
+            } else {
+                text.as_str()
+            };
+            Ok(v1::RecordsItem {
+                place: path.clone(),
+                text: text.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// The event that records `act`, made by `host` at `at`, carrying
+/// `records`.
+pub fn event(act: Act, host: &str, at: &str, records: Vec<v1::RecordsItem>) -> Event {
+    let (host, at, records) = (
+        v1::Host(host.to_string()),
+        v1::At(at.to_string()),
+        v1::Records(records),
+    );
+    match act {
+        Act::Take { key, adapter, join } => Event::CaptureTaken(v1::CaptureTaken {
+            adapter,
+            at,
+            host,
+            join: join.map(|join| v1::CaptureTakenJoin {
+                item: v1::Item(join.item),
+                rule: v1::Rule(join.rule),
+                signal: join.signal,
+            }),
+            key: v1::Key(key),
+            records,
+        }),
+        Act::Import { keys } => Event::CapturesImported(v1::CapturesImported {
+            at,
+            host,
+            keys: keys.into_iter().map(v1::Key).collect(),
+            records,
+        }),
+        Act::Close { item, rule } => Event::ItemClosed(v1::ItemClosed {
+            at,
+            host,
+            item: v1::Item(item),
+            records,
+            rule: v1::Rule(rule),
+        }),
+        Act::Send { item, send, target } => Event::ItemSent(v1::ItemSent {
+            at,
+            host,
+            item: v1::Item(item),
+            records,
+            send: v1::Send(send),
+            target,
+        }),
+        Act::Land {
+            item,
+            send,
+            branch,
+            revision,
+        } => Event::SendLanded(v1::SendLanded {
+            at,
+            branch,
+            host,
+            item: v1::Item(item),
+            records,
+            revision,
+            send: v1::Send(send),
+        }),
+    }
+}
+
+/// Commits `event` to `store` alone, all or none, once it passes its
+/// check.
+pub async fn commit(store: &OpenStore, event: Event) -> Result<(), String> {
+    let input = event
+        .input()
+        .map_err(|refused| format!("the event {} is refused: {refused}", event.name()))?;
+    store
+        .commit(vec![input])
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Writes `store`: `form` gives the write and its act from the inbox read
+/// at the head of the host's copy, or none for nothing to write, with its
+/// answer; the write is checked at the head, committed as one event of its
+/// act made by `host` at `at`, and waited on as [`settle`] waits.
+pub async fn write<T>(
+    store: &OpenStore,
+    host: &str,
+    at: &str,
+    form: impl FnOnce(&Read) -> Result<(Option<Formed>, T), String>,
+) -> Result<T, String> {
+    let head = read::read(store)?;
+    let (formed, answer) = form(&head)?;
+    if let Some(Formed { act, write }) = formed {
+        head.inbox
+            .check(&write)
+            .map_err(|refused| refused.to_string())?;
+        let records = records(&head.inbox, &write)?;
+        commit(store, event(act, host, at, records)).await?;
+        settle(store).await;
+    }
+    Ok(answer)
+}
+
+/// Waits, where `store` has a backend, until no event of the host's copy
+/// waits on the cloud, for up to [`PUSH_WAIT`]; an event still waiting
+/// then stays on the host's copy for a later sync.
+pub async fn settle(store: &OpenStore) {
+    let until = Instant::now() + PUSH_WAIT;
+    while let SyncHealth::Cloud(sync) = store.health() {
+        if sync.waiting == 0 || Instant::now() >= until {
+            return;
+        }
+        tokio::time::sleep(LOOK).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use weir_attach::{HostKey, KeyError, KeyName, KeyStore};
+    use weir_resident::kit::{self, Kit, Setup};
+
+    use super::*;
+    use crate::store::drive::local;
+    use crate::store::fixture::{self, ITEM, KEY};
+    use crate::store::open::{self, acts, tests::attach, Accounts};
+    use crate::store::write;
+
+    /// A credential store that holds no key, so a sync token is never
+    /// asked of the cloud and the store never connects.
+    struct NoKey;
+
+    impl KeyStore for NoKey {
+        fn keep(&self, _: &KeyName, _: &HostKey) -> Result<(), KeyError> {
+            Ok(())
+        }
+
+        fn read(&self, _: &KeyName) -> Result<Option<HostKey>, KeyError> {
+            Ok(None)
+        }
+    }
+
+    async fn opened(kit: &Kit) -> OpenStore {
+        open::open(
+            kit.state(),
+            &local(),
+            None,
+            kit.tasks().tracker(),
+            kit.tasks().token().child_token(),
+        )
+        .await
+        .unwrap()
+    }
+
+    /// The records of the store's last event, by place.
+    fn last_records(store: &OpenStore) -> (String, Vec<(String, String)>) {
+        let acts = acts(store).unwrap();
+        let (_, name, args) = acts.last().unwrap().clone();
+        let records = args["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| {
+                (
+                    record["place"].as_str().unwrap().to_string(),
+                    record["text"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        (name, records)
+    }
+
+    #[test]
+    fn a_takes_event_carries_its_capture_and_its_signals() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit).await;
+            let taken = fixture::taken("sluice", "0.97.0", None);
+            fixture::take(&store, "deneb", &taken).await;
+            let (name, records) = last_records(&store);
+            assert_eq!(name, "v1.CaptureTaken");
+            let places: Vec<&str> = records.iter().map(|(place, _)| place.as_str()).collect();
+            assert_eq!(
+                places,
+                [
+                    format!("inbox/captures/{KEY}/capture.rec"),
+                    format!("inbox/captures/{KEY}/signals.rec"),
+                ]
+            );
+            let (_, _, args) = acts(&store).unwrap().remove(0);
+            assert_eq!(args["key"], KEY);
+            assert_eq!(args["host"], "deneb");
+            assert_eq!(args["join"], serde_json::Value::Null);
+            assert_eq!(args["adapter"], serde_json::Value::Null);
+        });
+    }
+
+    #[test]
+    fn a_sends_event_carries_only_the_record_it_adds() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit).await;
+            fixture::closed_item(&store).await;
+            for (n, target, at) in [
+                (1, "place:update:first:~/a", "2026-11-19T10:11:00Z"),
+                (2, "place:update:second:~/a", "2026-11-19T10:12:00Z"),
+            ] {
+                write::write(&store, "deneb", at, |head| {
+                    let write = head
+                        .inbox
+                        .send(&[ITEM], target, at)
+                        .map_err(|refused| refused.to_string())?;
+                    let act = Act::Send {
+                        item: ITEM.into(),
+                        send: n,
+                        target: target.into(),
+                    };
+                    Ok((Some(Formed { act, write }), ()))
+                })
+                .await
+                .unwrap();
+            }
+            let (name, records) = last_records(&store);
+            assert_eq!(name, "v1.ItemSent");
+            assert_eq!(records.len(), 1, "{records:?}");
+            let (place, text) = &records[0];
+            assert_eq!(place, &format!("inbox/items/{ITEM}/sends.rec"));
+            assert!(text.contains("place:update:second"), "{text}");
+            assert!(!text.contains("place:update:first"), "{text}");
+            let head = read::read(&store).unwrap();
+            let sends = &head.inbox.item(ITEM).unwrap().sends;
+            assert_eq!(sends.len(), 2, "{sends:?}");
+        });
+    }
+
+    #[test]
+    fn a_write_whose_backend_never_confirms_returns_after_the_wait() {
+        kit::run(Setup::default(), |kit| async move {
+            let accounts = Accounts::with_keys(&kit.state().join("accounts"), Arc::new(NoKey));
+            attach(accounts.folder(), "acc-a", &["family"]);
+            let drive = weir_resident::store::DriveId::new("family").unwrap();
+            let store = open::open(
+                kit.state(),
+                &drive,
+                accounts.attached(&drive),
+                kit.tasks().tracker(),
+                kit.tasks().token().child_token(),
+            )
+            .await
+            .unwrap();
+            let began = Instant::now();
+            let taken = fixture::taken("sluice", "0.97.0", None);
+            fixture::take(&store, "deneb", &taken).await;
+            let waited = began.elapsed();
+            assert!(waited >= PUSH_WAIT, "{waited:?}");
+            assert!(waited < PUSH_WAIT + Duration::from_secs(1), "{waited:?}");
+            match store.health() {
+                SyncHealth::Cloud(sync) => {
+                    assert!(!sync.connected);
+                    assert_eq!(sync.waiting, 1);
+                }
+                SyncHealth::NoBackend => panic!("the store has no backend"),
+            }
+        });
+    }
+}

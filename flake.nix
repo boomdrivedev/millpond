@@ -4,8 +4,10 @@
 # built by the compiler the checks ran with. The package's version is the
 # tree's, Cargo.toml's [workspace.package]: 0.0.0 on main, and the
 # release's at a release's tag. The binary says the revision it was built
-# from, which this gives it, and the build that made it. recutils' recfix
-# is on its PATH: weir's write protocol holds every record to it.
+# from, which this gives it, and the build that made it. Its records are
+# events of the drive's store, so the package puts neither recutils nor
+# git on its PATH; it reads a repository's default branch for sluice with
+# the host's git where the PATH holds one, else takes `main`.
 {
   description = "millpond: the inbox for events that should change a repository's work";
 
@@ -68,14 +70,23 @@
               "-p"
               "millpond"
             ];
-            nativeBuildInputs = [ pkgs.makeWrapper ];
-            postInstall = ''
-              wrapProgram $out/bin/millpond --prefix PATH : ${
-                pkgs.lib.makeBinPath [
-                  pkgs.recutils
-                  pkgs.git
-                ]
-              }
+            # bindgen's libclang and C headers from nixpkgs, on Linux alone,
+            # as sluice's package takes them. LiveStore's crates turn on
+            # rusqlite's `session` feature, which turns on libsqlite3-sys's
+            # `buildtime_bindgen`, so bindgen runs at each build, and in the
+            # sandbox on Linux it finds no libclang without the hook.
+            nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              platform.bindgenHook
+            ];
+            # SQLite built from its crate's own source, as a cargo build in
+            # the devenv shell builds it, as boom's package does:
+            # libsqlite3-sys's bundled SQLite, which rusqlite's `bundled`
+            # feature asks for. nixpkgs' cargoSetupHook sets the variable to
+            # 1 before configure, to take a system SQLite that this package
+            # does not give, so it is set to 0 after it. No crate of the
+            # build links AWS-LC.
+            postConfigure = ''
+              export LIBSQLITE3_SYS_USE_PKG_CONFIG=0
             '';
             # The tests run in the devenv shell, through moon.
             doCheck = false;

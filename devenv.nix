@@ -143,9 +143,6 @@ in
     pkgs.git
     pkgs.jq
     proto
-    # GNU recutils: weir's write protocol holds every record to `recfix`
-    # before it lands, and the crate's tests run it.
-    pkgs.recutils
     vale
     allium
     pkgs.bun

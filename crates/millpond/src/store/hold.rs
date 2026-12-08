@@ -215,10 +215,12 @@ impl Drop for Held<'_> {
 
 #[cfg(test)]
 mod tests {
+    use weir_capture::Key;
     use weir_resident::kit::{self, Setup};
 
     use super::*;
     use crate::store::drive::local;
+    use crate::store::fixture;
 
     #[test]
     fn a_second_opening_waits_and_opens_once_the_first_shuts() {
@@ -242,6 +244,42 @@ mod tests {
             assert!(waited >= Duration::from_secs(5), "{waited:?}");
             assert!(waited < WAIT, "{waited:?}");
             assert_eq!(second.id(), "millpond_local");
+        });
+    }
+
+    #[test]
+    fn a_second_take_lands_once_the_first_shuts_and_the_inbox_holds_both() {
+        kit::run(Setup::default(), |kit| async move {
+            let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
+            let drive = local();
+            let first = hold(kit.state(), &drive, None, tasks, stop).await.unwrap();
+            fixture::take(&first, "deneb", &fixture::taken("sluice", "0.97.0", None)).await;
+            let began = Instant::now();
+            let (shut, second) = tokio::join!(
+                async {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    first.shut().await
+                },
+                holding(kit.state(), &drive, None, tasks, stop, async |store| {
+                    let taken = fixture::taken("boom", "0.40.0", None);
+                    fixture::take(store, "vega", &taken).await;
+                    Ok(Instant::now())
+                }),
+            );
+            shut.unwrap();
+            let taken_at = second.unwrap();
+            let waited = taken_at - began;
+            assert!(waited >= Duration::from_secs(5), "{waited:?}");
+            assert!(waited < WAIT, "{waited:?}");
+            let read = holding(kit.state(), &drive, None, tasks, stop, async |store| {
+                read::read(store)
+            })
+            .await
+            .unwrap();
+            for key in [fixture::KEY, "release/github/boomdrivedev/boom/0.40.0"] {
+                assert!(read.inbox.holds(&Key::parse(key).unwrap()), "{key}");
+            }
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
         });
     }
 

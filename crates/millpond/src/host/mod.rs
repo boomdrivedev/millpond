@@ -1,7 +1,7 @@
 //! The host's configuration: the adapters' declarations it can run, where
 //! its secrets lie, and its folders for a drive under XDG's.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::Deserialize;
@@ -25,23 +25,6 @@ pub struct HostConfig {
     /// it needs.
     #[serde(default)]
     pub declarations: Vec<PathBuf>,
-    #[serde(default)]
-    pub inbox: Vec<InboxEntry>,
-}
-
-/// One inbox this host keeps: its name, its repository, and its branch.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct InboxEntry {
-    pub name: String,
-    /// A local repository's path, or a remote's address.
-    pub repository: String,
-    #[serde(default = "default_branch")]
-    pub branch: String,
-}
-
-fn default_branch() -> String {
-    "inbox".to_string()
 }
 
 /// One XDG base directory, or its default under `$HOME`.
@@ -61,12 +44,25 @@ impl HostConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|| xdg("XDG_CONFIG_HOME", ".config").join("millpond/config.toml"));
         match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
-            }
+            Ok(text) => HostConfig::read(&text, &path),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(HostConfig::default()),
             Err(error) => Err(format!("{}: {error}", path.display())),
         }
+    }
+
+    /// The host's configuration that `text`, the file at `path`, holds. A
+    /// file that names `inbox` is refused naming it: a drive's inbox is
+    /// millpond's store for the drive, which a command names with
+    /// `--drive`, and no host's file names an inbox.
+    pub fn read(text: &str, path: &Path) -> Result<HostConfig, String> {
+        let at = path.display();
+        let table: toml::Table = toml::from_str(text).map_err(|error| format!("{at}: {error}"))?;
+        if table.contains_key("inbox") {
+            return Err(format!(
+                "{at}: `inbox` is no field of the host's configuration: a drive's inbox is millpond's store for the drive, which --drive names"
+            ));
+        }
+        toml::from_str(text).map_err(|error| format!("{at}: {error}"))
     }
 
     /// This machine's name: the configuration's, or its short hostname.
@@ -112,5 +108,41 @@ impl Inbox {
             .join("millpond/adapters")
             .join(drive.as_str());
         Inbox { drive, bank, state }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each case of `wrong/`, a host's configuration file with one kind of
+    /// refusal or one that reads, its answer compared with its snapshot
+    /// (wrong-input-is-one-table-of-cases-for-each-input).
+    #[test]
+    fn each_host_configuration_answers_as_its_snapshot() {
+        insta::with_settings!({ prepend_module_to_snapshot => false }, {
+            insta::glob!("wrong/*.toml", |path| {
+                let text = std::fs::read_to_string(path).unwrap();
+                let answer = match HostConfig::read(&text, Path::new("config.toml")) {
+                    Ok(config) => format!(
+                        "reads: host {:?}, secrets {:?}, declarations {:?}",
+                        config.host, config.secrets, config.declarations
+                    ),
+                    Err(why) => format!("refused: {why}"),
+                };
+                insta::assert_snapshot!(answer);
+            });
+        });
+    }
+
+    #[test]
+    fn a_drives_inbox_has_its_folders_under_xdgs() {
+        let inbox = Inbox::of(DriveId::new("family").unwrap());
+        assert!(inbox.bank.ends_with("millpond/family"), "{:?}", inbox.bank);
+        assert!(
+            inbox.state.ends_with("millpond/adapters/family"),
+            "{:?}",
+            inbox.state
+        );
     }
 }

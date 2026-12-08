@@ -1,8 +1,10 @@
-//! The must-work path, end to end through the binary: a release lands
-//! once, the family's rule gathers it into its item as it lands, and at
-//! the first tick after the window closes the item is closed with its
+//! The must-work path, end to end through the binary, over the drive
+//! `local`'s store in scratch state and configuration folders: a release
+//! lands once, the family's rule gathers it into its item as it lands, and
+//! at the first tick after the window closes the item is closed with its
 //! brief and sent to a place of the rule's kind through flume's launch;
-//! the place's landing is read from sluice's record at a later tick.
+//! the place's landing is read from sluice's record at a later tick. The
+//! settings are recorded with `millpond settings --set`.
 
 use crate::common::{family_settings, release_line, write_notes, World};
 use serde_json::Value;
@@ -121,6 +123,8 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
     // a later release joins the rule's next item, since a closed item
     // takes no more.
     let again = world.json(&["tick"], "2026-11-19T10:12:00Z", "");
+    assert_eq!(again["drive"], "local");
+    assert_eq!(again["closed"], serde_json::json!([]));
     assert_eq!(again["sent"], serde_json::json!([]));
     assert_eq!(world.out("flume/calls").unwrap().lines().count(), 1);
     write_notes(&raw, "timber", "0.10.0");
@@ -214,10 +218,92 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     assert_eq!(tick["ran"][0]["report"]["complete"], true, "{tick}");
     let status = world.json(&["status"], LANDED_AT, "");
     assert_eq!(status["adapters"]["releases"]["cursor"], "2026-11-19");
+    let kept = world.path("home/state/millpond/adapters/local/releases.json");
+    assert!(kept.exists(), "{}", kept.display());
     // Not due again until 10:05; then the same release, offered again, is
     // held, and nothing is written.
     let tick = world.json(&["tick"], "2026-11-19T10:04:00Z", "");
     assert_eq!(tick["ran"], serde_json::json!([]));
     let report = world.json(&["run", "releases"], "2026-11-19T10:06:00Z", "");
     assert_eq!(report["held"], 1);
+}
+
+#[test]
+fn a_landed_release_reads_back_in_items_and_status() {
+    let world = World::new("");
+    let raw = world.path("raw");
+    write_notes(&raw, "sluice", "0.97.0");
+    world.json(
+        &["land", "--raw-dir", raw.to_str().unwrap()],
+        LANDED_AT,
+        &release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z"),
+    );
+    let store = world.path("home/state/millpond/stores/millpond_local");
+    assert!(store.is_dir(), "{}", store.display());
+    assert_eq!(
+        world.json(&["items", "--json"], LANDED_AT, ""),
+        serde_json::json!([])
+    );
+    let status = world.json(&["status", "--json"], LANDED_AT, "");
+    assert_eq!(status["drive"], "local");
+    assert_eq!(status["store"], "millpond_local");
+    assert_eq!(status["sync"], serde_json::json!({"backend": null}));
+    assert_eq!(status["unmoved"]["release"]["count"], 1);
+    assert_eq!(status["passed_over"], serde_json::json!([]));
+}
+
+#[test]
+fn the_newest_settings_stand_and_set_the_limit() {
+    let world = World::new("limit = 4096\n");
+    world.set_settings("limit = 2048\n");
+    let settings = world.json(&["settings", "--json"], LANDED_AT, "");
+    assert_eq!(settings["drive"], "local");
+    assert_eq!(settings["recorded"]["text"], "limit = 2048\n");
+    assert_eq!(settings["recorded"]["host"], crate::common::HOST);
+    assert_eq!(settings["settings"]["limit"], 2048);
+    let refused = world.millpond(
+        &[
+            "settings",
+            "--set",
+            world.path("missing.toml").to_str().unwrap(),
+        ],
+        LANDED_AT,
+        "",
+    );
+    assert!(!refused.status.success());
+    // An excerpt of 3000 bytes is cut under the limit of 2048 the settings
+    // give, and its whole text is banked beside the raw files.
+    let raw = world.path("raw");
+    write_notes(&raw, "sluice", "0.97.0");
+    let mut line: Value = serde_json::from_str(&release_line(
+        "sluice",
+        "0.97.0",
+        "0.95.1",
+        "2026-11-19T09:58:00Z",
+    ))
+    .unwrap();
+    line["capture"]["excerpt"]["text"] = Value::String(format!("{}\n", "x".repeat(3000)));
+    world.json(
+        &["land", "--raw-dir", raw.to_str().unwrap()],
+        LANDED_AT,
+        &line.to_string(),
+    );
+    let whole =
+        world.path("home/data/millpond/local/release/github/boomdrivedev/sluice/0.97.0/_excerpt");
+    assert!(whole.exists(), "{}", whole.display());
+}
+
+#[test]
+fn an_inbox_named_on_the_command_line_is_refused() {
+    let world = World::new("");
+    let output = world.millpond(
+        &["land", "--inbox", "~/inbox.git", "--branch", "inbox"],
+        LANDED_AT,
+        &release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z"),
+    );
+    assert!(!output.status.success());
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("--inbox"), "{said}");
+    let status = world.json(&["status", "--json"], LANDED_AT, "");
+    assert_eq!(status["unmoved"], serde_json::json!({}));
 }

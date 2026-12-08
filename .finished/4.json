@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 4,
+  "branch": "bolt/millponds-inbox-lives-in-its-store",
+  "head": "61bead78eec8d1c58a281e98fc8f2f889103f085",
+  "from": {
+    "agent": "change/millpond-keeps-each-drives-inbox-in-its-store",
+    "worktree": "change/millpond-keeps-each-drives-inbox-in-its-store",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millpond-keeps-each-drives-inbox-in-its-store",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T17:11:20Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "a5e18a4b4f2be1d9b765502f88f24f324fe250a3",
+    "on": "f592d656816c84c6b37177ce5df0b5f7c8adeade",
+    "submissions": [
+      4
+    ]
+  },
+  "result": "passed",
+  "landed_as": "597cb1e817413e03529b1ec7d29247a1758b9411",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 44000
+}

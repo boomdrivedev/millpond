@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 2,
+  "branch": "bolt/millponds-inbox-lives-in-its-store",
+  "head": "0ed98482d9dfd73533e6f8151c7c57482c561759",
+  "from": {
+    "agent": "boomdrive-planner",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-08T13:52:33Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "fc404706ba4daf5c1176073577f672f9dabf54c4",
+    "on": "a683bba6b2f8cb1197b657fb801d7e89fa35ad4e",
+    "submissions": [
+      2
+    ]
+  },
+  "result": "passed",
+  "landed_as": "f592d656816c84c6b37177ce5df0b5f7c8adeade",
+  "trace": "00-9276dbabb28df878ac26478f36e0c808-d178ea13132b4ddb-01",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 29000
+}

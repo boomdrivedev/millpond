@@ -1,11 +1,12 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
 # millpond's crate: the core and the command line, one task per check, each
-# run from the workspace root. Its tests run the binary against scratch
-# repositories, weir's conformance pack among them, with recfix from
-# devenv.nix's recutils, and a fake flume and sluice. The format, lint and
-# typecheck are tagged check-static too, which the gate requires; the
-# tests run by hand, since no gate runs a test.
+# run from the workspace root. Its unit tests open the drive's store in a
+# scratch state folder; its binary tier, the one test program
+# tests/end_to_end, runs the binary in scratch state folders, weir's
+# conformance pack among them, with a fake flume and sluice. The format,
+# lint and typecheck are tagged check-static too, which the gate requires;
+# the tests run by hand, since no gate runs a test.
 language: 'rust'
 
 tasks:
@@ -49,8 +50,9 @@ tasks:
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # No layer, never cached and never run in CI: it runs the test targets
-  # named after `--`, `moon run millpond:test-files -- --test flow`, for a
-  # place at work, and is no check (.moon/workspace.yml).
+  # and tests named after `--`, `moon run millpond:test-files -- --test
+  # end_to_end flow::`, for a place at work, and is no check
+  # (.moon/workspace.yml).
   test-files:
     command: 'cargo test -p millpond'
     options: {cache: false, runInCI: false, runFromWorkspaceRoot: true}

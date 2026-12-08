@@ -4,9 +4,7 @@
 //! brief and sent to a place of the rule's kind through flume's launch;
 //! the place's landing is read from sluice's record at a later tick.
 
-mod common;
-
-use common::{family_settings, release_line, write_notes, World};
+use crate::common::{family_settings, release_line, write_notes, World};
 use serde_json::Value;
 
 const LANDED_AT: &str = "2026-11-19T10:03:00Z";
@@ -208,7 +206,7 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     let mut settings = family_settings("boomdrive-update", &world.path("target-repo"));
     settings.push_str(&format!(
         "\n[adapters.releases]\nhost = \"{}\"\nschedule = \"*/5 * * * *\"\n",
-        common::HOST
+        crate::common::HOST
     ));
     world.seed(&[(".config/millpond.toml", &settings)]);
     let tick = world.json(&["tick"], LANDED_AT, "");

@@ -24,6 +24,10 @@
     # the README's diagram is written from it (`bun run readme-diagram`).
     "site/**"
     "docs/diagrams/**"
+    # The store's events, the Rust weir's generator writes from schema/,
+    # which millpond:schema-generated compares byte for byte with what weir
+    # writes, so no formatter rewrites it.
+    "crates/millpond/src/events/**"
     # Build outputs and caches.
     "target/**"
     ".devenv/**"

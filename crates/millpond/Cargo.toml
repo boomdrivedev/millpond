@@ -24,6 +24,9 @@ weir-cadence.workspace = true
 # events are written in, on tokio.
 weir-resident.workspace = true
 weir-attach.workspace = true
+# The check of each event against its version, which the generated events
+# call.
+weir-instance.workspace = true
 livestore.workspace = true
 livestore-schema.workspace = true
 livestore-sync.workspace = true

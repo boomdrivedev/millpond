@@ -1578,6 +1578,7 @@ dependencies = [
  "weir-branch",
  "weir-cadence",
  "weir-capture",
+ "weir-instance",
  "weir-pack",
  "weir-policy",
  "weir-resident",

@@ -17,10 +17,10 @@ use weir_capture::{
 use weir_signals::ImportedCapture;
 
 use crate::bank::FolderBank;
+use crate::branch;
 use crate::clock;
 use crate::host::Inbox;
 use crate::settings::Settings;
-use crate::store;
 
 /// The inbox take writes through: each capture one write of the branch,
 /// formed and checked at its tip, so the branch holds at most one capture
@@ -40,7 +40,7 @@ impl TakeInbox for BranchInbox<'_> {
     fn write(&mut self, taken: &Taken) -> Result<Wrote, Refusal> {
         let what = format!("take {}", taken.capture.key);
         let mut held = false;
-        store::write(self.branch, &what, self.who, self.stale_after, |inbox| {
+        branch::write(self.branch, &what, self.who, self.stale_after, |inbox| {
             held = inbox.holds(&taken.capture.key);
             if held {
                 return Ok(None);
@@ -73,9 +73,9 @@ impl Taker<'_> {
         raw_dir: Option<&Path>,
         came_in: CameIn,
     ) -> Result<Report, String> {
-        let (_, inbox, settings) = store::read(&self.inbox.branch)?;
+        let (_, inbox, settings) = branch::read(&self.inbox.branch)?;
         let held = inbox.keys().cloned().collect();
-        let who = store::who(self.machine);
+        let who = branch::who(self.machine);
         let mut writer = BranchInbox {
             branch: &self.inbox.branch,
             held,
@@ -109,13 +109,13 @@ impl Taker<'_> {
                 }),
             }
         }
-        let (_, _, settings) = store::read(&self.inbox.branch)?;
+        let (_, _, settings) = branch::read(&self.inbox.branch)?;
         let now = clock::offset();
         let mut imported = None;
-        store::write(
+        branch::write(
             &self.inbox.branch,
             "import",
-            &store::who(self.machine),
+            &branch::who(self.machine),
             settings.lock_stale,
             |inbox| {
                 let done = inbox

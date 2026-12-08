@@ -12,10 +12,10 @@ use std::process::{Command, Stdio};
 use weir_capture::declaration::CAPTURE_CONFIG;
 use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
 
+use crate::branch;
 use crate::clock;
 use crate::host::HostConfig;
 use crate::state::{self, AdapterState, Status};
-use crate::store;
 use crate::take::Taker;
 
 /// How many lines of what a failed adapter reported its status keeps.
@@ -69,7 +69,7 @@ pub fn find(host: &HostConfig, name: &str) -> Result<Declared, String> {
 /// Runs the adapter as the inbox's settings say, refused unless they name
 /// this host as the one it runs on.
 pub fn configured(taker: &Taker, host: &HostConfig, name: &str) -> Result<Report, String> {
-    let (_, _, settings) = store::read(&taker.inbox.branch)?;
+    let (_, _, settings) = branch::read(&taker.inbox.branch)?;
     let setting = settings
         .adapters
         .get(name)

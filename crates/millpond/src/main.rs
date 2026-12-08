@@ -9,10 +9,10 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use weir_capture::CameIn;
 
+use millpond::branch;
 use millpond::host::{HostConfig, Inbox};
 use millpond::run;
 use millpond::state;
-use millpond::store;
 use millpond::take::Taker;
 use millpond::{items, tick};
 
@@ -140,7 +140,7 @@ fn command(command: Command) -> Result<Value, String> {
             import,
         } => {
             let (inbox, host, machine) = reach(&which)?;
-            let (_, _, settings) = store::read(&inbox.branch)?;
+            let (_, _, settings) = branch::read(&inbox.branch)?;
             let taker = Taker {
                 inbox: &inbox,
                 machine: &machine,
@@ -167,7 +167,7 @@ fn command(command: Command) -> Result<Value, String> {
         }
         Command::Run { adapter, which } => {
             let (inbox, host, machine) = reach(&which)?;
-            let (_, _, settings) = store::read(&inbox.branch)?;
+            let (_, _, settings) = branch::read(&inbox.branch)?;
             let taker = Taker {
                 inbox: &inbox,
                 machine: &machine,
@@ -178,7 +178,7 @@ fn command(command: Command) -> Result<Value, String> {
         }
         Command::Tick { which } => {
             let (inbox, host, machine) = reach(&which)?;
-            let (_, _, settings) = store::read(&inbox.branch)?;
+            let (_, _, settings) = branch::read(&inbox.branch)?;
             let taker = Taker {
                 inbox: &inbox,
                 machine: &machine,
@@ -188,7 +188,7 @@ fn command(command: Command) -> Result<Value, String> {
         }
         Command::Status { which, .. } => {
             let (inbox, _, machine) = reach(&which)?;
-            let (_, at, settings) = store::read(&inbox.branch)?;
+            let (_, at, settings) = branch::read(&inbox.branch)?;
             let dir = inbox.state_dir();
             let adapters: serde_json::Map<String, Value> = settings
                 .adapters
@@ -216,7 +216,7 @@ fn command(command: Command) -> Result<Value, String> {
         }
         Command::Items { which, .. } => {
             let (inbox, _, _) = reach(&which)?;
-            let (_, at, _) = store::read(&inbox.branch)?;
+            let (_, at, _) = branch::read(&inbox.branch)?;
             Ok(items::listing(&at))
         }
     }

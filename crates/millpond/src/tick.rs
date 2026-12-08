@@ -12,6 +12,7 @@ use weir_cadence::is_due;
 use weir_policy::Outcome as RuleOutcome;
 use weir_signals::{InboxAt, Outcome};
 
+use crate::branch;
 use crate::clock;
 use crate::host::HostConfig;
 use crate::items;
@@ -19,13 +20,12 @@ use crate::run;
 use crate::send::{self, Launch};
 use crate::settings::{ItemsGo, Settings};
 use crate::state;
-use crate::store;
 use crate::take::Taker;
 
 /// One tick, and what it did, as JSON.
 pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
-    let (_, _, settings) = store::read(&taker.inbox.branch)?;
+    let (_, _, settings) = branch::read(&taker.inbox.branch)?;
     let ran = run_due(taker, host, &settings);
     let landed = read_landings(taker, &settings, &mut errors)?;
     let (closed, sent, policy) = match &settings.keeper {
@@ -117,7 +117,7 @@ fn read_landings(
     settings: &Settings,
     errors: &mut Vec<String>,
 ) -> Result<Vec<Value>, String> {
-    let (_, inbox, _) = store::read(&taker.inbox.branch)?;
+    let (_, inbox, _) = branch::read(&taker.inbox.branch)?;
     let mut landed = Vec::new();
     for (item, target, sent_at) in open_sends(&inbox) {
         let Some((_, name, repository)) = send::place_of(&target) else {
@@ -127,10 +127,10 @@ fn read_landings(
             Ok(None) => {}
             Ok(Some((onto, revision))) => {
                 let outcome = Outcome::Landing(format!("{onto} {revision}"));
-                let written = store::write(
+                let written = branch::write(
                     &taker.inbox.branch,
                     &format!("record {item}'s landing"),
-                    &store::who(taker.machine),
+                    &branch::who(taker.machine),
                     settings.lock_stale,
                     |inbox| {
                         inbox
@@ -161,7 +161,7 @@ fn close_due(
     let Ok(keeper) = &settings.keeper else {
         return Ok(Vec::new());
     };
-    let (_, inbox, _) = store::read(&taker.inbox.branch)?;
+    let (_, inbox, _) = branch::read(&taker.inbox.branch)?;
     let now = clock::zoned();
     let mut closed = Vec::new();
     for name in items::names(&inbox) {
@@ -182,10 +182,10 @@ fn close_due(
             continue;
         }
         let closed_at = clock::stamp();
-        let written = store::write(
+        let written = branch::write(
             &taker.inbox.branch,
             &format!("close {name}"),
-            &store::who(taker.machine),
+            &branch::who(taker.machine),
             settings.lock_stale,
             |inbox| {
                 inbox
@@ -215,7 +215,7 @@ fn send_closed(
     let Ok(keeper) = &settings.keeper else {
         return Ok(Vec::new());
     };
-    let (_, inbox, _) = store::read(&taker.inbox.branch)?;
+    let (_, inbox, _) = branch::read(&taker.inbox.branch)?;
     let mut sent = Vec::new();
     for name in items::names(&inbox) {
         let Some(at) = inbox.item(&name) else {
@@ -263,10 +263,10 @@ fn send_closed(
         };
         let target = launch.target();
         let sent_at = clock::stamp();
-        let written = store::write(
+        let written = branch::write(
             &taker.inbox.branch,
             &format!("send {name} to {}", launch.name),
-            &store::who(taker.machine),
+            &branch::who(taker.machine),
             settings.lock_stale,
             |inbox| {
                 inbox

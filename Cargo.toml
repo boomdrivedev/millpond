@@ -31,6 +31,9 @@ weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7
 # `schema/`, with no weir binary and no Node.
 weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+# weir's one check of an event against the file of its version, which the
+# Rust that weir writes from `schema/` calls.
+weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 # A host's attachment to the cloud: the accounts' host.toml, which names
 # the drives whose stores sync, and the host's key the sync's tokens are
 # asked with (a-hosts-attachment-lies-in-flumes-configuration-folder).

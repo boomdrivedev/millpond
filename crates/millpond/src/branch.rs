@@ -1,7 +1,8 @@
-//! The inbox store: the shared branch, read and written by weir's
-//! protocol, every write formed from the inbox read at the tip and checked
-//! there by weir's records, so writes from every host never interleave,
-//! and none is half applied or lost.
+//! The shared branch, read and written by weir's protocol, every write
+//! formed from the inbox read at the tip and checked there by weir's
+//! records, so writes from every host never interleave, and none is half
+//! applied or lost. It stands until every command reads and writes the
+//! drive's store.
 
 use std::time::Duration;
 

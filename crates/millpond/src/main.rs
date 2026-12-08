@@ -15,7 +15,7 @@ use millpond::state;
 use millpond::store::drive::command_drive;
 use millpond::store::open::{store_id, Stores};
 use millpond::take::Taker;
-use millpond::{items, tick};
+use millpond::{clock, items, settings, tick};
 
 const VERSION: &str = concat!(
     "revision ",
@@ -89,6 +89,20 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// The drive's settings as recorded, or, with --set, record a file's
+    /// settings whole
+    Settings {
+        /// The drive, else MILLPOND_DRIVE, else `local`
+        #[arg(long)]
+        drive: Option<String>,
+        /// Record this file's text whole as the drive's settings, once they
+        /// read
+        #[arg(long)]
+        set: Option<PathBuf>,
+        /// Print JSON (the only form)
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -124,7 +138,13 @@ fn main() -> ExitCode {
 /// The drive's inbox `which` names, this host's configuration, and its
 /// machine; a drive of no drive's form is refused before anything is read.
 fn reach(which: &Which) -> Result<(Inbox, HostConfig, String), String> {
-    let drive = command_drive(which.drive.as_deref())?;
+    reach_drive(which.drive.as_deref())
+}
+
+/// The inbox of the drive `drive` names, this host's configuration, and
+/// its machine.
+fn reach_drive(drive: Option<&str>) -> Result<(Inbox, HostConfig, String), String> {
+    let drive = command_drive(drive)?;
     let host = HostConfig::load()?;
     let machine = host.machine()?;
     Ok((Inbox::of(drive), host, machine))
@@ -197,7 +217,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
         Command::Status { which, .. } => {
             let (inbox, _, machine) = reach(&which)?;
             let read = stores.read(&inbox.drive)?;
-            let settings = millpond::settings::Settings::read(
+            let settings = settings::Settings::read(
                 read.settings
                     .as_ref()
                     .map(|recorded| recorded.text.as_str()),
@@ -226,6 +246,24 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                 "policy": policy,
                 "unmoved": items::unmoved(&read.inbox),
             }))
+        }
+        Command::Settings { drive, set, .. } => {
+            let (inbox, _, machine) = reach_drive(drive.as_deref())?;
+            let drive = inbox.drive.as_str();
+            match set {
+                Some(path) => {
+                    let text = std::fs::read_to_string(&path)
+                        .map_err(|error| format!("{}: {error}", path.display()))?;
+                    let held = stores.hold(&inbox.drive)?;
+                    let answer = settings::record(&held, drive, &text, &machine, &clock::stamp());
+                    held.shut();
+                    answer
+                }
+                None => {
+                    let read = stores.read(&inbox.drive)?;
+                    Ok(settings::answer(drive, read.settings.as_ref()))
+                }
+            }
         }
         Command::Items { which, .. } => {
             let (inbox, _, _) = reach(&which)?;

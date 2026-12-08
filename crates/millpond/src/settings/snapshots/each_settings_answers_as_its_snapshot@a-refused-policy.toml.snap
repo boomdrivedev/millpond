@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/a-refused-policy.toml
+---
+recorded, its policy refused: the policy is refused: `rules[0].priority` is `normal`, which `[priorities]` gives no number

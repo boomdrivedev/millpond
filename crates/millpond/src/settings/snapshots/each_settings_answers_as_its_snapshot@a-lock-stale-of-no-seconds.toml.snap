@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/a-lock-stale-of-no-seconds.toml
+---
+refused, and nothing is recorded: the settings: `lock_stale` is not a count of seconds

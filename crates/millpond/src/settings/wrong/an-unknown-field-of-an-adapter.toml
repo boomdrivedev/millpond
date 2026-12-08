@@ -1,0 +1,4 @@
+[adapters.releases]
+host = "deneb"
+schedule = "0 * * * *"
+colour = "blue"

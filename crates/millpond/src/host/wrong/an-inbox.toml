@@ -1,0 +1,6 @@
+host = "deneb"
+
+[[inbox]]
+name = "family"
+repository = "~/inbox.git"
+branch = "inbox"

@@ -86,8 +86,8 @@ and `devenv shell -- check-fast` the fast layer
 (`moon run :#check-fast`). A project's `test` always runs its whole
 suite and takes no argument after `--`. One test file runs by its
 project's `test-files`, which is never cached, as
-`moon run millpond:test-files -- --test flow`. The site's own notes are
-`site/README.md`.
+`moon run millpond:test-files -- --test end_to_end flow::`. The site's
+own notes are `site/README.md`.
 
 ## Commits
 

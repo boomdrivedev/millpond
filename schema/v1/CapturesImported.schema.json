@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Captures imported",
+  "description": "Captures were imported into the inbox by weir's import, with their signals and moves, in one write.",
+  "x-permission": "millpond.import",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["keys", "host", "at", "records"],
+  "properties": {
+    "keys": {
+      "description": "The key of each capture imported.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "shared.schema.json#/$defs/key"
+      }
+    },
+    "host": {
+      "$ref": "shared.schema.json#/$defs/host"
+    },
+    "at": {
+      "$ref": "shared.schema.json#/$defs/at"
+    },
+    "records": {
+      "$ref": "shared.schema.json#/$defs/records"
+    }
+  },
+  "examples": [
+    {
+      "keys": ["release/github/boomdrivedev/sluice/0.97.0"],
+      "host": "deneb",
+      "at": "2026-11-19T10:03:00Z",
+      "records": [
+        {
+          "place": "inbox/captures/release/github/boomdrivedev/sluice/0.97.0/capture.rec",
+          "text": "key: release/github/boomdrivedev/sluice/0.97.0\nsource: release\nevent_at: 2026-11-19T09:58:00Z\ntaken_at: 2026-11-19T10:03:00Z\ntaken_by: deneb\n"
+        },
+        {
+          "place": "inbox/captures/release/github/boomdrivedev/sluice/0.97.0/signals.rec",
+          "text": "signal: release/github/boomdrivedev/sluice/0.97.0#1\nkind: ask\nasserted_by: boomdrivedev/sluice\nassertion: sluice 0.97.0 is released; the repository pins 0.95.1.\n"
+        }
+      ]
+    }
+  ]
+}

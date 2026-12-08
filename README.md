@@ -7,11 +7,12 @@ exists yet.
 millpond is the inbox for events that should change a repository's work:
 a release of something it depends on, a decision in a meeting, a file
 someone sends. Adapters report what happened, and millpond lands each
-event once and keeps the raw material off git. A Claude session proposes
-what to do with each signal, and one item of work goes to one worktree,
-where [sluice](https://github.com/agentplot/sluice) lands it.
+event once in the drive's inbox and keeps the raw material on the host
+that took it. A Claude session proposes what to do with each signal, and
+one item of work goes to one worktree, where
+[sluice](https://github.com/agentplot/sluice) lands it.
 
-<p align="center"><img src="docs/diagrams/millpond.svg" alt="Three adapters print captures; millpond lands each once by key and banks the raw files off git; a curation batch joins three signals into an item; the item goes to one worktree and sluice lands it." width="900"></p>
+<p align="center"><img src="docs/diagrams/millpond.svg" alt="Three adapters print captures; millpond lands each once by key in the drive's store and banks the raw files on the host; a curation batch joins three signals into an item; the item goes to one worktree and sluice lands it." width="900"></p>
 
 - **The site:** https://agentplot.github.io/millpond
 - **The design book:** https://agentplot.github.io/blueprints/millpond/
@@ -22,12 +23,13 @@ where [sluice](https://github.com/agentplot/sluice) lands it.
 
 - **Lands each event once.** An adapter keys every event it reports, and
   millpond takes a key once, from any host and any run.
-- **Keeps raw material off git.** The inbox is a git repository of small
-  records; a transcript or a full set of release notes stays on the host
-  behind a pointer.
+- **Keeps raw material on its host.** A drive's inbox is millpond's
+  store for the drive, small records synced through the cloud; a
+  transcript or a full set of release notes stays on the host behind a
+  pointer.
 - **Works a backlog in batches.** A Claude session proposes one move for
   each of fifty signals through millpond's MCP tools; you change the rows
-  you disagree with, and one commit writes the batch.
+  you disagree with, and one write records the batch.
 - **Sends one item to one worktree.** Curation joins signals into items.
   millpond starts an agent on an item's brief and records sluice's
   landing against the item. An item that asks a question goes to a
@@ -38,6 +40,30 @@ meetings, sounding works one question to a conclusion and sluice lands
 changes. crew runs teams and calls millpond as
 it calls sluice, and Boomdrive is built later on the same crates and reads
 the same inboxes.
+
+## A drive's inbox
+
+A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
+in `stores/` of millpond's state folder. A command names its drive with
+`--drive`, else `MILLPOND_DRIVE`, else `local`. The store syncs through
+the cloud while an account's `host.toml` names the drive, and the drive
+`local` stays on its host.
+
+```sh
+millpond land --drive family < captures.jsonl   # each capture, one event
+MILLPOND_DRIVE=family millpond status --json     # the drive, its store and its sync
+millpond settings --drive family --set settings.toml
+```
+
+The settings are the inbox's, recorded whole, and the newest stand:
+
+```toml
+limit = 4096
+
+[adapters.releases]
+host = "deneb"
+schedule = "0 * * * *"
+```
 
 ## This repository
 

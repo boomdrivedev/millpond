@@ -1,0 +1,50 @@
+## MODIFIED Requirements
+
+### Requirement: Each capture is a write of its own
+
+Each capture taken SHALL be one event of the drive's store, formed from
+the inbox read at the head of the host's copy and checked there, naming
+the host that took it, and no run SHALL hold the store from other
+writers for its length (4, 81, 104).
+
+#### Scenario: Fourteen offers in one run
+
+- **WHEN** a run offers fourteen captures, one keyed under `moves`
+- **THEN** thirteen are taken, the store holds thirteen `CaptureTaken`, and the fourteenth is refused naming its line, its key and why (weir's pack, `fourteen-offers-one-under-moves`)
+
+### Requirement: Raw material is banked on the host that took it
+
+A capture's raw files SHALL be banked whole on the host that took it,
+under `<data>/millpond/<drive>/<key>/`, with a cut excerpt's whole text
+beside them as `_excerpt`, before the capture's event is committed;
+millpond SHALL never delete what a taken capture names, and no event of
+the store SHALL hold raw material (14 to 16, 19, 82, 103; C.3).
+
+#### Scenario: The notes banked
+
+- **WHEN** the release `release/github/boomdrivedev/sluice/0.97.0` is landed from a raw place holding its `notes.md`
+- **THEN** the host's bank for the drive holds that `notes.md` under the capture's key, and the capture's event holds the capture's pointer to it and not its text
+
+### Requirement: The intake
+
+`millpond land` SHALL take capture-contract lines on standard input, with
+`--raw-dir` naming the folder their raw files are in, and print weir's
+report, `weir-report/1`, of what it took, held and refused, keeping no
+cursor and no adapter's status (27, 106; C.1).
+
+#### Scenario: Weir's conformance pack as a host
+
+- **WHEN** every host case of weir's conformance pack is run against the binary, as `millpond land --drive local --limit <bytes>` with each step's flags, each case in a state folder of its own and its starting captures committed to that drive's store first
+- **THEN** each printed report, and the inbox as read from the store, are what the pack expects
+
+### Requirement: The import
+
+`millpond land --import` SHALL take weir's import lines on standard input
+as one event of the drive's store, refusing a line that is no import line
+by its number and each capture the import refuses by its line (60 to 63,
+119, 120; C.11).
+
+#### Scenario: An import written, and again
+
+- **WHEN** three import lines are imported, the third's key beginning with `moves`, and the same lines are imported again
+- **THEN** the first import takes two captures in one `CapturesImported` and refuses line 3 with why, and the second takes none, counts two held and commits no event (weir's pack, `an-import-written-as-read-and-again`)

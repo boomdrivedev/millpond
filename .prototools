@@ -3,5 +3,7 @@
 # (.moon/toolchains.yml reads the rust pin). The system tools, proto among
 # them, and the site's bun are devenv.nix's.
 moon = "2.6.1"
-# Rust's one pin, weir's: no other file names its version.
-rust = "1.98.1"
+# Rust's one pin, weir's: no other file names its version. 1.99.1 is the
+# least release that builds LiveStore's Rust client, which millpond's
+# store for each drive takes.
+rust = "1.99.1"

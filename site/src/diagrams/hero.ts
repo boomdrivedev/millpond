@@ -1,6 +1,6 @@
 // The start page's diagram: millpond's whole mechanism in one 20 s loop.
 // Three adapters print a capture each; millpond lands each once by key and
-// banks its raw material off git; a second tick prints the release again and
+// banks its raw material on its host; a second tick prints the release again and
 // it is passed over; the release is its own excerpt, the meeting and the file
 // are read into signals; a curation batch gives every signal a move and
 // joins three into an item; the item goes to one worktree and sluice lands it.
@@ -107,7 +107,7 @@ export function hero(layout: Layout, opts: { id?: string; standalone?: boolean }
   // ---- the inbox panel and the raw bank, drawn first so chips pass over them
   const P = g.panel;
   add(`<rect class="panel" x="${P.x}" y="${P.y}" width="${P.w}" height="${P.h}" rx="8"/>`);
-  add(`<text class="hd" x="${P.x + 10}" y="${P.y + 18}">${n ? 'MILLPOND · THE INBOX, IN GIT' : 'MILLPOND · THE INBOX, A GIT REPOSITORY'}</text>`);
+  add(`<text class="hd" x="${P.x + 10}" y="${P.y + 18}">${n ? 'MILLPOND · THE DRIVE’S STORE' : 'MILLPOND · THE INBOX, THE DRIVE’S STORE'}</text>`);
   // The run's counts: what was taken, what was passed over.
   const cx = P.x + P.w - 10;
   const cy = n ? P.y + 18 : P.y + 18;
@@ -127,7 +127,7 @@ export function hero(layout: Layout, opts: { id?: string; standalone?: boolean }
 
   const B = g.bank;
   add(`<rect class="box2" x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}" rx="8" stroke-dasharray="4 3"/>`);
-  add(`<text class="hd" x="${B.x + 10}" y="${B.y + 15}">${n ? 'RAW BANK · THIS HOST, NEVER IN GIT' : 'RAW BANK · ON THIS HOST, NEVER IN GIT'}</text>`);
+  add(`<text class="hd" x="${B.x + 10}" y="${B.y + 15}">${n ? 'RAW BANK · THIS HOST, NEVER SYNCED' : 'RAW BANK · ON THIS HOST, NEVER SYNCED'}</text>`);
 
   // ---- sources
   SOURCES.forEach((s, i) => {
@@ -180,7 +180,7 @@ export function hero(layout: Layout, opts: { id?: string; standalone?: boolean }
       `<g class="chip${i}"><rect class="chip" x="${chipX}" y="${chipY}" width="${g.chipW}" height="20" rx="4"/>` +
         `<text class="chipt mono ${n ? 'xxs' : 'xs'}" x="${chipX + 8}" y="${chipY + 14}">${esc(c.key)}</text></g>`,
     );
-    // The raw file drops from the row into the bank, off git.
+    // The raw file drops from the row into the bank, outside the store.
     const f = g.fileSlot(i);
     d.fly(`file${i}`, chipX + 40 - f.x, r.y + 4 - f.y, arrive, arrive, arrive + 4, 96);
     add(
@@ -250,7 +250,7 @@ export function hero(layout: Layout, opts: { id?: string; standalone?: boolean }
   const labels: [string, number, number, string][] = [
     ['SIGNALS', 0, 47, 'hd'],
     [n ? 'BATCH · A SESSION PROPOSES' : 'BATCH · A SESSION PROPOSES A MOVE FOR EACH', 47, 58, 'hd ac'],
-    [n ? 'ACCEPTED · ONE COMMIT' : 'YOU ACCEPT · ONE COMMIT WRITES THEM ALL', 58, 96, 'hd ac'],
+    [n ? 'ACCEPTED · ONE WRITE' : 'YOU ACCEPT · ONE WRITE RECORDS THEM ALL', 58, 96, 'hd ac'],
   ];
   labels.forEach(([t, a, b, c], k) => add(`<text class="${c} ${d.show(`sl${k}`, a, b)}" x="${P.x + 10}" y="${g.sigLabelY}">${t}</text>`));
   {
@@ -409,7 +409,7 @@ export function hero(layout: Layout, opts: { id?: string; standalone?: boolean }
       ]
     : [
         ['Adapters print what happened,|one line per event.', 2, 26],
-        ['Each event lands once, by key;|raw material stays off git.', 26, 46],
+        ['Each event lands once, by key;|raw material stays on its host.', 26, 46],
         ['A session proposes the moves;|you accept, and items form.', 46, 70],
         ['One item goes to one worktree,|and sluice lands the work.', 70, 94],
       ];
@@ -430,10 +430,10 @@ export function hero(layout: Layout, opts: { id?: string; standalone?: boolean }
     title: 'millpond: captures in, items out',
     desc:
       'Three adapters, headwater for releases, eddy for meetings and a folder drop for files, each print one capture line on their tick. ' +
-      'millpond lands each capture once by its key and banks its raw file on the host, outside git. A second tick prints the same release, ' +
+      'millpond lands each capture once by its key in the drive’s store and banks its raw file on the host, outside the store. A second tick prints the same release, ' +
       'and millpond passes it over because the key is already held. The release is its own excerpt and becomes one signal; a reader turns the ' +
       'meeting into three signals and the file into two. A curation session proposes a move for each of the six signals; the operator accepts ' +
-      'and one commit writes them all: two drops, one answered, and three joined into one item, bump mise. millpond sends the item to one ' +
+      'and one write records them all: two drops, one answered, and three joined into one item, bump mise. millpond sends the item to one ' +
       'worktree, an agent works from its brief and submits, sluice lands the merge on main, and millpond records the landing on the item.',
     still: 93,
     standalone: opts.standalone,

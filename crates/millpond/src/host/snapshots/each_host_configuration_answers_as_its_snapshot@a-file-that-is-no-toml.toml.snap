@@ -1,0 +1,10 @@
+---
+source: crates/millpond/src/host/mod.rs
+expression: answer
+input_file: crates/millpond/src/host/wrong/a-file-that-is-no-toml.toml
+---
+refused: config.toml: TOML parse error at line 1, column 8
+  |
+1 | host = 
+  |        ^
+string values must be quoted, expected literal string

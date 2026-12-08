@@ -1,6 +1,6 @@
-//! A scratch world for the binary: a bare repository holding the inbox's
-//! branch, a host's configuration and directories of its own, a fake flume
-//! and a fake sluice, and a clock fixed by `MILLPOND_NOW`.
+//! A scratch world for the binary: a host's configuration and folders of
+//! its own, the drive `local`'s store among them, a fake flume and a fake
+//! sluice, and a clock fixed by `MILLPOND_NOW`.
 
 #![allow(dead_code)]
 
@@ -8,42 +8,32 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::Duration;
 
+use millpond::store::drive::local;
+use millpond::store::open::{Accounts, Stores};
 use serde_json::Value;
 use tempfile::TempDir;
-use time::OffsetDateTime;
-use weir_branch::{Ask, Branch, Files};
 
 pub const HOST: &str = "testhost";
-pub const BRANCH: &str = "inbox";
 
 pub struct World {
     pub dir: TempDir,
 }
 
 impl World {
-    /// A world whose inbox's branch holds `settings` as its settings.
+    /// A world whose drive `local` holds `settings` as its settings, or
+    /// none where `settings` is empty.
     pub fn new(settings: &str) -> World {
         let world = World {
             dir: tempfile::tempdir().unwrap(),
         };
-        let repo = world.repo();
-        let status = Command::new("git")
-            .args(["init", "--bare", "--quiet"])
-            .arg(&repo)
-            .status()
-            .unwrap();
-        assert!(status.success());
-        world.seed(&[(".config/millpond.toml", settings)]);
         fs::create_dir_all(world.path("target-repo")).unwrap();
         fs::write(
             world.path("host.toml"),
             format!(
-                "host = \"{HOST}\"\nsecrets = \"{}\"\ndeclarations = [\"{}\"]\n\n[[inbox]]\nname = \"family\"\nrepository = \"{}\"\nbranch = \"{BRANCH}\"\n",
+                "host = \"{HOST}\"\nsecrets = \"{}\"\ndeclarations = [\"{}\"]\n",
                 world.path("secrets").display(),
                 world.path("adapters/adapter.toml").display(),
-                repo.display()
             ),
         )
         .unwrap();
@@ -70,6 +60,9 @@ echo '{"place":"made"}'
 if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '{"submissions":[]}'; fi
 "#,
         );
+        if !settings.is_empty() {
+            world.set_settings(settings);
+        }
         world
     }
 
@@ -77,28 +70,16 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
         self.dir.path().join(rel)
     }
 
-    pub fn repo(&self) -> PathBuf {
-        self.path("inbox.git")
-    }
-
-    pub fn branch(&self) -> Branch {
-        Branch::local(BRANCH, self.repo())
-    }
-
-    /// One write of `files` onto the branch.
-    pub fn seed(&self, files: &[(&str, &str)]) {
-        let files: Files = files
-            .iter()
-            .map(|(path, text)| (path.to_string(), text.to_string()))
-            .collect();
-        let ask = Ask {
-            what: "seed",
-            who: "test",
-            bound: None,
-            stale_after: Duration::from_secs(60),
-            clock: &OffsetDateTime::now_utc,
-        };
-        weir_branch::write(&self.branch(), &ask, |_| Ok(files.clone())).unwrap();
+    /// Records `settings` as the drive `local`'s, through
+    /// `millpond settings --set`.
+    pub fn set_settings(&self, settings: &str) {
+        let file = self.path("settings.toml");
+        fs::write(&file, settings).unwrap();
+        self.json(
+            &["settings", "--set", file.to_str().unwrap()],
+            "2026-11-19T09:00:00Z",
+            "",
+        );
     }
 
     pub fn script(&self, rel: &str, text: &str) -> PathBuf {
@@ -120,7 +101,9 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
             .env("MILLPOND_SLUICE", self.path("fake/sluice"))
             .env("FAKE_OUT", self.path("out"))
             .env("TZ", "UTC")
+            .env_remove("MILLPOND_DRIVE")
             .env("HOME", self.path("home"))
+            .env("XDG_CONFIG_HOME", self.path("home/config"))
             .env("XDG_DATA_HOME", self.path("home/data"))
             .env("XDG_STATE_HOME", self.path("home/state"))
             .env("XDG_CACHE_HOME", self.path("home/cache"))
@@ -153,10 +136,21 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
         fs::read_to_string(self.path("out").join(rel)).ok()
     }
 
-    pub fn file_at_tip(&self, path: &str) -> Option<String> {
-        weir_branch::read(&self.branch())
-            .unwrap()
-            .and_then(|tip| tip.file(path).unwrap())
+    /// The text of the file at `path` of the drive `local`'s inbox, as
+    /// the store lays it.
+    pub fn file_in_store(&self, path: &str) -> Option<String> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let stores = Stores::at(
+            &self.path("home/state/millpond"),
+            Accounts::at(&self.path("home/config/flume/accounts")),
+            runtime.handle().clone(),
+        );
+        let read = stores.read(&local()).unwrap();
+        read.inbox.files().get(path).cloned()
     }
 }
 

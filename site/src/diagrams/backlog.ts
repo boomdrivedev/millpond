@@ -1,11 +1,11 @@
 // Working a backlog of hundreds. A Claude session lists the oldest fifty
 // unmoved signals and proposes a move for each; the operator changes one row
-// and accepts; one commit writes all fifty moves, the joined signals form
+// and accepts; one write records all fifty moves, the joined signals form
 // items, and the count of what is left falls by fifty.
 //
 // Timeline, percent of a 16 s loop:
 //   4-10 list · 12-36 propose · 40-47 change a row · 50-56 accept
-//   58 one commit · 60-72 items form · 76-96 the next batch
+//   58 one write · 60-72 items form · 76-96 the next batch
 import { Diagram, type Layout } from './kit';
 
 const T = 16;
@@ -92,7 +92,7 @@ export function backlog(layout: Layout) {
     ['a Claude session proposes', 11, 39],
     ['you change one row', 39, 50],
     ['you accept', 50, 57],
-    ['one commit writes all 50', 57, 96],
+    ['one write records all 50', 57, 96],
   ];
   actor.forEach(([t, a, b], k) => add(`<text class="ac xxs b ${d.show(`act${k}`, a, b)}" x="${Tb.x + Tb.w - 4}" y="${Tb.y + 14}" text-anchor="end">${t}</text>`));
   if (!n) {
@@ -199,14 +199,14 @@ export function backlog(layout: Layout) {
     );
   }
 
-  // One write: the inbox's log gains one commit.
+  // One write: the drive's store gains one event.
   const X = g.right.x;
   add(`<text class="hd" x="${X}" y="${g.logY - 20}">ONE WRITE</text>`);
   const span = n ? 330 : 208;
   add(`<line class="edge" x1="${X}" y1="${g.logY}" x2="${X + span}" y2="${g.logY}" stroke-width="1.5"/>`);
   add(`<circle class="dot" cx="${X + 8}" cy="${g.logY}" r="4"/><circle class="dot" cx="${X + 28}" cy="${g.logY}" r="4"/>`);
   add(`<circle class="ac ${d.show('cm', 58, 96)}" cx="${X + 50}" cy="${g.logY}" r="6"/>`);
-  add(`<text class="ac xxs ${d.show('cml', 58.5, 96)}" x="${X}" y="${g.logY + 22}">moves · batch 1 · 50 signals, one commit</text>`);
+  add(`<text class="ac xxs ${d.show('cml', 58.5, 96)}" x="${X}" y="${g.logY + 22}">moves · batch 1 · 50 signals, one event</text>`);
 
   // Items form from the joined signals.
   add(`<text class="hd" x="${X}" y="${g.itemsY}">ITEMS, PROPOSED</text>`);
@@ -227,7 +227,7 @@ export function backlog(layout: Layout) {
     desc:
       'The inbox holds 412 unmoved signals. A Claude session lists the oldest fifty and proposes a move for each: answered, join into an item, or drop, ' +
       'tallying drop 18, answered 6 and join 26 into 5 items. The operator changes one row, the stale CI image, from drop to join into item 1, and accepts. ' +
-      'One commit writes all fifty moves, five proposed items form, bump mise among them, and 362 unmoved signals remain. The next batch starts where this one ended.',
+      'One write records all fifty moves, five proposed items form, bump mise among them, and 362 unmoved signals remain. The next batch starts where this one ended.',
     still: 92,
   });
 }

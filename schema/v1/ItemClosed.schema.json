@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A rule's item closed",
+  "description": "A rule's item was closed at its window, with its brief of its signals' excerpts.",
+  "x-permission": "millpond.close",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["item", "rule", "host", "at", "records"],
+  "properties": {
+    "item": {
+      "description": "The item closed.",
+      "$ref": "shared.schema.json#/$defs/item"
+    },
+    "rule": {
+      "description": "The rule the item is of.",
+      "$ref": "shared.schema.json#/$defs/rule"
+    },
+    "host": {
+      "$ref": "shared.schema.json#/$defs/host"
+    },
+    "at": {
+      "description": "When the item was closed, its record's `closed_at`.",
+      "$ref": "shared.schema.json#/$defs/at"
+    },
+    "records": {
+      "$ref": "shared.schema.json#/$defs/records"
+    }
+  },
+  "examples": [
+    {
+      "item": "family-20261119T101000Z",
+      "rule": "family",
+      "host": "deneb",
+      "at": "2026-11-19T10:10:30Z",
+      "records": [
+        {
+          "place": "inbox/items/family-20261119T101000Z/item.rec",
+          "text": "name: family-20261119T101000Z\nrule: family\npriority: normal\nnamed_by: rule:family\nnamed_at: 2026-11-19T10:03:00Z\nclosed_at: 2026-11-19T10:10:30Z\n"
+        },
+        {
+          "place": "inbox/items/family-20261119T101000Z/brief.md",
+          "text": "## sluice v0.97.0\n\n- what changed\n"
+        }
+      ]
+    }
+  ]
+}

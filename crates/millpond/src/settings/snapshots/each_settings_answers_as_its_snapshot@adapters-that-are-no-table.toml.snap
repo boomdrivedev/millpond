@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/adapters-that-are-no-table.toml
+---
+refused, and nothing is recorded: the settings: `adapters` is not a table

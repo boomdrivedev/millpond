@@ -60,23 +60,28 @@ eddy's parts stay theirs and millpond runs them like anyone else's.
 
 <CardGrid>
   <Card title="On its own">
-    **Inbox:** a git repository of your own.
+    **Inbox:** millpond's store for the drive `local`, on one host.
     **Curates:** a Claude session through millpond's tools, and you
     accept. **Items go** to one worktree each, landed by sluice, or a
     question to a sounding.
   </Card>
   <Card title="With crew">
-    **Inbox:** the partition's drive branch in crew's state
-    repository. **Curates:** crew's curator through the same tools, and
+    **Inbox:** millpond's store for the partition's drive, synced
+    through the cloud. **Curates:** crew's curator through the same tools, and
     the operator decides each item on crew's rail. **Items go** to crew's
     planner, then a team, landed by sluice.
   </Card>
   <Card title="With Boomdrive">
-    **Inbox:** the instance's state repository, the same files.
+    **Inbox:** millpond's store for the drive, the same events.
     **Curates:** Boomdrive's curation session. **Items go** to Boomdrive's
     units and bolts.
   </Card>
 </CardGrid>
+
+In every setup a drive's inbox is millpond's store for the drive. A
+command names the drive with `--drive`, and
+`millpond settings --drive <id> --set settings.toml` records the inbox's
+settings in it.
 
 Moving from one setup to the next changes the host and the curator. The
 adapters and the inbox stay where they are, so nothing is captured twice
@@ -93,8 +98,8 @@ and Boomdrive imports nothing when it takes over.
   conclusion you accept.
 - **It never knows a source.** An adapter lists its source and keys its
   events. millpond takes whatever lines it is handed, from any adapter.
-- **It never lets raw material into git.** A transcript stays on the
-  host behind a pointer.
+- **It never lets raw material into the store.** A transcript stays on
+  the host behind a pointer.
 
 ## Built once, used everywhere
 

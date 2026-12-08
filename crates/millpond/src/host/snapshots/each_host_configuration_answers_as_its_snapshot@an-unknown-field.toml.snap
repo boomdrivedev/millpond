@@ -1,0 +1,10 @@
+---
+source: crates/millpond/src/host/mod.rs
+expression: answer
+input_file: crates/millpond/src/host/wrong/an-unknown-field.toml
+---
+refused: config.toml: TOML parse error at line 2, column 1
+  |
+2 | colour = "blue"
+  | ^^^^^^
+unknown field `colour`, expected one of `host`, `secrets`, `declarations`

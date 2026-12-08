@@ -1,17 +1,17 @@
 //! Taking lines: weir's seven steps, from checking a line to recording
-//! the run, through an inbox that writes each capture in a write of its
-//! own on the shared branch, never holding the branch for the length of a
-//! run, and the host's bank, with the keeper's policy read in each
-//! capture's write where it stands; and the import, one write of weir's
-//! import.
+//! the run, through an inbox that commits each capture as one event of the
+//! drive's store, formed and checked at the head of the host's copy, and
+//! the host's bank, with the keeper's policy read in each capture's write
+//! where it stands; and the import, one event of weir's import. The store
+//! is held for the lines of one take alone, after the adapter's process has
+//! ended (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
-use weir_branch::Branch;
 use weir_capture::{
-    read_import_line, take, CameIn, Inbox as TakeInbox, Key, Refusal, Refused, Report, Take, Taken,
+    read_import_line, take, CameIn, Inbox as TakeInbox, Key, Refusal, Refused, Report, RuleOutcome,
+    Take, Taken, Wrote,
 };
 use weir_signals::ImportedCapture;
 
@@ -19,73 +19,118 @@ use crate::bank::FolderBank;
 use crate::clock;
 use crate::host::Inbox;
 use crate::settings::Settings;
-use crate::store;
+use crate::store::hold::Held;
+use crate::store::open::Stores;
+use crate::store::write::{Act, Formed, Join};
 
-/// The inbox take writes through: each capture one write of the branch,
-/// formed and checked at its tip, so the branch holds at most one capture
-/// per key, whatever writes at once.
-struct BranchInbox<'a> {
-    branch: &'a Branch,
-    held: BTreeSet<Key>,
-    who: &'a str,
-    stale_after: Duration,
+/// The inbox take writes through: each capture one event of the drive's
+/// store, formed and checked at the head, so the store's inbox holds at
+/// most one capture per key, whatever writes at once.
+struct StoreInbox<'a> {
+    held: &'a Held<'a>,
+    keys: BTreeSet<Key>,
+    machine: &'a str,
+    adapter: Option<String>,
 }
 
-impl TakeInbox for BranchInbox<'_> {
+impl TakeInbox for StoreInbox<'_> {
     fn holds(&self, key: &Key) -> bool {
-        self.held.contains(key)
+        self.keys.contains(key)
     }
 
-    fn write(&mut self, taken: &Taken) -> Result<(), Refusal> {
-        let what = format!("take {}", taken.capture.key);
-        store::write(self.branch, &what, self.who, self.stale_after, |inbox| {
-            inbox
-                .take(taken)
-                .map(Some)
-                .map_err(|refused| refused.to_string())
+    fn write(&mut self, taken: &Taken) -> Result<Wrote, Refusal> {
+        let act = act(taken, self.adapter.clone());
+        self.held
+            .write(self.machine, &taken.capture.taken_at, |head| {
+                if head.inbox.holds(&taken.capture.key) {
+                    return Ok((None, Wrote::Held));
+                }
+                let write = head
+                    .inbox
+                    .take(taken)
+                    .map_err(|refused| refused.to_string())?;
+                Ok((Some(Formed { act, write }), Wrote::Taken))
+            })
+            .map_err(Refusal)
+    }
+}
+
+/// The act of taking `taken`, by a run of `adapter` or by the intake: its
+/// key, and the join its rule's move makes, where it makes one.
+pub fn act(taken: &Taken, adapter: Option<String>) -> Act {
+    let join = taken.rule_move.as_ref().and_then(|rule_move| {
+        let RuleOutcome::Join { item, .. } = &rule_move.outcome else {
+            return None;
+        };
+        Some(Join {
+            signal: format!("{}#1", taken.capture.key),
+            item: item.clone(),
+            rule: rule_move.rule.clone(),
         })
-        .map(|_| ())
-        .map_err(Refusal)
+    });
+    Act::Take {
+        key: taken.capture.key.to_string(),
+        adapter,
+        join,
     }
 }
 
 /// What a take needs of its host.
 pub struct Taker<'a> {
     pub inbox: &'a Inbox,
+    pub stores: &'a Stores,
     pub machine: &'a str,
-    /// The limit, the settings' unless a command named one.
-    pub limit: usize,
+    /// The limit a command named, in place of the settings'.
+    pub limit: Option<usize>,
 }
 
 impl Taker<'_> {
-    /// Takes `lines` through the branch's inbox and this host's bank, the
-    /// keys the tip holds before the take held, the policy of the settings
-    /// at that tip read in each capture's write where it stands.
+    /// The settings at the head of the drive's store.
+    pub fn settings(&self) -> Result<Settings, String> {
+        let read = self.stores.read(&self.inbox.drive)?;
+        Settings::read(
+            read.settings
+                .as_ref()
+                .map(|recorded| recorded.text.as_str()),
+        )
+    }
+
+    /// Takes `lines` through the drive's store and this host's bank, the
+    /// keys the head holds before the take held, the policy of the
+    /// settings at that head read in each capture's write where it stands.
     pub fn take_lines(
         &self,
         lines: &[String],
         raw_dir: Option<&Path>,
         came_in: CameIn,
     ) -> Result<Report, String> {
-        let (_, inbox, settings) = store::read(&self.inbox.branch)?;
-        let held = inbox.keys().cloned().collect();
-        let who = store::who(self.machine);
-        let mut writer = BranchInbox {
-            branch: &self.inbox.branch,
-            held,
-            who: &who,
-            stale_after: settings.lock_stale,
+        let held = self.stores.hold(&self.inbox.drive)?;
+        let head = held.read()?;
+        let settings = Settings::read(head.settings.as_ref().map(|r| r.text.as_str()))?;
+        let adapter = match &came_in {
+            CameIn::Run(name) => Some(name.clone()),
+            _ => None,
+        };
+        let mut inbox = StoreInbox {
+            held: &held,
+            keys: head.inbox.keys().cloned().collect(),
+            machine: self.machine,
+            adapter,
         };
         let mut bank = FolderBank {
-            root: self.inbox.bank_dir(),
+            root: self.inbox.bank.clone(),
         };
-        let how = take_with(&settings, self.machine, self.limit, came_in)?;
-        Ok(take(lines, raw_dir, &how, &mut writer, &mut bank))
+        let limit = self.limit.unwrap_or(settings.limit);
+        let how = take_with(&settings, self.machine, limit, came_in)?;
+        let report = take(lines, raw_dir, &how, &mut inbox, &mut bank);
+        held.shut();
+        Ok(report)
     }
 
-    /// The import of `lines` as one write, formed and checked at the tip:
+    /// The import of `lines` as one event, formed and checked at the head:
     /// a line that is no import line refused by its number, and each
-    /// capture the import refuses by its line.
+    /// capture the import refuses by its line; an import that takes no
+    /// capture commits nothing.
     pub fn import(&self, lines: &[String]) -> Result<Report, String> {
         let mut refused = Vec::new();
         let mut captures: Vec<ImportedCapture> = Vec::new();
@@ -103,23 +148,21 @@ impl Taker<'_> {
                 }),
             }
         }
-        let (_, _, settings) = store::read(&self.inbox.branch)?;
         let now = clock::offset();
-        let mut imported = None;
-        store::write(
-            &self.inbox.branch,
-            "import",
-            &store::who(self.machine),
-            settings.lock_stale,
-            |inbox| {
-                let done = inbox
-                    .import(&captures, self.machine, now)
-                    .map_err(|refused| refused.to_string())?;
-                imported = Some(done.report);
-                Ok(done.write)
-            },
-        )?;
-        let report = imported.ok_or("the import formed no write")?;
+        let held = self.stores.hold(&self.inbox.drive)?;
+        let report = held.write(self.machine, &clock::stamp(), |head| {
+            let done = head
+                .inbox
+                .import(&captures, self.machine, now)
+                .map_err(|refused| refused.to_string())?;
+            let keys: Vec<String> = done.report.written.iter().map(Key::to_string).collect();
+            let formed = done.write.filter(|_| !keys.is_empty()).map(|write| Formed {
+                act: Act::Import { keys },
+                write,
+            });
+            Ok((formed, done.report))
+        })?;
+        held.shut();
         for refusal in report.refused {
             let line = captures
                 .iter()
@@ -157,4 +200,91 @@ fn take_with(
         }
         _ => take,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::drive::local;
+    use crate::store::fixture::{line, KEY};
+    use crate::store::Scratch;
+
+    fn taker<'a>(scratch: &'a Scratch, inbox: &'a Inbox) -> Taker<'a> {
+        Taker {
+            inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        }
+    }
+
+    fn inbox(scratch: &Scratch) -> Inbox {
+        Inbox {
+            drive: local(),
+            bank: scratch.dir.path().join("bank"),
+            state: scratch.dir.path().join("adapters"),
+        }
+    }
+
+    #[test]
+    fn a_capture_lands_once_by_key_in_one_event() {
+        let scratch = Scratch::new();
+        let inbox = inbox(&scratch);
+        let taker = taker(&scratch, &inbox);
+        let lines = [line("sluice", "0.97.0")];
+        let first = taker.take_lines(&lines, None, CameIn::Intake).unwrap();
+        assert_eq!(first.taken.len(), 1, "{first:?}");
+        assert_eq!(first.taken[0].as_str(), KEY);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
+        let read = scratch.stores.read(&local()).unwrap();
+        assert!(read.inbox.holds(&Key::parse(KEY).unwrap()));
+    }
+
+    #[test]
+    fn a_held_key_commits_nothing() {
+        let scratch = Scratch::new();
+        let inbox = inbox(&scratch);
+        let taker = taker(&scratch, &inbox);
+        let lines = [line("sluice", "0.97.0")];
+        taker.take_lines(&lines, None, CameIn::Intake).unwrap();
+        let again = taker.take_lines(&lines, None, CameIn::Intake).unwrap();
+        assert!(again.taken.is_empty(), "{again:?}");
+        assert_eq!(again.held, 1);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
+    }
+
+    #[test]
+    fn a_runs_capture_names_its_adapter() {
+        let scratch = Scratch::new();
+        let inbox = inbox(&scratch);
+        let taker = taker(&scratch, &inbox);
+        let lines = [line("sluice", "0.97.0")];
+        taker
+            .take_lines(&lines, None, CameIn::Run("releases".into()))
+            .unwrap();
+        let held = scratch.stores.hold(&local()).unwrap();
+        let acts = held.acts().unwrap();
+        assert_eq!(acts[0].2["adapter"], "releases");
+    }
+
+    #[test]
+    fn an_import_of_held_keys_commits_nothing() {
+        let scratch = Scratch::new();
+        let inbox = inbox(&scratch);
+        let taker = taker(&scratch, &inbox);
+        let lines = [serde_json::json!({"import": {
+            "capture": {"key": KEY, "source": "release", "event_at": "2026-11-19T09:58:00Z", "title": "sluice 0.97.0"},
+            "came_in": "import:partition-x",
+            "signals": [],
+            "moves": [],
+        }})
+        .to_string()];
+        let first = taker.import(&lines).unwrap();
+        assert_eq!(first.taken.len(), 1, "{first:?}");
+        assert_eq!(scratch.events(), ["v1.CapturesImported"]);
+        let again = taker.import(&lines).unwrap();
+        assert!(again.taken.is_empty(), "{again:?}");
+        assert_eq!(again.held, 1);
+        assert_eq!(scratch.events(), ["v1.CapturesImported"]);
+    }
 }

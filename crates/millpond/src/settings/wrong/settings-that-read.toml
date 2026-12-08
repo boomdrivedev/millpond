@@ -1,0 +1,17 @@
+[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[adapters.releases]
+host = "deneb"
+schedule = "0 * * * *"
+
+[[rules]]
+name = "family"
+when = { fact = "identity", contains = "pkg:github/boomdrivedev/" }
+kind = "boomdrive-update"
+repository = "~/Code/boomdrive"
+priority = "normal"
+window = "*/10 * * * *"

@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/items-going-nowhere.toml
+---
+refused, and nothing is recorded: the settings: `items` is `nowhere`, not `sends` or `planner`

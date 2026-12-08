@@ -1,4 +1,5 @@
-_: {
+{ lib, ... }:
+{
   # A tracked file no formatter claims and no exclude names fails the check:
   # a new file type is decided in the change that adds it.
   settings.on-unmatched = "fatal";
@@ -23,6 +24,15 @@ _: {
     # the README's diagram is written from it (`bun run readme-diagram`).
     "site/**"
     "docs/diagrams/**"
+    # The store's events, the Rust weir's generator writes from schema/,
+    # which millpond:schema-generated compares byte for byte with what weir
+    # writes, so no formatter rewrites it.
+    "crates/millpond/src/events/**"
+    # Each input's table of wrong cases, read as written, a malformed file
+    # among them, and the snapshots insta writes of their answers, compared
+    # byte for byte (wrong-input-is-one-table-of-cases-for-each-input).
+    "crates/millpond/src/**/wrong/**"
+    "crates/millpond/src/**/snapshots/*.snap"
     # Build outputs and caches.
     "target/**"
     ".devenv/**"
@@ -35,6 +45,18 @@ _: {
   # The crate's Rust, with the pinned toolchain's rustfmt (devenv.nix).
   programs.rustfmt.enable = true;
   programs.rustfmt.edition = "2021";
+
+  # The store's schema, schema/**/*.json: Biome lays out its JSON, as
+  # boom's and timber's trees do. millpond:schema-generated is its lint,
+  # since weir reads the schema whole and refuses one it does not take.
+  programs.biome.enable = true;
+  programs.biome.formatCommand = "format";
+  programs.biome.settings.formatter = {
+    indentStyle = "space";
+    indentWidth = 2;
+    lineWidth = 100;
+  };
+  settings.formatter.biome.includes = lib.mkForce [ "*.json" ];
 
   # Cargo.toml, the crate's and every other TOML file.
   programs.taplo.enable = true;

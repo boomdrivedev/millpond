@@ -28,6 +28,11 @@
     # which millpond:schema-generated compares byte for byte with what weir
     # writes, so no formatter rewrites it.
     "crates/millpond/src/events/**"
+    # Each input's table of wrong cases, read as written, a malformed file
+    # among them, and the snapshots insta writes of their answers, compared
+    # byte for byte (wrong-input-is-one-table-of-cases-for-each-input).
+    "crates/millpond/src/**/wrong/**"
+    "crates/millpond/src/**/snapshots/*.snap"
     # Build outputs and caches.
     "target/**"
     ".devenv/**"

@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/store/drive.rs
+expression: answer
+input_file: crates/millpond/src/store/wrong/drive/empty-values-passed-over.toml
+---
+drive: local

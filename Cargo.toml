@@ -50,6 +50,10 @@ livestore-sync = { git = "https://github.com/afterthought/livestore-contrib", re
 # with the features weir takes.
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time"] }
 clap = { version = "4", features = ["derive"] }
+# Each input's table of wrong cases compares each answer as a snapshot
+# (wrong-input-is-one-table-of-cases-for-each-input), reading the cases
+# from the table's folder.
+insta = { version = "1.49", features = ["glob"] }
 jiff = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

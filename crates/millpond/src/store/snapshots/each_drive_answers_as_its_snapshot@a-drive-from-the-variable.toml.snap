@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/store/drive.rs
+expression: answer
+input_file: crates/millpond/src/store/wrong/drive/a-drive-from-the-variable.toml
+---
+drive: 7c9e6679-7425-40de-944b-e07fc1f90ae7

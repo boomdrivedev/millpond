@@ -2,6 +2,8 @@
 //! schema, `schema/` of the repository, as weir's generator writes them in
 //! Rust (each-stores-events-have-one-schema-and-one-generator).
 
+pub mod drive;
+
 /// The versions of millpond's store that the cloud speaks, each one of
 /// [`crate::events::VERSIONS`], listed apart from the versions the schema holds:
 /// a version the tree holds is listed here only once the cloud's pin of the

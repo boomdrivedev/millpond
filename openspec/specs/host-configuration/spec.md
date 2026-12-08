@@ -1,9 +1,11 @@
 # host-configuration Specification
 
 ## Purpose
-The host's configuration and directories (C.3): which inboxes a host
-keeps, the adapters' declarations it can run, where its secrets lie, its
-name, and where it keeps each inbox's raw bank and per-host state.
+The host's configuration and directories (C.3): the adapters'
+declarations a host can run, where its secrets lie, its name, and where
+it keeps each drive's raw bank and per-host state. The file names no
+inbox: a command reaches a drive, whose inbox is millpond's store for the
+drive.
 
 ## Requirements
 

@@ -1,11 +1,11 @@
 # intake Specification
 
 ## Purpose
-How millpond takes capture-contract lines into an inbox: each offer by
-weir's steps, each capture landed once by its key in a write of its own
-on the inbox's shared branch, its raw material banked on the host that
-took it, and what was taken, held and refused reported in weir's report
-(A.2 to A.5, A.11; C.1 to C.3).
+How millpond takes capture-contract lines into a drive's inbox: each
+offer by weir's steps, each capture landed once by its key as one event
+of millpond's store for the drive, its raw material banked on the host
+that took it, and what was taken, held and refused reported in weir's
+report (A.2 to A.5, A.11; C.1, C.3).
 
 ## Requirements
 

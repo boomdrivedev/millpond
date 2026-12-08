@@ -1,10 +1,11 @@
 # inbox-settings Specification
 
 ## Purpose
-An inbox's settings, `.config/millpond.toml` at the root of its branch,
-read at the version the inbox was read at, never written by millpond: the
-limit, where items go, the lock's staleness, the adapters, and the
-keeper's policy with the checks C.2 gives it (2, 125; C.2).
+A drive's inbox's settings, the newest `SettingsSet` of millpond's store
+for the drive, recorded whole by a person and read at the version the
+inbox was read at, never recorded by millpond on its own: the limit,
+where items go, the lock's staleness, the adapters, and the keeper's
+policy with the checks C.2 gives it (2, 125; C.2).
 
 ## Requirements
 

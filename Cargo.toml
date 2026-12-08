@@ -57,6 +57,9 @@ clap = { version = "4", features = ["derive"] }
 # (wrong-input-is-one-table-of-cases-for-each-input), reading the cases
 # from the table's folder.
 insta = { version = "1.49", features = ["glob"] }
+# A rule over every input as one property test, its inputs generated and
+# shrunk (a-rule-over-every-input-is-one-property-test).
+proptest = "1"
 jiff = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

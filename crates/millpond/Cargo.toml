@@ -46,6 +46,7 @@ weir-pack.workspace = true
 # writes from the schema, so the gate needs no `weir` binary and no Node.
 weir-schema.workspace = true
 insta.workspace = true
+proptest.workspace = true
 # The resident's test kit: the store's unit tests open it in the kit's
 # state folder on tokio's paused clock
 # (weir-residents-kit-makes-a-unit-test-the-easy-test).

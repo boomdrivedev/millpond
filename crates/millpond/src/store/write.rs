@@ -71,8 +71,8 @@ pub struct Formed {
 
 /// The records of `write`, formed at `head`, each by its place: the
 /// records added after the head's text where weir appends there, which
-/// weir's check holds to begin with it, and the place's whole text
-/// elsewhere.
+/// weir's check holds to begin with it, without the blank line before
+/// them, and the place's whole text elsewhere.
 pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<v1::RecordsItem>, String> {
     write
         .files
@@ -83,6 +83,7 @@ pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<v1::RecordsItem>, St
                 let before = head.files().get(path).map(String::as_str).unwrap_or("");
                 text.strip_prefix(before)
                     .ok_or_else(|| format!("`{path}` does not begin with the head's text"))?
+                    .trim_start_matches('\n')
             } else {
                 text.as_str()
             };

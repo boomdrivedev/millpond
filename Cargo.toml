@@ -15,14 +15,37 @@ license = "MIT"
 # The family's shared crates, which millpond takes as an external standard
 # and keeps no rule of its own beside: the capture contract, the inbox's
 # records, the shared-branch write protocol, the cadence, the policy and
-# the conformance pack, at one revision of weir's main, moved together
-# when weir changes.
-weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "63c995912c82491b8dc8438c34ff834d7d39f2db" }
-weir-signals = { git = "https://github.com/boomdrivedev/weir", rev = "63c995912c82491b8dc8438c34ff834d7d39f2db" }
-weir-branch = { git = "https://github.com/boomdrivedev/weir", rev = "63c995912c82491b8dc8438c34ff834d7d39f2db" }
-weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "63c995912c82491b8dc8438c34ff834d7d39f2db" }
-weir-cadence = { git = "https://github.com/boomdrivedev/weir", rev = "63c995912c82491b8dc8438c34ff834d7d39f2db" }
-weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "63c995912c82491b8dc8438c34ff834d7d39f2db" }
+# the conformance pack, at one revision of weir's main, 76604699, the
+# landing of `bolt/a-host-downloads-a-drives-files-through-weir`, which
+# boom and timber take too, moved together when weir changes.
+weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+weir-signals = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+weir-branch = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+weir-cadence = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+# millpond's store for each drive, opened through weir's one way for a tool
+# to open its store for a drive
+# (a-tool-opens-its-store-for-a-drive-through-weir-resident), and the check
+# that the store's committed Rust is what weir's generator writes from
+# `schema/`, with no weir binary and no Node.
+weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+# A host's attachment to the cloud: the accounts' host.toml, which names
+# the drives whose stores sync, and the host's key the sync's tokens are
+# asked with (a-hosts-attachment-lies-in-flumes-configuration-folder).
+weir-attach = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
+# LiveStore's Rust client, its schema and its sync, at the source and
+# revision that weir's workspace names at the revision millpond takes weir
+# at, afterthought's livestore-contrib at fc59ceea, so that a build holds
+# one copy of each
+# (each-tool-takes-livestores-rust-crates-at-weirs-source-and-revision).
+livestore = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
+livestore-schema = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
+livestore-sync = { git = "https://github.com/afterthought/livestore-contrib", rev = "fc59ceea48433714d97ba23bd27273d40aac11a2" }
+# The runtime the store runs on, which main builds, at the version and
+# with the features weir takes.
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time"] }
 clap = { version = "4", features = ["derive"] }
 jiff = "0.2"
 serde = { version = "1", features = ["derive"] }

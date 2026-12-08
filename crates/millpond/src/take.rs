@@ -12,6 +12,7 @@ use std::time::Duration;
 use weir_branch::Branch;
 use weir_capture::{
     read_import_line, take, CameIn, Inbox as TakeInbox, Key, Refusal, Refused, Report, Take, Taken,
+    Wrote,
 };
 use weir_signals::ImportedCapture;
 
@@ -36,16 +37,21 @@ impl TakeInbox for BranchInbox<'_> {
         self.held.contains(key)
     }
 
-    fn write(&mut self, taken: &Taken) -> Result<(), Refusal> {
+    fn write(&mut self, taken: &Taken) -> Result<Wrote, Refusal> {
         let what = format!("take {}", taken.capture.key);
+        let mut held = false;
         store::write(self.branch, &what, self.who, self.stale_after, |inbox| {
+            held = inbox.holds(&taken.capture.key);
+            if held {
+                return Ok(None);
+            }
             inbox
                 .take(taken)
                 .map(Some)
                 .map_err(|refused| refused.to_string())
         })
-        .map(|_| ())
-        .map_err(Refusal)
+        .map_err(Refusal)?;
+        Ok(if held { Wrote::Held } else { Wrote::Taken })
     }
 }
 

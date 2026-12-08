@@ -150,6 +150,14 @@ in
     allium
     pkgs.bun
     pkgs.playwright-test
+    # bindgen's hook gives the build script of libsqlite3-sys nixpkgs'
+    # libclang and its C headers (LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS).
+    # LiveStore's crates, at the revision weir's workspace names, turn on
+    # rusqlite's `session` feature, which turns on libsqlite3-sys's
+    # `buildtime_bindgen`: bindgen runs at each build, and on Linux it
+    # would find the host's libclang, which cannot load under the shell's
+    # loader. flume's shell takes it alike.
+    pkgs.rustPlatform.bindgenHook
   ];
 
   env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
@@ -189,6 +197,13 @@ in
     unset _moon_root _moon_common _moon_cache
     ${activate}
   '';
+
+  # rustup's proxies, which moon puts first on a task's PATH (~/.cargo/bin),
+  # run the Rust .prototools pins, not the host's rustup default: a pin
+  # other than that default is otherwise found outside its pin
+  # (tools-at-their-pinned-versions), as weir's shell does. The version is
+  # read from .prototools, which stays the one file that names it.
+  env.RUSTUP_TOOLCHAIN = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;
 
   # The versions .prototools lists, installed on entering the shell, before
   # enterShell activates them. A task, not part of enterShell: the script

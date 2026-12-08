@@ -20,7 +20,6 @@ license = "MIT"
 # timber take too, moved together when weir changes.
 weir-capture = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-signals = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
-weir-branch = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-policy = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-cadence = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }
 weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "7660469906bc7b549767a5588cadc6bc7f32cb34" }

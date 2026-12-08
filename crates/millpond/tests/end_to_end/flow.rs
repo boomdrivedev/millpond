@@ -14,7 +14,7 @@ const ITEM: &str = "family-20261119T101000Z";
 fn landed() -> World {
     let world = World::new("");
     let settings = family_settings("boomdrive-update", &world.path("target-repo"));
-    world.seed(&[(".config/millpond.toml", &settings)]);
+    world.set_settings(&settings);
     let raw = world.path("raw");
     write_notes(&raw, "sluice", "0.97.0");
     let line = release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z");
@@ -53,10 +53,10 @@ fn a_release_lands_once_and_its_rule_gathers_it() {
         items[0]["signals"],
         serde_json::json!(["release/github/boomdrivedev/sluice/0.97.0#1"])
     );
-    let moves = world.file_at_tip("inbox/moves/moves.rec").unwrap();
+    let moves = world.file_in_store("inbox/moves/moves.rec").unwrap();
     assert!(moves.contains("by: rule:family"), "{moves}");
     let banked = world.path(
-        "home/data/millpond/family/release/github/boomdrivedev/sluice/0.97.0/release/github/boomdrivedev/sluice/0.97.0/notes.md",
+        "home/data/millpond/local/release/github/boomdrivedev/sluice/0.97.0/release/github/boomdrivedev/sluice/0.97.0/notes.md",
     );
     assert!(banked.exists(), "{}", banked.display());
 }
@@ -169,7 +169,7 @@ fn a_level_with_no_number_refuses_the_policy() {
     let world = World::new("");
     let settings = family_settings("boomdrive-update", &world.path("target-repo"))
         .replace("normal = 20\n", "");
-    world.seed(&[(".config/millpond.toml", &settings)]);
+    world.set_settings(&settings);
     let raw = world.path("raw");
     write_notes(&raw, "sluice", "0.97.0");
     world.json(
@@ -208,7 +208,7 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
         "\n[adapters.releases]\nhost = \"{}\"\nschedule = \"*/5 * * * *\"\n",
         crate::common::HOST
     ));
-    world.seed(&[(".config/millpond.toml", &settings)]);
+    world.set_settings(&settings);
     let tick = world.json(&["tick"], LANDED_AT, "");
     assert_eq!(tick["ran"][0]["adapter"], "releases", "{tick}");
     assert_eq!(tick["ran"][0]["report"]["complete"], true, "{tick}");

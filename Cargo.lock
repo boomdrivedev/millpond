@@ -1681,7 +1681,6 @@ dependencies = [
  "tokio-util",
  "toml",
  "weir-attach",
- "weir-branch",
  "weir-cadence",
  "weir-capture",
  "weir-instance",
@@ -3352,16 +3351,6 @@ dependencies = [
  "libc",
  "tempfile",
  "tokio",
-]
-
-[[package]]
-name = "weir-branch"
-version = "0.0.0"
-source = "git+https://github.com/boomdrivedev/weir?rev=7660469906bc7b549767a5588cadc6bc7f32cb34#7660469906bc7b549767a5588cadc6bc7f32cb34"
-dependencies = [
- "tempfile",
- "time",
- "weir-bounded",
 ]
 
 [[package]]

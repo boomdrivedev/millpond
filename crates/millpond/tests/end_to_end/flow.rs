@@ -45,7 +45,8 @@ fn a_release_lands_once_and_its_rule_gathers_it() {
     assert_eq!(again["taken"], serde_json::json!([]));
     assert_eq!(again["held"], 1);
     let items = world.json(&["items", "--json"], "2026-11-19T10:04:00Z", "");
-    let items = items.as_array().unwrap();
+    assert_eq!(items["drive"], "local");
+    let items = items["items"].as_array().unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["item"], ITEM);
     assert_eq!(items[0]["rule"], "family");
@@ -116,7 +117,7 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
     assert_eq!(params[0]["pin"], "0.95.1");
     assert_eq!(params[1]["identity"], "pkg:github/boomdrivedev/flume");
     let items = world.json(&["items"], "2026-11-19T10:11:00Z", "");
-    let item = &items.as_array().unwrap()[0];
+    let item = &items["items"][0];
     assert_eq!(item["state"], "sent");
     assert_eq!(item["sends"][0]["outcome"], "open");
     // A second tick sends nothing again, since the item has its send, and
@@ -134,7 +135,7 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
         &release_line("timber", "0.10.0", "0.9.0", "2026-11-19T10:12:30Z"),
     );
     let items = world.json(&["items"], "2026-11-19T10:14:00Z", "");
-    let names: Vec<&str> = items
+    let names: Vec<&str> = items["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -161,7 +162,10 @@ fn a_tick_records_the_places_landing_from_sluice() {
     let tick = world.json(&["tick"], "2026-11-19T10:20:30Z", "");
     assert_eq!(tick["landed"][0]["item"], ITEM, "{tick}");
     let items = world.json(&["items"], "2026-11-19T10:21:00Z", "");
-    assert_eq!(items[0]["sends"][0]["outcome"], "landing main abc1234");
+    assert_eq!(
+        items["items"][0]["sends"][0]["outcome"],
+        "landing main abc1234"
+    );
     // Read once: the landing closes the send, so the next tick reads
     // nothing more.
     let tick = world.json(&["tick"], "2026-11-19T10:30:30Z", "");
@@ -185,7 +189,10 @@ fn a_level_with_no_number_refuses_the_policy() {
     let why = status["policy"]["refused"].as_str().unwrap();
     assert!(why.contains("rules[0].priority"), "{why}");
     assert_eq!(status["unmoved"]["release"]["count"], 1);
-    assert_eq!(world.json(&["items"], LANDED_AT, ""), serde_json::json!([]));
+    assert_eq!(
+        world.json(&["items"], LANDED_AT, ""),
+        serde_json::json!({"drive": "local", "items": []})
+    );
 }
 
 #[test]
@@ -242,7 +249,7 @@ fn a_landed_release_reads_back_in_items_and_status() {
     assert!(store.is_dir(), "{}", store.display());
     assert_eq!(
         world.json(&["items", "--json"], LANDED_AT, ""),
-        serde_json::json!([])
+        serde_json::json!({"drive": "local", "items": []})
     );
     let status = world.json(&["status", "--json"], LANDED_AT, "");
     assert_eq!(status["drive"], "local");

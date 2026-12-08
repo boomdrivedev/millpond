@@ -80,7 +80,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// The inbox's items, with their signals, weight, briefs and sends
+    /// The drive and its inbox's items, with their signals, weight, briefs
+    /// and sends
     Items {
         #[command(flatten)]
         which: Which,
@@ -237,8 +238,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
         }
         Command::Items { which, .. } => {
             let (inbox, _, _) = reach(&which)?;
-            let read = stores.read(&inbox.drive)?;
-            Ok(items::listing(&read.inbox))
+            items::items(stores, &inbox.drive)
         }
     }
 }

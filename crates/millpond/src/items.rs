@@ -6,7 +6,25 @@ use std::collections::BTreeMap;
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
+use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, MadeBy, Outcome};
+
+use crate::store::open::Stores;
+
+/// `millpond items`: the drive's items as [`answer`] gives them, its
+/// store read once and never waited on.
+pub fn items(stores: &Stores, drive: &DriveId) -> Result<Value, String> {
+    let read = stores.read(drive)?;
+    Ok(answer(drive, &read.inbox))
+}
+
+/// The drive `drive` and its inbox's [`listing`].
+pub fn answer(drive: &DriveId, inbox: &InboxAt) -> Value {
+    json!({
+        "drive": drive.as_str(),
+        "items": listing(inbox),
+    })
+}
 
 /// Every item's name, as the layout places its record.
 pub fn names(inbox: &InboxAt) -> Vec<String> {
@@ -143,4 +161,37 @@ pub fn unmoved(inbox: &InboxAt) -> Value {
             .map(|(source, (count, oldest))| (source, json!({"count": count, "oldest": oldest})))
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::Event;
+    use crate::store::drive::local;
+    use crate::store::fixture::{Host, FAMILY, ITEM};
+    use crate::store::Scratch;
+
+    #[test]
+    fn the_answer_names_the_drive_and_lists_its_items() {
+        let scratch = Scratch::new();
+        let (name, args) =
+            Host::new("deneb").take("sluice", "0.97.0", Some(FAMILY), "2026-11-19T10:03:00Z");
+        let held = scratch.stores.hold(&local()).unwrap();
+        held.commit(Event::read(&name, args).unwrap()).unwrap();
+        held.shut();
+        let answer = items(&scratch.stores, &local()).unwrap();
+        assert_eq!(answer["drive"], "local");
+        let listed: Vec<&str> = answer["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["item"].as_str().unwrap())
+            .collect();
+        assert_eq!(listed, [ITEM]);
+        assert_eq!(
+            scratch.events(),
+            ["v1.CaptureTaken"],
+            "items committed an event"
+        );
+    }
 }

@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/store/drive.rs
+expression: answer
+input_file: crates/millpond/src/store/wrong/drive/a-space-in-the-drive.toml
+---
+refused: the drive `my drive` is not a drive's id: letters, digits, `-` and `_`, and not empty

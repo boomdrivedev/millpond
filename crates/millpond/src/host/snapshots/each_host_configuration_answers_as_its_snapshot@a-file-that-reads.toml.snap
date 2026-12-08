@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/host/mod.rs
+expression: answer
+input_file: crates/millpond/src/host/wrong/a-file-that-reads.toml
+---
+reads: host Some("deneb"), secrets Some("/srv/millpond/secrets"), declarations ["/srv/millpond/adapters.toml"]

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A capture taken",
+  "description": "A capture was taken into the inbox by a run of an adapter or by the intake, with its own signal and the move its rule made, in one write.",
+  "x-permission": "millpond.take",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key", "host", "at", "adapter", "join", "records"],
+  "properties": {
+    "key": {
+      "description": "The capture's key.",
+      "$ref": "shared.schema.json#/$defs/key"
+    },
+    "host": {
+      "$ref": "shared.schema.json#/$defs/host"
+    },
+    "at": {
+      "$ref": "shared.schema.json#/$defs/at"
+    },
+    "adapter": {
+      "description": "The adapter whose run offered the capture, or null where the intake took it.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "join": {
+      "description": "The move by which the capture's rule joined its own signal to the rule's item, or null where no rule joined it.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["signal", "item", "rule"],
+      "properties": {
+        "signal": {
+          "description": "The signal joined, `<key>#1`.",
+          "type": "string",
+          "minLength": 1
+        },
+        "item": {
+          "description": "The item it joined.",
+          "$ref": "shared.schema.json#/$defs/item"
+        },
+        "rule": {
+          "description": "The rule that joined it.",
+          "$ref": "shared.schema.json#/$defs/rule"
+        }
+      }
+    },
+    "records": {
+      "$ref": "shared.schema.json#/$defs/records"
+    }
+  },
+  "examples": [
+    {
+      "key": "release/github/boomdrivedev/sluice/0.97.0",
+      "host": "deneb",
+      "at": "2026-11-19T10:03:00Z",
+      "adapter": null,
+      "join": null,
+      "records": [
+        {
+          "place": "inbox/captures/release/github/boomdrivedev/sluice/0.97.0/capture.rec",
+          "text": "key: release/github/boomdrivedev/sluice/0.97.0\nsource: release\nevent_at: 2026-11-19T09:58:00Z\ntaken_at: 2026-11-19T10:03:00Z\ntaken_by: deneb\n"
+        },
+        {
+          "place": "inbox/captures/release/github/boomdrivedev/sluice/0.97.0/signals.rec",
+          "text": "signal: release/github/boomdrivedev/sluice/0.97.0#1\nkind: ask\nasserted_by: boomdrivedev/sluice\nassertion: sluice 0.97.0 is released; the repository pins 0.95.1.\n"
+        }
+      ]
+    },
+    {
+      "key": "release/github/boomdrivedev/sluice/0.97.0",
+      "host": "vega",
+      "at": "2026-11-19T10:04:00Z",
+      "adapter": "releases",
+      "join": {
+        "signal": "release/github/boomdrivedev/sluice/0.97.0#1",
+        "item": "family-20261119T101000Z",
+        "rule": "family"
+      },
+      "records": [
+        {
+          "place": "inbox/captures/release/github/boomdrivedev/sluice/0.97.0/capture.rec",
+          "text": "key: release/github/boomdrivedev/sluice/0.97.0\nsource: release\nevent_at: 2026-11-19T09:58:00Z\ntaken_at: 2026-11-19T10:03:00Z\ntaken_by: deneb\n"
+        },
+        {
+          "place": "inbox/captures/release/github/boomdrivedev/sluice/0.97.0/signals.rec",
+          "text": "signal: release/github/boomdrivedev/sluice/0.97.0#1\nkind: ask\nasserted_by: boomdrivedev/sluice\nassertion: sluice 0.97.0 is released; the repository pins 0.95.1.\n"
+        },
+        {
+          "place": "inbox/moves/moves.rec",
+          "text": "signal: release/github/boomdrivedev/sluice/0.97.0#1\nby: rule:family\nat: 2026-11-19T10:03:00Z\noutcome: join family-20261119T101000Z\n"
+        },
+        {
+          "place": "inbox/items/family-20261119T101000Z/item.rec",
+          "text": "name: family-20261119T101000Z\nrule: family\npriority: normal\nnamed_by: rule:family\nnamed_at: 2026-11-19T10:03:00Z\n"
+        }
+      ]
+    }
+  ]
+}

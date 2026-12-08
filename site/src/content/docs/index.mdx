@@ -1,6 +1,6 @@
 ---
 title: millpond
-description: millpond is the inbox for events that should change a repository's work. It lands each event once, keeps the raw material off git, and sends curated work to one worktree at a time.
+description: millpond is the inbox for events that should change a repository's work. It lands each event once, keeps the raw material on the host that took it, and sends curated work to one worktree at a time.
 template: splash
 hero:
   tagline: "millpond is the inbox for what should change a repository's work: it lands each event once and sends one item of work to one worktree."
@@ -33,14 +33,16 @@ ask for nothing. millpond gives them one way in and one way out.
     an adapter lists a window again without harm and two hosts never land
     the same release twice.
   </Card>
-  <Card title="Keeps the raw material off git" icon="document">
-    The inbox is a git repository of small records. A transcript or a
-    full set of release notes stays on the host behind a pointer, so a
-    meeting's words never reach GitHub.
+  <Card title="Keeps the raw material on its host" icon="document">
+    A drive's inbox is millpond's store for the drive, small records
+    synced through the cloud. A transcript or a full set of release notes
+    stays on the host behind a pointer, so a meeting's words never leave
+    it. `millpond settings --drive <id> --set settings.toml` records the
+    inbox's settings there.
   </Card>
   <Card title="Works a backlog in batches" icon="list-format">
     A Claude session proposes one move for each of fifty signals. You
-    change the rows you disagree with, and one commit writes the batch.
+    change the rows you disagree with, and one write records the batch.
   </Card>
   <Card title="Sends one item to one worktree" icon="rocket">
     Curation joins signals into items. millpond starts an agent on an

@@ -1,12 +1,12 @@
 ---
 title: How it works
-description: How millpond takes captures in, lands each once, keeps raw material off git, and turns a backlog of signals into items of work.
+description: How millpond takes captures in, lands each once in the drive's store, keeps raw material on its host, and turns a backlog of signals into items of work.
 ---
 
 import Diagram from '../../components/Diagram.astro';
 
-An event reaches millpond as a **capture**. millpond keeps captures in an
-**inbox**, a git repository or a branch in one. Each capture becomes
+An event reaches millpond as a **capture**. millpond keeps captures in a
+drive's **inbox**, millpond's store for the drive. Each capture becomes
 **signals**: one when the capture carries its own excerpt, or as many as
 a reader session finds in it. Curation gives every signal one
 move and joins signals into **items**. millpond sends an item to one
@@ -37,15 +37,15 @@ input from anything that pipes them in: a deployer reporting a failed
 step, a script, a person. `millpond tick` runs every part whose schedule
 is due, so one timer on a host serves every part there.
 
-## Lines into git, raw files on the host
+## Lines into the store, raw files on the host
 
-<Diagram name="lines" caption="One run of eddy's meeting part. The line becomes a commit; the transcript stays in the raw bank, behind a pointer the capture carries." />
+<Diagram name="lines" caption="One run of eddy's meeting part. The line becomes an event of the drive's store; the transcript stays in the raw bank, behind a pointer the capture carries." />
 
-A line holds what millpond checks and what enters git: the capture and,
+A line holds what millpond checks and what enters the store: the capture and,
 for a capture that is its own excerpt, its signal. A raw file holds the
 event as the source served it, whole: a transcript, the full release
 notes, a log. It can run to megabytes. millpond banks it on the host,
-outside git, and the capture points at it as `<host>:<path>`.
+outside the store, and the capture points at it as `<host>:<path>`.
 
 Three readers follow that pointer:
 
@@ -53,6 +53,41 @@ Three readers follow that pointer:
 - millpond's check that every excerpt a reader writes appears verbatim
   in the raw material;
 - a person reading past the cut.
+
+## The drive's store
+
+A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
+in `stores/` of millpond's state folder. Each act on the inbox is one
+event of the store: a capture taken, an import, an item's close, its
+send and the send's landing. A command names its drive with `--drive`,
+else `MILLPOND_DRIVE`, else `local`:
+
+```sh
+millpond land --drive family --raw-dir run-41/ < lines.jsonl
+millpond status --drive family --json
+```
+
+The store syncs through the cloud while an account's `host.toml` names
+the drive, and the drive `local` stays on its host. `millpond status`
+names the drive, its store and its sync, and each event its read passed
+over because the inbox before it already held what the event records.
+
+The settings are the inbox's: the limit, each adapter's host and
+schedule, and the keeper's policy. A person records them whole, and the
+newest stand:
+
+```sh
+millpond settings --drive family --set settings.toml
+millpond settings --drive family --json
+```
+
+```toml
+limit = 4096
+
+[adapters.releases]
+host = "deneb"
+schedule = "0 * * * *"
+```
 
 ## The seven steps
 
@@ -91,13 +126,13 @@ leaves unnamed.
 
 ## Working a backlog
 
-<Diagram name="backlog" caption="Nobody picks through hundreds of signals by hand. A session proposes, you change what you disagree with, and one commit writes the batch." />
+<Diagram name="backlog" caption="Nobody picks through hundreds of signals by hand. A session proposes, you change what you disagree with, and one write records the batch." />
 
 The curate skill starts a Claude session that asks millpond's `signals`
 tool for the oldest fifty unmoved signals, reads the raw material of the
 unclear ones, and proposes one move for each. You accept the batch or
 change rows, and the session writes it with one `moves` call, one
-commit. The next batch starts where that one ended.
+write. The next batch starts where that one ended.
 
 | Move | What follows |
 |---|---|

@@ -1,0 +1,10 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/a-file-that-is-no-toml.toml
+---
+refused, and nothing is recorded: the settings: TOML parse error at line 1, column 9
+  |
+1 | limit = 
+  |         ^
+string values must be quoted, expected literal string

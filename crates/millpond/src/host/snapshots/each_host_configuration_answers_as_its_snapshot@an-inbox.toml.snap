@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/host/mod.rs
+expression: answer
+input_file: crates/millpond/src/host/wrong/an-inbox.toml
+---
+refused: config.toml: `inbox` is no field of the host's configuration: a drive's inbox is millpond's store for the drive, which --drive names

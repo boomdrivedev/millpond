@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An item sent",
+  "description": "An item was sent to its target, once flume launched the place that holds its brief.",
+  "x-permission": "millpond.send",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["item", "send", "target", "host", "at", "records"],
+  "properties": {
+    "item": {
+      "description": "The item sent.",
+      "$ref": "shared.schema.json#/$defs/item"
+    },
+    "send": {
+      "description": "The send's number on the item.",
+      "$ref": "shared.schema.json#/$defs/send"
+    },
+    "target": {
+      "description": "The send's target, `place:<kind>:<name>:<repository>`.",
+      "type": "string",
+      "minLength": 1
+    },
+    "host": {
+      "$ref": "shared.schema.json#/$defs/host"
+    },
+    "at": {
+      "$ref": "shared.schema.json#/$defs/at"
+    },
+    "records": {
+      "$ref": "shared.schema.json#/$defs/records"
+    }
+  },
+  "examples": [
+    {
+      "item": "family-20261119T101000Z",
+      "send": 1,
+      "target": "place:boomdrive-update:family-20261119T101000Z--1:~/Code/boomdrive",
+      "host": "deneb",
+      "at": "2026-11-19T10:10:31Z",
+      "records": [
+        {
+          "place": "inbox/items/family-20261119T101000Z/sends.rec",
+          "text": "target: place:boomdrive-update:family-20261119T101000Z--1:~/Code/boomdrive\nsent_at: 2026-11-19T10:10:31Z\noutcome: open\n"
+        }
+      ]
+    }
+  ]
+}

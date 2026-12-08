@@ -1,80 +1,78 @@
 //! millpond held to weir's conformance pack as a host: each host case of
 //! the pack run against the binary through the pack's seam,
-//! `--inbox <repo> --branch inbox --limit <bytes>` and the step's flags,
-//! its printed report and its branch's tip compared by weir-pack.
+//! `millpond land --drive local --limit <bytes>` and the step's flags, in
+//! a state folder of its own, its starting captures committed first
+//! through the crate's store, each one `CaptureTaken`; its printed report,
+//! and the inbox read from the store, compared by weir-pack.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
+use millpond::events::{v1, Event};
+use millpond::store::drive::local;
+use millpond::store::open::{Accounts, Stores};
 use time::OffsetDateTime;
-use weir_branch::{write, Ask, Branch, Files};
 use weir_pack::{
     compare_report, compare_tip, read_host_case, Case, HostCase, Invocation, Machine, Pack, Shape,
 };
+use weir_signals::{InboxAt, Place};
 
-const BRANCH: &str = "inbox";
 const HOST: &str = "packhost";
 
-fn git(args: &[&str]) {
-    let status = Command::new("git")
-        .args(args)
-        .env("GIT_AUTHOR_NAME", "pack")
-        .env("GIT_AUTHOR_EMAIL", "")
-        .env("GIT_COMMITTER_NAME", "pack")
-        .env("GIT_COMMITTER_EMAIL", "")
-        .stdin(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success(), "git {args:?}");
+/// The stores of the case's scratch folder `scratch`, as the binary run
+/// there opens them, on `runtime`.
+fn stores(scratch: &Path, runtime: &tokio::runtime::Runtime) -> Stores {
+    Stores::at(
+        &scratch.join("state/millpond"),
+        Accounts::at(&scratch.join("config/flume/accounts")),
+        runtime.handle().clone(),
+    )
 }
 
-fn seed(branch: &Branch, repo: &Path, start: &BTreeMap<String, Vec<u8>>) {
-    let files: Files = start
+/// Commits the case's starting captures to the drive `local`'s store, each
+/// capture and its signals one `CaptureTaken` of the host that took it.
+fn seed(stores: &Stores, start: &BTreeMap<String, Vec<u8>>) {
+    if start.is_empty() {
+        return;
+    }
+    let files: BTreeMap<String, String> = start
         .iter()
         .map(|(path, bytes)| (path.clone(), String::from_utf8(bytes.clone()).unwrap()))
         .collect();
-    if files.is_empty() {
-        let tree = Command::new("git")
-            .arg("--git-dir")
-            .arg(repo)
-            .args(["mktree"])
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        let tree = String::from_utf8_lossy(&tree.stdout).trim().to_string();
-        let commit = Command::new("git")
-            .arg("--git-dir")
-            .arg(repo)
-            .args(["commit-tree", "--no-gpg-sign", &tree, "-m", "seed"])
-            .env("GIT_AUTHOR_NAME", "pack")
-            .env("GIT_AUTHOR_EMAIL", "")
-            .env("GIT_COMMITTER_NAME", "pack")
-            .env("GIT_COMMITTER_EMAIL", "")
-            .output()
-            .unwrap();
-        let commit = String::from_utf8_lossy(&commit.stdout).trim().to_string();
-        git(&[
-            "--git-dir",
-            repo.to_str().unwrap(),
-            "update-ref",
-            &format!("refs/heads/{BRANCH}"),
-            &commit,
-            "",
-        ]);
-        return;
+    let inbox = InboxAt::read(&files).unwrap();
+    let held = stores.hold(&local()).unwrap();
+    for key in inbox.keys() {
+        let capture = inbox.capture(key).unwrap();
+        let records = [Place::Capture(key.clone()), Place::Signals(key.clone())]
+            .iter()
+            .filter_map(|place| {
+                let text = files.get(&place.path())?;
+                Some(v1::RecordsItem {
+                    place: place.path(),
+                    text: text.clone(),
+                })
+            })
+            .collect();
+        let event = Event::CaptureTaken(v1::CaptureTaken {
+            adapter: None,
+            at: v1::At(capture.taken_at.clone()),
+            host: v1::Host(capture.machine.clone()),
+            join: None,
+            key: v1::Key(key.to_string()),
+            records: v1::Records(records),
+        });
+        held.commit(event).unwrap();
     }
-    let ask = Ask {
-        what: "seed the case's starting records",
-        who: "pack",
-        bound: None,
-        stale_after: Duration::from_secs(60),
-        clock: &OffsetDateTime::now_utc,
-    };
-    write(branch, &ask, |_| Ok(files.clone())).unwrap();
+    let laid = held.read().unwrap();
+    assert_eq!(
+        laid.inbox.files(),
+        &files,
+        "the start is not what the store lays"
+    );
+    held.shut();
 }
 
 fn declaration(scratch: &Path, name: &str, script: &Path) -> PathBuf {
@@ -107,20 +105,20 @@ fn read_place(path: &str) -> Result<Vec<Vec<u8>>, String> {
     Ok(found)
 }
 
-fn run_step(
-    case: &HostCase,
-    invocation: &Invocation,
-    repo: &Path,
-    case_dir: &Path,
-    scratch: &Path,
-) -> String {
+fn run_step(case: &HostCase, invocation: &Invocation, case_dir: &Path, scratch: &Path) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_millpond"));
     command
-        .arg("land")
-        .arg("--inbox")
-        .arg(repo)
-        .args(["--branch", BRANCH, "--limit", &case.limit.to_string()])
+        .args([
+            "land",
+            "--drive",
+            "local",
+            "--limit",
+            &case.limit.to_string(),
+        ])
         .env("MILLPOND_CONFIG", scratch.join("host.toml"))
+        .env_remove("MILLPOND_DRIVE")
+        .env("HOME", scratch.join("home"))
+        .env("XDG_CONFIG_HOME", scratch.join("config"))
         .env("XDG_DATA_HOME", scratch.join("data"))
         .env("XDG_STATE_HOME", scratch.join("state"))
         .env("XDG_CACHE_HOME", scratch.join("cache"));
@@ -167,10 +165,13 @@ fn run_case(case: &HostCase) -> Vec<String> {
         format!("host = \"{HOST}\"\n"),
     )
     .unwrap();
-    let repo = scratch.path().join("inbox.git");
-    git(&["init", "--bare", "--quiet", repo.to_str().unwrap()]);
-    let branch = Branch::local(BRANCH, &repo);
-    seed(&branch, &repo, &case.start);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let stores = stores(scratch.path(), &runtime);
+    seed(&stores, &case.start);
     let case_dir = scratch.path().join("case");
     Case {
         shape: Shape::Host,
@@ -182,7 +183,7 @@ fn run_case(case: &HostCase) -> Vec<String> {
     let mut said = Vec::new();
     let began = OffsetDateTime::now_utc();
     for (n, step) in (1..).zip(&case.steps) {
-        let printed = run_step(case, &step.invocation, &repo, &case_dir, scratch.path());
+        let printed = run_step(case, &step.invocation, &case_dir, scratch.path());
         said.extend(
             compare_report(&step.expected, &printed)
                 .into_iter()
@@ -190,16 +191,13 @@ fn run_case(case: &HostCase) -> Vec<String> {
         );
     }
     let ended = OffsetDateTime::now_utc();
-    let tip = weir_branch::read(&branch)
-        .unwrap()
-        .map(|tip| {
-            tip.files("")
-                .unwrap()
-                .into_iter()
-                .map(|(path, text)| (path, text.into_bytes()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let read = stores.read(&local()).unwrap();
+    let tip: BTreeMap<String, Vec<u8>> = read
+        .inbox
+        .files()
+        .iter()
+        .map(|(path, text)| (path.clone(), text.clone().into_bytes()))
+        .collect();
     said.extend(compare_tip(
         case,
         &tip,

@@ -2,8 +2,9 @@
 //! handed the configuration the settings give it, checked against its
 //! declaration's schema, the secrets its declaration names from this
 //! host's folder and no others, an empty raw place of its own and the
-//! cursor of its last complete run; its lines are taken, and its cursor
-//! and status kept on this host.
+//! cursor of its last complete run; its lines are taken once its process
+//! has ended, and its cursor and status kept on this host
+//! (millponds-raw-bank-and-each-adapters-state-stay-on-their-host).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,7 +16,6 @@ use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report}
 use crate::clock;
 use crate::host::HostConfig;
 use crate::state::{self, AdapterState, Status};
-use crate::store;
 use crate::take::Taker;
 
 /// How many lines of what a failed adapter reported its status keeps.
@@ -69,7 +69,7 @@ pub fn find(host: &HostConfig, name: &str) -> Result<Declared, String> {
 /// Runs the adapter as the inbox's settings say, refused unless they name
 /// this host as the one it runs on.
 pub fn configured(taker: &Taker, host: &HostConfig, name: &str) -> Result<Report, String> {
-    let (_, _, settings) = store::read(&taker.inbox.branch)?;
+    let settings = taker.settings()?;
     let setting = settings
         .adapters
         .get(name)
@@ -103,9 +103,9 @@ pub fn run(
     stale_after: std::time::Duration,
 ) -> Result<Report, String> {
     let name = &declared.declaration.name;
-    let dir = taker.inbox.state_dir();
-    let _lock = state::lock(&dir, name, taker.machine, stale_after)?;
-    let mut kept = state::read(&dir, name);
+    let dir = &taker.inbox.state;
+    let _lock = state::lock(dir, name, taker.machine, stale_after)?;
+    let mut kept = state::read(dir, name);
     let ran_at = clock::stamp();
     let not_run = |kept: &mut AdapterState, why: String| -> String {
         kept.status = Some(Status {
@@ -115,7 +115,7 @@ pub fn run(
             report: None,
             last_report: None,
         });
-        let _ = state::write(&dir, name, kept);
+        let _ = state::write(dir, name, kept);
         format!("`{name}` was not run: {why}")
     };
     let schema_path = declared.beside.join(&declared.declaration.config);
@@ -193,6 +193,6 @@ pub fn run(
         report: serde_json::from_str(&report.to_json()).ok(),
         last_report,
     });
-    state::write(&dir, name, &kept)?;
+    state::write(dir, name, &kept)?;
     Ok(report)
 }

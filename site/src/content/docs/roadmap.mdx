@@ -29,7 +29,8 @@ check passes or an observation holds. The step names are the plan's, in agentplo
 
 3. **P3 · The core.** `millpond land`, `run`, `tick` and
    `status --json`, with the seven steps, the raw bank, cursors and the
-   write lock; the import and the built-in adapters; `millpond.toml`.
+   drive's store, `--drive` naming the drive; the import and the built-in
+   adapters; the settings, which `millpond settings --set` records.
 
    _Needs_ P2 and flywheel-next's capture, signals and adapters crates.
    _Done when_ millpond passes the conformance pack and a capture landed
@@ -85,11 +86,12 @@ check passes or an observation holds. The step names are the plan's, in agentplo
   lands into a trial inbox under `millpond run` for a week, beside its
   current path.
 - **C1 and C2, crew.** crew's record says a partition's signals live in
-  its inbox, and crew calls millpond: each partition's branch becomes an
-  inbox, imported once, and `crew signal` writes through `millpond land`.
-- **S3, swancloud.** One list names each part, its inbox, host and
-  schedule. A timer per inbox runs `millpond tick`, and the doctor shows
-  a row per part.
+  its inbox, and crew calls millpond: each partition's drive keeps its
+  inbox in millpond's store for the drive, and `crew signal` writes
+  through `millpond land --drive <id>`.
+- **S3, swancloud.** One list names each part, its drive, host and
+  schedule. A timer per drive runs `millpond tick --drive <id>`, and the
+  doctor shows a row per part.
 - **C3 and C4, crew.** crew's reader writes signals with millpond's
   `read`, and crew's curator works each inbox through millpond's tools.
   The planner turns accepted items into chores and units.

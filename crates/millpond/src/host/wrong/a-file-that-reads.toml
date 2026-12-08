@@ -1,0 +1,3 @@
+host = "deneb"
+secrets = "/srv/millpond/secrets"
+declarations = ["/srv/millpond/adapters.toml"]

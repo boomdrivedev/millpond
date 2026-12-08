@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The settings set",
+  "description": "A person recorded the inbox's settings whole; the newest stands.",
+  "x-permission": "millpond.settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["text", "host", "at"],
+  "properties": {
+    "text": {
+      "description": "The settings' text whole, as recorded.",
+      "type": "string"
+    },
+    "host": {
+      "$ref": "shared.schema.json#/$defs/host"
+    },
+    "at": {
+      "$ref": "shared.schema.json#/$defs/at"
+    }
+  },
+  "examples": [
+    {
+      "text": "limit = 4096\n",
+      "host": "deneb",
+      "at": "2026-11-19T09:00:00Z"
+    }
+  ]
+}

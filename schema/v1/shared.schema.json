@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "What version 1's events share: the host that made the act, when it was made, an inbox's records by their place, a capture's key, an item's name and a rule's name.",
+  "$defs": {
+    "host": {
+      "description": "The host that made the act, by its name as the host's configuration gives it, else its short hostname.",
+      "type": "string",
+      "minLength": 1
+    },
+    "at": {
+      "description": "When the act was made.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "key": {
+      "description": "A capture's key, as weir's capture contract gives it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "item": {
+      "description": "An item, by its name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "rule": {
+      "description": "A rule of the keeper's policy, by its name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "send": {
+      "description": "A send of an item, by its number, from 1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "records": {
+      "description": "The records weir formed for the act, in weir's text, each by its place under `inbox/`: the records added after the place's text where weir appends there, and the place's whole text elsewhere.",
+      "type": "array",
+      "items": {
+        "description": "One place's records.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["place", "text"],
+        "properties": {
+          "place": {
+            "description": "The place's path, under `inbox/`, as weir's layout gives it.",
+            "type": "string",
+            "pattern": "^inbox/.+"
+          },
+          "text": {
+            "description": "The place's records, in weir's text.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

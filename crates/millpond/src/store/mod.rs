@@ -130,10 +130,10 @@ mod generated {
         let generated = check::generated();
         assert_eq!(differences(&generated), Vec::<String>::new());
 
-        // A copy with one byte of the version's file changed is named, by
+        // A copy with one byte of version 1's file changed is named, by
         // that file alone.
         let copy = tempfile::TempDir::new().unwrap();
-        for name in ["mod.rs", "v1.rs"] {
+        for name in ["mod.rs", "v1.rs", "v2.rs"] {
             std::fs::copy(generated.join(name), copy.path().join(name)).unwrap();
         }
         let mut bytes = std::fs::read(copy.path().join("v1.rs")).unwrap();

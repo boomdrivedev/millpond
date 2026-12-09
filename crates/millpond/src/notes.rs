@@ -20,6 +20,13 @@
 //! elaboration is a flume kind's place, so a note whose version names one
 //! is left to flume
 //! (an-elaboration-is-a-flume-kind-that-proposes-claims-to-boom).
+//!
+//! Each send, the oldest first, is one commit of the drive's store, all or
+//! none: a `CaptureTaken` for each note taken, formed at the head with the
+//! captures before it in the send laid on it, then one `SendRead` naming
+//! the send's entry, millpond's new position, so no note is read twice or
+//! lost when a tick stops partway or two hosts read at once
+//! (a-reader-keeps-its-own-position).
 
 use std::ffi::OsString;
 use std::io;
@@ -28,6 +35,13 @@ use std::process::{Command, Stdio};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+use weir_capture::{take, Bank, CameIn, Inbox as TakeInbox, Key, Refusal, Taken, Wrote};
+use weir_signals::InboxAt;
+
+use crate::events::Event;
+use crate::settings::Settings;
+use crate::store::hold::Held;
+use crate::store::write::{self, SendRead};
 
 /// The variable naming the program run in place of `boom`.
 pub const BOOM: &str = "MILLPOND_BOOM";
@@ -361,6 +375,123 @@ pub fn form(send: &Send, raw: &Path) -> Result<Formed, String> {
     Ok(formed)
 }
 
+/// The inbox weir's take writes a send's notes through: each capture's
+/// write formed at the head with the writes before it in the send laid on
+/// it, checked there, and kept as its event rather than committed, so the
+/// send is committed whole or not at all.
+struct SendInbox<'a> {
+    laid: InboxAt,
+    machine: &'a str,
+    events: Vec<Event>,
+    kept: Vec<Key>,
+}
+
+impl TakeInbox for SendInbox<'_> {
+    fn holds(&self, key: &Key) -> bool {
+        self.laid.holds(key)
+    }
+
+    fn write(&mut self, taken: &Taken) -> Result<Wrote, Refusal> {
+        if self.laid.holds(&taken.capture.key) {
+            return Ok(Wrote::Held);
+        }
+        let write = self
+            .laid
+            .take(taken)
+            .map_err(|refused| Refusal(refused.to_string()))?;
+        let next = self
+            .laid
+            .check(&write)
+            .map_err(|refused| Refusal(refused.to_string()))?;
+        let records = write::records(&self.laid, &write).map_err(Refusal)?;
+        let act = crate::take::act(taken, None);
+        let event = write::event(act, self.machine, &taken.capture.taken_at, records);
+        self.events.push(event);
+        self.kept.push(taken.capture.key.clone());
+        self.laid = next;
+        Ok(Wrote::Taken)
+    }
+}
+
+/// What a send's read committed: its entry, the key of each capture taken
+/// and the name of each note left, each in the send's order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendTaken {
+    pub entry: i64,
+    pub keys: Vec<String>,
+    pub left: Vec<String>,
+}
+
+/// Takes `send` into the drive's store `held`, by `machine` at `at`, its
+/// raw material banked in `bank`: none where the head's position is at or
+/// after the send's entry, which writes nothing; otherwise weir's steps
+/// over each note's line, the keeper's policy at the head read in each
+/// capture's write, and once they end with nothing refused, one commit of
+/// each capture's `CaptureTaken` and then the send's `SendRead`. A note
+/// refused commits nothing of the send, lets go what was banked for it,
+/// and is named with why.
+pub fn take_send(
+    held: &Held,
+    bank: &mut impl Bank,
+    machine: &str,
+    at: &str,
+    send: &Send,
+) -> Result<Option<SendTaken>, String> {
+    let head = held.read()?;
+    if send.entry <= head.notes.position {
+        return Ok(None);
+    }
+    let not_read = |why: String| format!("the send of the entry {} is not read: {why}", send.entry);
+    let settings = Settings::read(head.settings.as_ref().map(|r| r.text.as_str()))?;
+    let how = crate::take::take_with(&settings, machine, settings.limit, CameIn::Intake)?;
+    let raw = tempfile::tempdir().map_err(|error| not_read(error.to_string()))?;
+    let formed = form(send, raw.path()).map_err(not_read)?;
+    let mut inbox = SendInbox {
+        laid: head.inbox,
+        machine,
+        events: Vec::new(),
+        kept: Vec::new(),
+    };
+    let mut keys = Vec::new();
+    let mut refused = None;
+    for line in &formed.lines {
+        let report = take([&line.line], Some(&line.raw), &how, &mut inbox, bank);
+        if let Some(refusal) = report.refused.first() {
+            refused = Some(format!(
+                "the capture of the note {} is refused: {}",
+                line.key, refusal.reason
+            ));
+            break;
+        }
+        keys.extend(report.taken.iter().map(Key::to_string));
+    }
+    if let Some(why) = refused {
+        for key in &inbox.kept {
+            bank.discard(key);
+        }
+        return Err(not_read(why));
+    }
+    let read = SendRead {
+        entry: send.entry,
+        person: send.person.clone(),
+        keys: keys.clone(),
+        left: formed.left.clone(),
+    };
+    let mut events = inbox.events;
+    events.push(read.event(machine, at));
+    if let Err(why) = held.commit_all(events) {
+        for key in &inbox.kept {
+            bank.discard(key);
+        }
+        return Err(not_read(why));
+    }
+    Ok(Some(SendTaken {
+        entry: send.entry,
+        keys,
+        left: formed.left,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -371,6 +502,9 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::bank::FolderBank;
+    use crate::store::drive::local;
+    use crate::store::Scratch;
 
     /// The design's answer: one send of the entry 42 by chuck, its one note
     /// on paragraph 2 of `capture-design@5d1e09a2b3c4`, which no
@@ -495,6 +629,175 @@ mod tests {
         let keys: Vec<&str> = formed.lines.iter().map(|line| line.key.as_str()).collect();
         assert_eq!(keys, ["note/capture-design/3f0c2a9b71de"]);
         assert!(!raw.path().join("note/capture-design/9a7e5c3b1d20").exists());
+    }
+
+    /// A rule that gathers every note into one item over a ten-minute
+    /// window.
+    const NOTES: &str = r#"[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "notes"
+when = { fact = "source", is = "note" }
+kind = "design"
+repository = "~/Code/millpond"
+priority = "normal"
+window = "*/10 * * * *"
+"#;
+
+    /// A note of the design's send, `name` on `claim`, made by the
+    /// elaboration `made` where one is given.
+    fn note(name: &str, claim: &str, made: Option<&str>) -> Note {
+        let mut note = send().notes.remove(0);
+        note.note = name.into();
+        note.claim = claim.into();
+        note.whole["note"] = json!(name);
+        note.whole["claim"] = json!(claim);
+        note.elaboration = made.map(|place| Elaboration {
+            repository: "millpond".into(),
+            name: place.into(),
+            reference: format!("elaboration:millpond/{place}"),
+        });
+        note
+    }
+
+    /// The send of `entry` by chuck, holding `notes`.
+    fn send_of(entry: i64, notes: Vec<Note>) -> Send {
+        Send {
+            entry,
+            person: "chuck".into(),
+            at: 1765281600,
+            notes,
+        }
+    }
+
+    /// Takes `send` into the scratch store's drive `local` as deneb's, its
+    /// raw material banked in the scratch folder's `bank`.
+    fn take_into(scratch: &Scratch, send: &Send) -> Result<Option<SendTaken>, String> {
+        let mut bank = FolderBank {
+            root: scratch.dir.path().join("bank"),
+        };
+        let held = scratch.stores.hold(&local()).unwrap();
+        let taken = take_send(&held, &mut bank, "deneb", "2026-12-09T12:00:00Z", send);
+        held.shut();
+        taken
+    }
+
+    /// Records `text` as the scratch store's settings.
+    fn set_settings(scratch: &Scratch, text: &str) {
+        let held = scratch.stores.hold(&local()).unwrap();
+        held.commit(Event::SettingsSet(crate::events::v1::SettingsSet {
+            at: crate::events::v1::At("2026-12-09T11:00:00Z".into()),
+            host: crate::events::v1::Host("deneb".into()),
+            text: text.into(),
+        }))
+        .unwrap();
+        held.shut();
+    }
+
+    #[test]
+    fn a_send_of_two_notes_is_one_commit() {
+        let scratch = Scratch::new();
+        set_settings(&scratch, NOTES);
+        let send = send_of(
+            42,
+            vec![
+                note("3f0c2a9b71de", "capture-design", None),
+                note("0b1c2d3e4f5a", "capture-plan", None),
+            ],
+        );
+        let taken = take_into(&scratch, &send).unwrap().unwrap();
+        let keys = [
+            "note/capture-design/3f0c2a9b71de",
+            "note/capture-plan/0b1c2d3e4f5a",
+        ];
+        assert_eq!(taken.keys, keys);
+        assert!(taken.left.is_empty());
+        assert_eq!(
+            scratch.events(),
+            [
+                "v1.SettingsSet",
+                "v1.CaptureTaken",
+                "v1.CaptureTaken",
+                "v1.SendRead"
+            ]
+        );
+        let held = scratch.stores.hold(&local()).unwrap();
+        let acts = held.acts().unwrap();
+        let read = held.read().unwrap();
+        held.shut();
+        // Each capture's rule joined it to one item, the second's write
+        // formed with the first laid on it.
+        let item = acts[1].2["join"]["item"].as_str().unwrap().to_string();
+        assert_eq!(acts[2].2["join"]["item"], item.as_str());
+        assert_eq!(read.inbox.item_signals(&item).len(), 2);
+        assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+        assert_eq!(acts[3].2["keys"], json!(keys));
+        assert_eq!(acts[3].2["entry"], 42);
+        assert_eq!(acts[3].2["person"], "chuck");
+        assert_eq!(read.notes.position, 42);
+        for key in keys {
+            assert!(read.inbox.holds(&Key::parse(key).unwrap()), "{key}");
+            let banked = scratch.dir.path().join("bank").join(key).join("note.json");
+            assert!(banked.exists(), "{}", banked.display());
+        }
+    }
+
+    #[test]
+    fn a_send_of_notes_all_left_moves_the_position() {
+        let scratch = Scratch::new();
+        let send = send_of(
+            57,
+            vec![
+                note("9a7e5c3b1d20", "capture-design", Some("design--intake")),
+                note("1d20aa7e5c3b", "capture-plan", Some("design--intake")),
+            ],
+        );
+        let taken = take_into(&scratch, &send).unwrap().unwrap();
+        assert!(taken.keys.is_empty());
+        assert_eq!(taken.left, ["9a7e5c3b1d20", "1d20aa7e5c3b"]);
+        assert_eq!(scratch.events(), ["v1.SendRead"]);
+        let read = scratch.stores.read(&local()).unwrap();
+        assert_eq!(read.notes.position, 57);
+        assert_eq!(read.inbox.keys().count(), 0);
+    }
+
+    #[test]
+    fn a_send_at_the_position_writes_nothing() {
+        let scratch = Scratch::new();
+        let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
+        take_into(&scratch, &send).unwrap().unwrap();
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+        assert_eq!(take_into(&scratch, &send).unwrap(), None);
+        let before = send_of(41, vec![note("0b1c2d3e4f5a", "capture-plan", None)]);
+        assert_eq!(take_into(&scratch, &before).unwrap(), None);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+    }
+
+    #[test]
+    fn a_send_with_a_refused_note_commits_nothing() {
+        let scratch = Scratch::new();
+        let mut refused = note("0b1c2d3e4f5a", "capture-plan", None);
+        refused.words = String::new();
+        let send = send_of(
+            42,
+            vec![note("3f0c2a9b71de", "capture-design", None), refused],
+        );
+        let why = take_into(&scratch, &send).expect_err("a refused note was read");
+        assert!(why.contains("the entry 42"), "{why}");
+        assert!(why.contains("note/capture-plan/0b1c2d3e4f5a"), "{why}");
+        assert!(why.contains("excerpt.text"), "{why}");
+        assert!(scratch.events().is_empty(), "{:?}", scratch.events());
+        let read = scratch.stores.read(&local()).unwrap();
+        assert_eq!(read.notes.position, 0);
+        let banked = scratch
+            .dir
+            .path()
+            .join("bank/note/capture-design/3f0c2a9b71de");
+        assert!(!banked.exists(), "{}", banked.display());
     }
 
     #[test]

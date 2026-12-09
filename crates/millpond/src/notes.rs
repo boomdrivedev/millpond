@@ -1,7 +1,11 @@
 //! The notes a person sends through Boom. A person writes notes on the
 //! versions of claims they read in Boom's book and sends them in one act;
 //! each tool reads the sends from Boom's log after its own position
-//! (the-person-sends-the-notes-written-outside-a-round-in-one-act).
+//! (the-person-sends-the-notes-written-outside-a-round-in-one-act). Each
+//! tick, on every host that ticks the drive, reads them here, after the
+//! landings and before the policy's closes, so a note a rule gathers can
+//! close in the same tick: it reads the position from the drive's store,
+//! lets the store go while boom answers, and then writes each send.
 //!
 //! millpond asks `boom --drive <drive> sends --after <position> --json`,
 //! the program `MILLPOND_BOOM` names, else `boom` found on `PATH`, its
@@ -38,10 +42,13 @@ use serde_json::{json, Value};
 use weir_capture::{take, Bank, CameIn, Inbox as TakeInbox, Key, Refusal, Taken, Wrote};
 use weir_signals::InboxAt;
 
+use crate::bank::FolderBank;
+use crate::clock;
 use crate::events::Event;
 use crate::settings::Settings;
 use crate::store::hold::Held;
 use crate::store::write::{self, SendRead};
+use crate::take::Taker;
 
 /// The variable naming the program run in place of `boom`.
 pub const BOOM: &str = "MILLPOND_BOOM";
@@ -490,6 +497,51 @@ pub fn take_send(
         keys,
         left: formed.left,
     }))
+}
+
+/// One tick's read of Boom's sends, as JSON: the position read from the
+/// drive's store, the store let go while boom answers, and then each send
+/// after it, the oldest first, taken as [`take_send`] takes it into this
+/// host's bank, until one is not read, which stops the read so the
+/// position stays before it. It answers each send read, with the keys
+/// taken and the notes left, and the position after them; or why it read
+/// none, a failure of boom's going to `errors` in boom's words.
+pub fn read_sends(taker: &Taker, errors: &mut Vec<String>) -> Result<Value, String> {
+    let drive = &taker.inbox.drive;
+    let position = taker.stores.read(drive)?.notes.position;
+    let sends = match ask(program().as_deref(), drive.as_str(), position) {
+        Ok(Asked::Sends(sends)) => sends,
+        Ok(Asked::NoBoom(why)) => return Ok(json!({"not_read": why})),
+        Err(why) => {
+            errors.push(format!("Boom's sends: {why}"));
+            return Ok(json!({"not_read": why}));
+        }
+    };
+    if sends.sends.is_empty() {
+        return Ok(json!({"read": [], "position": position}));
+    }
+    let held = taker.stores.hold(drive)?;
+    let mut bank = FolderBank {
+        root: taker.inbox.bank.clone(),
+    };
+    let mut read = Vec::new();
+    for send in &sends.sends {
+        match take_send(&held, &mut bank, taker.machine, &clock::stamp(), send) {
+            Ok(Some(taken)) => read.push(json!({
+                "entry": taken.entry,
+                "keys": taken.keys,
+                "left": taken.left,
+            })),
+            Ok(None) => {}
+            Err(why) => {
+                errors.push(format!("Boom's sends: {why}"));
+                break;
+            }
+        }
+    }
+    let position = held.read().map(|head| head.notes.position);
+    held.shut();
+    Ok(json!({"read": read, "position": position?}))
 }
 
 #[cfg(test)]

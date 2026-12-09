@@ -1,13 +1,19 @@
 //! A tick: one pass over a drive's inbox on this host. It runs every
 //! adapter of the inbox that names this host and is due; reads the merge
 //! queue's record of the branch of each open send to a place, writing a
-//! landing once; and, on the host the settings name for the policy, closes
-//! each rule's item whose window has come, writing its brief of its
-//! signals' excerpts, and sends each closed item of a rule that names a
-//! kind to a place of that kind in the rule's repository. It holds the
-//! drive's store only to read it or to write, never while an adapter,
-//! flume or sluice runs, and at its end waits for every event of the
-//! host's copy to reach the cloud
+//! landing once; reads Boom's sends after millpond's position for the
+//! drive, taking each note whose version no elaboration made as a capture
+//! with its own signal and leaving each other note to flume, each send one
+//! commit with the position it moves to
+//! (the-person-sends-the-notes-written-outside-a-round-in-one-act,
+//! a-note-on-a-narrative-reopens-the-elaboration-that-made-it,
+//! a-reader-keeps-its-own-position); and, on the host the settings name
+//! for the policy, closes each rule's item whose window has come, writing
+//! its brief of its signals' excerpts, and sends each closed item of a
+//! rule that names a kind to a place of that kind in the rule's
+//! repository. It holds the drive's store only to read it or to write,
+//! never while an adapter, flume, sluice or boom runs, and at its end
+//! waits for every event of the host's copy to reach the cloud
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
 use jiff::Timestamp;
@@ -19,6 +25,7 @@ use weir_signals::{InboxAt, Outcome};
 use crate::clock;
 use crate::host::HostConfig;
 use crate::items;
+use crate::notes;
 use crate::run;
 use crate::send::{self, Launch};
 use crate::settings::{ItemsGo, Settings};
@@ -32,6 +39,7 @@ pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
     let settings = taker.settings()?;
     let ran = run_due(taker, host, &settings);
     let landed = read_landings(taker, &mut errors)?;
+    let notes = notes::read_sends(taker, &mut errors)?;
     let (closed, sent, policy) = match &settings.keeper {
         Err(why) => (Vec::new(), Vec::new(), json!({"refused": why})),
         Ok(keeper) if keeper.host.as_deref() == Some(taker.machine) => {
@@ -53,6 +61,7 @@ pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
         "at": clock::stamp(),
         "ran": ran,
         "landed": landed,
+        "notes": notes,
         "policy": policy,
         "closed": closed,
         "sent": sent,

@@ -115,6 +115,19 @@ fi
 
     /// The binary run in this world at `now`, `input` on its standard input.
     pub fn millpond(&self, args: &[&str], now: &str, input: &str) -> Output {
+        self.millpond_with(args, now, input, &[])
+    }
+
+    /// The binary run in this world as [`World::millpond`] runs it, each
+    /// of `envs` set to its value, or taken from its environment where it
+    /// names none.
+    pub fn millpond_with(
+        &self,
+        args: &[&str],
+        now: &str,
+        input: &str,
+        envs: &[(&str, Option<&str>)],
+    ) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_millpond"));
         command
             .args(args)
@@ -134,6 +147,12 @@ fi
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (name, value) in envs {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
         let mut child = command.spawn().unwrap();
         {
             use std::io::Write;
@@ -145,7 +164,19 @@ fi
 
     /// The JSON the binary printed last, the run expected to succeed.
     pub fn json(&self, args: &[&str], now: &str, input: &str) -> Value {
-        let output = self.millpond(args, now, input);
+        self.json_with(args, now, input, &[])
+    }
+
+    /// The JSON the binary printed last, run as [`World::millpond_with`]
+    /// runs it and expected to succeed.
+    pub fn json_with(
+        &self,
+        args: &[&str],
+        now: &str,
+        input: &str,
+        envs: &[(&str, Option<&str>)],
+    ) -> Value {
+        let output = self.millpond_with(args, now, input, envs);
         assert!(
             output.status.success(),
             "millpond {args:?} failed: {}",
@@ -160,9 +191,9 @@ fi
         fs::read_to_string(self.path("out").join(rel)).ok()
     }
 
-    /// The text of the file at `path` of the drive `local`'s inbox, as
-    /// the store lays it.
-    pub fn file_in_store(&self, path: &str) -> Option<String> {
+    /// What `act` answers of this world's stores, opened on a runtime of
+    /// their own.
+    fn with_stores<T>(&self, act: impl FnOnce(&Stores) -> T) -> T {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -173,8 +204,26 @@ fi
             Accounts::at(&self.path("home/config/flume/accounts")),
             runtime.handle().clone(),
         );
-        let read = stores.read(&local()).unwrap();
-        read.inbox.files().get(path).cloned()
+        act(&stores)
+    }
+
+    /// The text of the file at `path` of the drive `local`'s inbox, as
+    /// the store lays it.
+    pub fn file_in_store(&self, path: &str) -> Option<String> {
+        self.with_stores(|stores| {
+            let read = stores.read(&local()).unwrap();
+            read.inbox.files().get(path).cloned()
+        })
+    }
+
+    /// The names of the drive `local`'s events, in the store's order.
+    pub fn events(&self) -> Vec<String> {
+        self.with_stores(|stores| {
+            let held = stores.hold(&local()).unwrap();
+            let acts = held.acts().unwrap();
+            held.shut();
+            acts.into_iter().map(|(_, name, _)| name).collect()
+        })
     }
 }
 

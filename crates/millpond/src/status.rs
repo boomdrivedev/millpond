@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn status_gives_the_position_in_booms_sends() {
-        let scratch = Scratch::new();
+        let scratch = Scratch::speaking(crate::store::SPEAKS_1_AND_2);
         let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
         assert_eq!(answer["notes"], json!({"position": 0, "last": null}));
         let read = crate::store::write::SendRead {
@@ -189,7 +189,7 @@ mod tests {
                 "last": {"entry": 42, "host": "deneb", "at": "2026-12-09T12:00:00Z"},
             })
         );
-        assert_eq!(scratch.events(), ["v1.SendRead"]);
+        assert_eq!(scratch.events(), ["v2.SendRead"]);
     }
 
     #[test]

@@ -12,15 +12,29 @@ pub mod write;
 
 /// The versions of millpond's store that the cloud speaks, each one of
 /// [`crate::events::VERSIONS`], listed apart from the versions the schema holds:
-/// a version the tree holds is listed here only once the cloud's pin of the
-/// store marks it, so millpond commits no event the cloud would refuse
-/// (each-tool-offers-only-schema-versions-the-cloud-speaks).
+/// a version the tree holds is listed here only once boomdrive-cloud's pin
+/// of the store on main marks it spoken, so millpond commits no event the
+/// cloud would refuse
+/// (each-tool-offers-only-schema-versions-the-cloud-speaks,
+/// a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
+/// Version 2, a send of Boom's read, is in the schema and its Rust, and
+/// weir refuses its event, so no store moves millpond's position in Boom's
+/// sends, until the cloud marks it and it is listed here.
 pub const SPOKEN: &[u32] = &[1];
 
 /// Each event that names its maker, `v<N>.<Name>`, with the field that
 /// names it: none, since a host makes every event of millpond's and no
 /// event names a member.
 pub const MAKERS: &[(&str, &str)] = &[];
+
+/// A store that speaks versions 1 and 2, each a unit test commits,
+/// whatever [`SPOKEN`] lists.
+#[cfg(test)]
+pub(crate) const SPEAKS_1_AND_2: weir_resident::check::Spoken = weir_resident::check::Spoken {
+    versions: &[1, 2],
+    check: crate::events::check,
+    makers: MAKERS,
+};
 
 /// A scratch state folder and runtime for a unit test of the crate's
 /// synchronous code over a store, which blocks on the runtime from the
@@ -34,8 +48,15 @@ pub(crate) struct Scratch {
 
 #[cfg(test)]
 impl Scratch {
-    /// Stores in a new scratch state folder, with no account attached.
+    /// Stores in a new scratch state folder, with no account attached,
+    /// each store speaking what every build of millpond speaks.
     pub fn new() -> Scratch {
+        Scratch::speaking(open::spoken())
+    }
+
+    /// Stores in a new scratch state folder, with no account attached,
+    /// each store speaking `spoken`.
+    pub fn speaking(spoken: weir_resident::check::Spoken) -> Scratch {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -46,7 +67,8 @@ impl Scratch {
             &dir.path().join("state"),
             open::Accounts::at(&dir.path().join("accounts")),
             runtime.handle().clone(),
-        );
+        )
+        .speaking(spoken);
         Scratch {
             stores,
             dir,
@@ -71,6 +93,7 @@ mod spoken {
 
     #[test]
     fn each_spoken_version_is_one_the_schema_holds() {
+        assert_eq!(events::VERSIONS, [1, 2]);
         assert_eq!(SPOKEN, [1]);
         for spoken in SPOKEN {
             assert!(

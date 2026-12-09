@@ -249,7 +249,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.lay(records, &[]);
                 laid.landed.insert((item, send));
             }
-            "v1.SendRead" => {
+            "v2.SendRead" => {
                 let entry = args["entry"].as_i64().unwrap_or_default();
                 if notes.last.is_some() && entry <= notes.position {
                     let over = passed(
@@ -621,7 +621,7 @@ mod tests {
                         "its key is held".into()
                     ),
                     (
-                        "v1.SendRead".into(),
+                        "v2.SendRead".into(),
                         "vega".into(),
                         "its send is read".into()
                     ),

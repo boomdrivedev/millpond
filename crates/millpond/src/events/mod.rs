@@ -1,8 +1,9 @@
-// Written by `weir schema gen` from version 1 of the store's schema. Do not edit it by hand.
+// Written by `weir schema gen` from versions 1 and 2 of the store's schema. Do not edit it by hand.
 #![allow(dead_code, missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 pub mod v1;
+pub mod v2;
 /// The number of each version of the schema, in order.
-pub const VERSIONS: &[u32] = &[1];
+pub const VERSIONS: &[u32] = &[1, 2];
 /// The name `v<N>.<Name>` of each event or body, by version and
 /// then by name.
 pub const NAMES: &[&str] = &[
@@ -11,11 +12,11 @@ pub const NAMES: &[&str] = &[
     "v1.ItemClosed",
     "v1.ItemSent",
     "v1.SendLanded",
-    "v1.SendRead",
     "v1.SettingsSet",
+    "v2.SendRead",
 ];
 /// The text of each version's files.
-const SCHEMA: &[::weir_instance::Version<'static>] = &[v1::SCHEMA];
+const SCHEMA: &[::weir_instance::Version<'static>] = &[v1::SCHEMA, v2::SCHEMA];
 /// Holds `args` to the file of `name`, `v<N>.<Name>`, as weir's one
 /// check does: every limit and format of the file, with the
 /// version's own shared definitions, fetching nothing.
@@ -34,8 +35,8 @@ pub enum Event {
     ItemClosed(v1::ItemClosed),
     ItemSent(v1::ItemSent),
     SendLanded(v1::SendLanded),
-    SendRead(v1::SendRead),
     SettingsSet(v1::SettingsSet),
+    SendRead(v2::SendRead),
 }
 impl ::std::convert::From<v1::CaptureTaken> for Event {
     fn from(event: v1::CaptureTaken) -> Self {
@@ -62,14 +63,14 @@ impl ::std::convert::From<v1::SendLanded> for Event {
         Event::SendLanded(event)
     }
 }
-impl ::std::convert::From<v1::SendRead> for Event {
-    fn from(event: v1::SendRead) -> Self {
-        Event::SendRead(event)
-    }
-}
 impl ::std::convert::From<v1::SettingsSet> for Event {
     fn from(event: v1::SettingsSet) -> Self {
         Event::SettingsSet(event)
+    }
+}
+impl ::std::convert::From<v2::SendRead> for Event {
+    fn from(event: v2::SendRead) -> Self {
+        Event::SendRead(event)
     }
 }
 impl Event {
@@ -84,8 +85,8 @@ impl Event {
             Event::ItemClosed(_) => "v1.ItemClosed",
             Event::ItemSent(_) => "v1.ItemSent",
             Event::SendLanded(_) => "v1.SendLanded",
-            Event::SendRead(_) => "v1.SendRead",
             Event::SettingsSet(_) => "v1.SettingsSet",
+            Event::SendRead(_) => "v2.SendRead",
         }
     }
     /// The number of the event's version.
@@ -96,8 +97,8 @@ impl Event {
             Event::ItemClosed(_) => 1,
             Event::ItemSent(_) => 1,
             Event::SendLanded(_) => 1,
-            Event::SendRead(_) => 1,
             Event::SettingsSet(_) => 1,
+            Event::SendRead(_) => 2,
         }
     }
     /// The event's arguments, the JSON its type writes: null where
@@ -109,8 +110,8 @@ impl Event {
             Event::ItemClosed(event) => ::serde_json::to_value(event),
             Event::ItemSent(event) => ::serde_json::to_value(event),
             Event::SendLanded(event) => ::serde_json::to_value(event),
-            Event::SendRead(event) => ::serde_json::to_value(event),
             Event::SettingsSet(event) => ::serde_json::to_value(event),
+            Event::SendRead(event) => ::serde_json::to_value(event),
         };
         written.unwrap_or(::serde_json::Value::Null)
     }
@@ -153,13 +154,13 @@ impl Event {
                     .map(Event::SendLanded)
                     .map_err(|_| unread())
             }
-            "v1.SendRead" => {
-                ::serde_json::from_value(args).map(Event::SendRead).map_err(|_| unread())
-            }
             "v1.SettingsSet" => {
                 ::serde_json::from_value(args)
                     .map(Event::SettingsSet)
                     .map_err(|_| unread())
+            }
+            "v2.SendRead" => {
+                ::serde_json::from_value(args).map(Event::SendRead).map_err(|_| unread())
             }
             _ => {
                 Err(::weir_instance::Refused::Unknown {
@@ -193,10 +194,10 @@ impl Event {
                 Event::SendLanded(event) => {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
-                Event::SendRead(event) => {
+                Event::SettingsSet(event) => {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
-                Event::SettingsSet(event) => {
+                Event::SendRead(event) => {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
             },

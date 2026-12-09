@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "What version 2's events share: the host that made the act, when it was made, and a capture's key.",
+  "$defs": {
+    "host": {
+      "description": "The host that made the act, by its name as the host's configuration gives it, else its short hostname.",
+      "type": "string",
+      "minLength": 1
+    },
+    "at": {
+      "description": "When the act was made.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "key": {
+      "description": "A capture's key, as weir's capture contract gives it.",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

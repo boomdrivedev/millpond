@@ -1,6 +1,6 @@
 //! A scratch world for the binary: a host's configuration and folders of
-//! its own, the drive `local`'s store among them, a fake flume and a fake
-//! sluice, and a clock fixed by `MILLPOND_NOW`.
+//! its own, the drive `local`'s store among them, a fake flume, a fake
+//! sluice and a fake boom, and a clock fixed by `MILLPOND_NOW`.
 
 #![allow(dead_code)]
 
@@ -60,6 +60,29 @@ echo '{"place":"made"}'
 if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '{"submissions":[]}'; fi
 "#,
         );
+        // Boom's sends: each call's arguments appended to `out/boom.args`,
+        // and `fake/boom.json` printed where a test wrote it, else no send
+        // after the position asked.
+        world.script(
+            "fake/boom",
+            r#"#!/bin/sh
+mkdir -p "$FAKE_OUT"
+printf '%s\n' "$*" >> "$FAKE_OUT/boom.args"
+after=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --after) after="$2"; shift ;;
+  esac
+  shift
+done
+answer="$(dirname "$0")/boom.json"
+if [ -f "$answer" ]; then
+  cat "$answer"
+else
+  printf '{"format": "boom-sends/1", "after": %s, "head": %s, "sends": []}\n' "$after" "$after"
+fi
+"#,
+        );
         if !settings.is_empty() {
             world.set_settings(settings);
         }
@@ -99,6 +122,7 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
             .env("MILLPOND_NOW", now)
             .env("MILLPOND_FLUME", self.path("fake/flume"))
             .env("MILLPOND_SLUICE", self.path("fake/sluice"))
+            .env("MILLPOND_BOOM", self.path("fake/boom"))
             .env("FAKE_OUT", self.path("out"))
             .env("TZ", "UTC")
             .env_remove("MILLPOND_DRIVE")

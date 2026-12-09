@@ -74,12 +74,12 @@ the send's `SendRead` SHALL name it as left
 
 ### Requirement: Each send is one commit with its position
 
-Each send SHALL be read, the oldest first, as one commit of the drive's
-store, all or nothing: a `CaptureTaken` for each note it takes, then
-one `SendRead` naming the send's entry, its person, the host, the time,
-the keys taken and the notes left. Where the head's position is at or
-after the send's entry, it SHALL write nothing
-(`a-reader-keeps-its-own-position`; 4, 82).
+Where millpond speaks version 2 of its store, each send SHALL be read,
+the oldest first, as one commit of the drive's store, all or nothing: a
+`CaptureTaken` for each note it takes, then one `SendRead` naming the
+send's entry, its person, the host, the time, the keys taken and the
+notes left. Where the head's position is at or after the send's entry,
+it SHALL write nothing (`a-reader-keeps-its-own-position`; 4, 82).
 
 #### Scenario: A send of notes all left
 
@@ -112,3 +112,17 @@ Neither SHALL write anything or move the position.
 
 - **WHEN** the fake boom refuses `--after 90` as after the log's last entry, and a tick runs
 - **THEN** the tick's errors give boom's words, and the store holds no new event
+
+### Requirement: A send waits while millpond does not speak version 2
+
+Where the versions millpond lists as spoken do not name 2, weir SHALL
+refuse each send's commit at its `v2.SendRead`. The tick's errors SHALL
+name the send and weir's words, which name the store and version 2;
+nothing of the send SHALL be committed or stay banked, and the position
+SHALL stay, so the next tick asks after it again
+(`a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it`).
+
+#### Scenario: A send while millpond does not speak version 2
+
+- **WHEN** millpond lists version 1 alone as spoken, and a tick is answered the send of the entry 42 holding a note whose `elaboration` is null
+- **THEN** the tick's errors name the send of the entry 42, `millpond_local`, `v2.SendRead` and version 2; its `notes` give no send read and the position 0; the store holds no event; the host's bank holds nothing under the note's key; and the next tick asks `sends --after 0`

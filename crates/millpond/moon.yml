@@ -4,9 +4,9 @@ $schema: 'https://moonrepo.dev/schemas/project.json'
 # run from the workspace root. Its unit tests open the drive's store in a
 # scratch state folder; its binary tier, the one test program
 # tests/end_to_end, runs the binary in scratch state folders, weir's
-# conformance pack among them, with a fake flume and sluice. The format,
-# lint and typecheck are tagged check-static too, which the gate requires;
-# the tests run by hand, since no gate runs a test.
+# conformance pack among them, with a fake flume, sluice and boom. The
+# format, lint and typecheck are tagged check-static too, which the gate
+# requires; the tests run by hand, since no gate runs a test.
 language: 'rust'
 
 tasks:

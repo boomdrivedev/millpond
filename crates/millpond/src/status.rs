@@ -1,7 +1,8 @@
 //! `millpond status`: where a command reads a drive's inbox, and how it
 //! stands on this host. It reads the drive's store once and asks nothing
-//! of an adapter, flume or sluice, commits nothing and never waits on the
-//! cloud.
+//! of an adapter, flume, sluice or boom, commits nothing and never waits on
+//! the cloud. millpond's position in Boom's sends is read from the store
+//! alone (a-reader-keeps-its-own-position).
 
 use serde_json::{json, Value};
 use time::format_description::well_known::Rfc3339;
@@ -28,8 +29,8 @@ pub fn status(stores: &Stores, inbox: &Inbox, machine: &str) -> Result<Value, St
 /// and its sync now, and the inbox and the settings `read` there: the
 /// drive and its store, the sync, each adapter of the settings that names
 /// this host with its cursor and last status, the policy or why it is
-/// refused, the unmoved signals by source, and each event the read passed
-/// over.
+/// refused, the unmoved signals by source, millpond's position in Boom's
+/// sends with the last send read, and each event the read passed over.
 pub fn answer(
     inbox: &Inbox,
     machine: &str,
@@ -71,6 +72,7 @@ pub fn answer(
         "adapters": adapters,
         "policy": policy,
         "unmoved": items::unmoved(&read.inbox),
+        "notes": read.notes,
         "passed_over": read.passed_over,
     })
 }
@@ -162,6 +164,32 @@ mod tests {
         assert_eq!(sync["waiting"], 1);
         assert_eq!(sync["last_error"]["words"], "the connection was refused");
         assert_eq!(sync["last_error"]["at"], "2025-11-19T10:03:00Z");
+    }
+
+    #[test]
+    fn status_gives_the_position_in_booms_sends() {
+        let scratch = Scratch::new();
+        let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
+        assert_eq!(answer["notes"], json!({"position": 0, "last": null}));
+        let read = crate::store::write::SendRead {
+            entry: 42,
+            person: "chuck".into(),
+            keys: Vec::new(),
+            left: vec!["9a7e5c3b1d20".into()],
+        };
+        let held = scratch.stores.hold(&local()).unwrap();
+        held.commit(read.event("deneb", "2026-12-09T12:00:00Z"))
+            .unwrap();
+        held.shut();
+        let answer = status(&scratch.stores, &inbox(&scratch), "vega").unwrap();
+        assert_eq!(
+            answer["notes"],
+            json!({
+                "position": 42,
+                "last": {"entry": 42, "host": "deneb", "at": "2026-12-09T12:00:00Z"},
+            })
+        );
+        assert_eq!(scratch.events(), ["v1.SendRead"]);
     }
 
     #[test]

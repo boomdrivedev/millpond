@@ -22,6 +22,7 @@ pub mod clock;
 pub mod events;
 pub mod host;
 pub mod items;
+pub mod notes;
 pub mod run;
 pub mod send;
 pub mod settings;

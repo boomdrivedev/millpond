@@ -1,6 +1,6 @@
 //! A scratch world for the binary: a host's configuration and folders of
-//! its own, the drive `local`'s store among them, a fake flume and a fake
-//! sluice, and a clock fixed by `MILLPOND_NOW`.
+//! its own, the drive `local`'s store among them, a fake flume, a fake
+//! sluice and a fake boom, and a clock fixed by `MILLPOND_NOW`.
 
 #![allow(dead_code)]
 
@@ -60,6 +60,29 @@ echo '{"place":"made"}'
 if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '{"submissions":[]}'; fi
 "#,
         );
+        // Boom's sends: each call's arguments appended to `out/boom.args`,
+        // and `fake/boom.json` printed where a test wrote it, else no send
+        // after the position asked.
+        world.script(
+            "fake/boom",
+            r#"#!/bin/sh
+mkdir -p "$FAKE_OUT"
+printf '%s\n' "$*" >> "$FAKE_OUT/boom.args"
+after=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --after) after="$2"; shift ;;
+  esac
+  shift
+done
+answer="$(dirname "$0")/boom.json"
+if [ -f "$answer" ]; then
+  cat "$answer"
+else
+  printf '{"format": "boom-sends/1", "after": %s, "head": %s, "sends": []}\n' "$after" "$after"
+fi
+"#,
+        );
         if !settings.is_empty() {
             world.set_settings(settings);
         }
@@ -92,6 +115,19 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
 
     /// The binary run in this world at `now`, `input` on its standard input.
     pub fn millpond(&self, args: &[&str], now: &str, input: &str) -> Output {
+        self.millpond_with(args, now, input, &[])
+    }
+
+    /// The binary run in this world as [`World::millpond`] runs it, each
+    /// of `envs` set to its value, or taken from its environment where it
+    /// names none.
+    pub fn millpond_with(
+        &self,
+        args: &[&str],
+        now: &str,
+        input: &str,
+        envs: &[(&str, Option<&str>)],
+    ) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_millpond"));
         command
             .args(args)
@@ -99,6 +135,7 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
             .env("MILLPOND_NOW", now)
             .env("MILLPOND_FLUME", self.path("fake/flume"))
             .env("MILLPOND_SLUICE", self.path("fake/sluice"))
+            .env("MILLPOND_BOOM", self.path("fake/boom"))
             .env("FAKE_OUT", self.path("out"))
             .env("TZ", "UTC")
             .env_remove("MILLPOND_DRIVE")
@@ -110,6 +147,12 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (name, value) in envs {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
         let mut child = command.spawn().unwrap();
         {
             use std::io::Write;
@@ -121,7 +164,19 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
 
     /// The JSON the binary printed last, the run expected to succeed.
     pub fn json(&self, args: &[&str], now: &str, input: &str) -> Value {
-        let output = self.millpond(args, now, input);
+        self.json_with(args, now, input, &[])
+    }
+
+    /// The JSON the binary printed last, run as [`World::millpond_with`]
+    /// runs it and expected to succeed.
+    pub fn json_with(
+        &self,
+        args: &[&str],
+        now: &str,
+        input: &str,
+        envs: &[(&str, Option<&str>)],
+    ) -> Value {
+        let output = self.millpond_with(args, now, input, envs);
         assert!(
             output.status.success(),
             "millpond {args:?} failed: {}",
@@ -136,9 +191,9 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
         fs::read_to_string(self.path("out").join(rel)).ok()
     }
 
-    /// The text of the file at `path` of the drive `local`'s inbox, as
-    /// the store lays it.
-    pub fn file_in_store(&self, path: &str) -> Option<String> {
+    /// What `act` answers of this world's stores, opened on a runtime of
+    /// their own.
+    fn with_stores<T>(&self, act: impl FnOnce(&Stores) -> T) -> T {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -149,8 +204,26 @@ if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '
             Accounts::at(&self.path("home/config/flume/accounts")),
             runtime.handle().clone(),
         );
-        let read = stores.read(&local()).unwrap();
-        read.inbox.files().get(path).cloned()
+        act(&stores)
+    }
+
+    /// The text of the file at `path` of the drive `local`'s inbox, as
+    /// the store lays it.
+    pub fn file_in_store(&self, path: &str) -> Option<String> {
+        self.with_stores(|stores| {
+            let read = stores.read(&local()).unwrap();
+            read.inbox.files().get(path).cloned()
+        })
+    }
+
+    /// The names of the drive `local`'s events, in the store's order.
+    pub fn events(&self) -> Vec<String> {
+        self.with_stores(|stores| {
+            let held = stores.hold(&local()).unwrap();
+            let acts = held.acts().unwrap();
+            held.shut();
+            acts.into_iter().map(|(_, name, _)| name).collect()
+        })
     }
 }
 

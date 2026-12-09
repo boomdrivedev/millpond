@@ -59,8 +59,9 @@ Three readers follow that pointer:
 A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
 in `stores/` of millpond's state folder. Each act on the inbox is one
 event of the store: a capture taken, an import, an item's close, its
-send and the send's landing. A command names its drive with `--drive`,
-else `MILLPOND_DRIVE`, else `local`:
+send and the send's landing. A tick's read of a send of Boom's is one
+commit of its own. A command names its drive with `--drive`, else
+`MILLPOND_DRIVE`, else `local`:
 
 ```sh
 millpond land --drive family --raw-dir run-41/ < lines.jsonl
@@ -113,6 +114,36 @@ For every line, millpond:
 A run that exits without `done` keeps every capture it already handed
 over, since a capture lands once whatever happens. Its cursor stays
 where it was, and millpond records the run as failed.
+
+## A note sent through Boom
+
+A person writes notes on the versions of claims they read in Boom's
+book, and sends them in one act. Each tick, on every host that ticks the
+drive, asks Boom for the sends after millpond's position for it:
+
+```sh
+boom --drive family sends --after 41 --json
+```
+
+Each note names the version it is on, and the elaboration whose place
+made that version, if one did. A note an elaboration made goes to
+flume, which launches that place again to answer it. A note on a
+version no elaboration made, such as a design moved into Boom from a
+file, has no place to reopen. millpond takes it as a capture of the
+source `note`, its own excerpt the note's words whole:
+
+```json
+{"capture": {"key": "note/capture-design/3f0c2a9b71de", "source": "note", "event_at": "2025-12-09T12:00:00Z", "title": "A note on capture-design, paragraph 2", "raw": ["note.json"], "excerpt": {"text": "…the note's words, whole…", "kind": "ask", "asserted_by": "ada", "assertion": "A note on paragraph 2 of capture-design@5d1e09a2b3c4 waits for a version that answers it.", "subjects": ["note", "capture-design"], "argues_with": ["capture-design@5d1e09a2b3c4"], "position": "paragraph 2, \"one worktree\""}}}
+```
+
+The note's signal arrives unmoved and waits for curation, unless a rule
+of the keeper's policy matches it. The raw bank of the host that took
+it keeps the note as Boom gave it, `note.json`. millpond writes
+each send as one commit of the store: a capture for each note it takes,
+then a record of the send's entry in Boom's log, which is millpond's
+new position. A tick that stops partway, or two hosts that read the
+same send, take each note once. `millpond status` gives the position and
+the last send read, and asks Boom nothing.
 
 ## Reading
 

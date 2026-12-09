@@ -201,6 +201,7 @@ pub fn schema() -> Arc<Schema> {
         .materialize::<v1::ItemClosed, _>(|e, c| act("v1.ItemClosed", &e, c))
         .materialize::<v1::ItemSent, _>(|e, c| act("v1.ItemSent", &e, c))
         .materialize::<v1::SendLanded, _>(|e, c| act("v1.SendLanded", &e, c))
+        .materialize::<v1::SendRead, _>(|e, c| act("v1.SendRead", &e, c))
         .materialize::<v1::SettingsSet, _>(|e, c| act("v1.SettingsSet", &e, c))
         .build()
 }
@@ -403,6 +404,7 @@ pub(crate) mod tests {
                 "ItemClosed",
                 "ItemSent",
                 "SendLanded",
+                "SendRead",
                 "SettingsSet",
             ];
             store

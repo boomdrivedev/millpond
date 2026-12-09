@@ -2,7 +2,9 @@
 //! read at the head of the host's copy and checks it there, and millpond
 //! commits it as one event that carries the records weir formed, in weir's
 //! text, by their place
-//! (millponds-inbox-is-weirs-records-laid-in-its-stores-order). Where the
+//! (millponds-inbox-is-weirs-records-laid-in-its-stores-order). A send of
+//! Boom's read is one commit of several events, its notes' captures and
+//! its `SendRead`, all or none (a-reader-keeps-its-own-position). Where the
 //! store has a backend, a command that wrote waits for its events to reach
 //! the cloud before it shuts the store
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
@@ -154,14 +156,52 @@ pub fn event(act: Act, host: &str, at: &str, records: Vec<v1::RecordsItem>) -> E
     }
 }
 
+/// A send of Boom's read: its entry in Boom's log, the person who sent
+/// it, the key of each capture taken for its notes and the name of each
+/// note left to flume, each in the send's order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendRead {
+    pub entry: i64,
+    pub person: String,
+    pub keys: Vec<String>,
+    pub left: Vec<String>,
+}
+
+impl SendRead {
+    /// The event that records the read, made by `host` at `at`. It
+    /// carries no records: a send read lays nothing of the inbox.
+    pub fn event(self, host: &str, at: &str) -> Event {
+        Event::SendRead(v1::SendRead {
+            at: v1::At(at.to_string()),
+            entry: self.entry,
+            host: v1::Host(host.to_string()),
+            keys: self.keys.into_iter().map(v1::Key).collect(),
+            left: self.left,
+            person: self.person,
+        })
+    }
+}
+
 /// Commits `event` to `store` alone, all or none, once it passes its
 /// check.
 pub async fn commit(store: &OpenStore, event: Event) -> Result<(), String> {
-    let input = event
-        .input()
-        .map_err(|refused| format!("the event {} is refused: {refused}", event.name()))?;
+    commit_all(store, vec![event]).await
+}
+
+/// Commits `events` to `store` in one commit, in the order given, all or
+/// none: each must pass its check before any is committed, and the
+/// store's commit takes every one of them or none.
+pub async fn commit_all(store: &OpenStore, events: Vec<Event>) -> Result<(), String> {
+    let inputs = events
+        .iter()
+        .map(|event| {
+            event
+                .input()
+                .map_err(|refused| format!("the event {} is refused: {refused}", event.name()))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     store
-        .commit(vec![input])
+        .commit(inputs)
         .await
         .map_err(|error| error.to_string())
 }
@@ -326,6 +366,52 @@ mod tests {
                 .map(|over| (over.event.as_str(), over.why.as_str()))
                 .collect();
             assert_eq!(over, [("v1.ItemSent", "the item holds a send")]);
+        });
+    }
+
+    #[test]
+    fn several_events_commit_all_or_none() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit).await;
+            let mut deneb = fixture::Host::new("deneb");
+            let (name, args) = deneb.take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            let taken = Event::read(&name, args).unwrap();
+            let read = SendRead {
+                entry: 42,
+                person: "chuck".into(),
+                keys: vec![KEY.into()],
+                left: vec!["9a7e5c3b1d20".into()],
+            };
+            let at = "2026-12-09T12:00:00Z";
+            commit_all(&store, vec![taken, read.event("deneb", at)])
+                .await
+                .unwrap();
+            let names: Vec<String> = acts(&store)
+                .unwrap()
+                .into_iter()
+                .map(|(_, name, _)| name)
+                .collect();
+            assert_eq!(names, ["v1.CaptureTaken", "v1.SendRead"]);
+            let (_, _, args) = acts(&store).unwrap().pop().unwrap();
+            assert_eq!(args["entry"], 42);
+            assert_eq!(args["keys"], serde_json::json!([KEY]));
+            assert_eq!(args["left"], serde_json::json!(["9a7e5c3b1d20"]));
+
+            // A pair whose second the generated check refuses, a send at
+            // the entry 0, leaves the store holding neither.
+            let (name, args) = deneb.take("boom", "0.40.0", None, "2026-11-19T10:04:00Z");
+            let taken = Event::read(&name, args).unwrap();
+            let refused = SendRead {
+                entry: 0,
+                person: "chuck".into(),
+                keys: vec!["release/github/boomdrivedev/boom/0.40.0".into()],
+                left: Vec::new(),
+            };
+            let why = commit_all(&store, vec![taken, refused.event("deneb", at)])
+                .await
+                .expect_err("the pair was committed");
+            assert!(why.contains("v1.SendRead"), "{why}");
+            assert_eq!(acts(&store).unwrap().len(), 2);
         });
     }
 

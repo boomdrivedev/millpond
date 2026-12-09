@@ -176,6 +176,16 @@ impl Held<'_> {
         })
     }
 
+    /// Commits `events` in one commit, all or none, as
+    /// [`write::commit_all`] does, and waits on them as a write does.
+    pub fn commit_all(&self, events: Vec<Event>) -> Result<(), String> {
+        self.stores.block_on(async {
+            write::commit_all(self.store(), events).await?;
+            write::settle(self.store()).await;
+            Ok(())
+        })
+    }
+
     /// Waits as [`write::settle`] waits, for every event of the host's
     /// copy.
     pub fn settle(&self) {

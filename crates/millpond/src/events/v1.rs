@@ -264,6 +264,28 @@ pub struct SendLanded {
     ///The send's number on the item.
     pub send: Send,
 }
+///A send of the notes a person wrote in Boom was read after millpond's position for the drive, its notes whose version no elaboration made taken as captures in the same write and each other note left to flume; its entry is millpond's new position.
+#[derive(
+    ::livestore_schema::Event,
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug
+)]
+#[event(name = "v1.SendRead")]
+#[serde(deny_unknown_fields)]
+pub struct SendRead {
+    pub at: At,
+    ///The send's entry in Boom's log, from 1.
+    pub entry: i64,
+    pub host: Host,
+    ///The key of each capture taken for a note of the send, in the send's order.
+    pub keys: ::std::vec::Vec<Key>,
+    ///The name of each note of the send whose version an elaboration made, left to flume, in the send's order.
+    pub left: ::std::vec::Vec<::std::string::String>,
+    ///The person who sent the notes, as Boom names them.
+    pub person: ::std::string::String,
+}
 ///A person recorded the inbox's settings whole; the newest stands.
 #[derive(
     ::livestore_schema::Event,
@@ -365,6 +387,10 @@ pub const SCHEMA: ::weir_instance::Version<'static> = ::weir_instance::Version {
         (
             "SendLanded",
             "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"A send's landing\",\n  \"description\": \"A send's place landed its work, as sluice's record of the place's branch says.\",\n  \"x-permission\": \"millpond.land\",\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\"item\", \"send\", \"branch\", \"revision\", \"host\", \"at\", \"records\"],\n  \"properties\": {\n    \"item\": {\n      \"description\": \"The item whose send landed.\",\n      \"$ref\": \"shared.schema.json#/$defs/item\"\n    },\n    \"send\": {\n      \"description\": \"The send's number on the item.\",\n      \"$ref\": \"shared.schema.json#/$defs/send\"\n    },\n    \"branch\": {\n      \"description\": \"The branch the place's work landed onto.\",\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"revision\": {\n      \"description\": \"The landing's revision, as sluice recorded it.\",\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"host\": {\n      \"$ref\": \"shared.schema.json#/$defs/host\"\n    },\n    \"at\": {\n      \"$ref\": \"shared.schema.json#/$defs/at\"\n    },\n    \"records\": {\n      \"$ref\": \"shared.schema.json#/$defs/records\"\n    }\n  },\n  \"examples\": [\n    {\n      \"item\": \"family-20261119T101000Z\",\n      \"send\": 1,\n      \"branch\": \"main\",\n      \"revision\": \"abc1234\",\n      \"host\": \"deneb\",\n      \"at\": \"2026-11-19T11:00:00Z\",\n      \"records\": [\n        {\n          \"place\": \"inbox/items/family-20261119T101000Z/sends.rec\",\n          \"text\": \"target: place:boomdrive-update:family-20261119T101000Z--1:~/Code/boomdrive\\nsent_at: 2026-11-19T10:10:31Z\\noutcome: landing main abc1234\\n\"\n        }\n      ]\n    }\n  ]\n}\n",
+        ),
+        (
+            "SendRead",
+            "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"A send of Boom's read\",\n  \"description\": \"A send of the notes a person wrote in Boom was read after millpond's position for the drive, its notes whose version no elaboration made taken as captures in the same write and each other note left to flume; its entry is millpond's new position.\",\n  \"x-permission\": \"millpond.take\",\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\"entry\", \"person\", \"host\", \"at\", \"keys\", \"left\"],\n  \"properties\": {\n    \"entry\": {\n      \"description\": \"The send's entry in Boom's log, from 1.\",\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 9007199254740991\n    },\n    \"person\": {\n      \"description\": \"The person who sent the notes, as Boom names them.\",\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"host\": {\n      \"$ref\": \"shared.schema.json#/$defs/host\"\n    },\n    \"at\": {\n      \"$ref\": \"shared.schema.json#/$defs/at\"\n    },\n    \"keys\": {\n      \"description\": \"The key of each capture taken for a note of the send, in the send's order.\",\n      \"type\": \"array\",\n      \"items\": {\n        \"$ref\": \"shared.schema.json#/$defs/key\"\n      }\n    },\n    \"left\": {\n      \"description\": \"The name of each note of the send whose version an elaboration made, left to flume, in the send's order.\",\n      \"type\": \"array\",\n      \"items\": {\n        \"description\": \"A note, by its name in Boom.\",\n        \"type\": \"string\",\n        \"minLength\": 1\n      }\n    }\n  },\n  \"examples\": [\n    {\n      \"entry\": 42,\n      \"person\": \"chuck\",\n      \"host\": \"deneb\",\n      \"at\": \"2026-12-09T12:00:00Z\",\n      \"keys\": [\"note/capture-design/3f0c2a9b71de\"],\n      \"left\": [\"9a7e5c3b1d20\"]\n    }\n  ]\n}\n",
         ),
         (
             "SettingsSet",

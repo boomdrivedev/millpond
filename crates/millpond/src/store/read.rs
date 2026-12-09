@@ -1,7 +1,11 @@
 //! The inbox read from the drive's store: each event's records laid in the
 //! store's order, passing over an event, or part of one, whose act the
 //! inbox laid before it already settles, and the whole read by weir's read
-//! (millponds-inbox-is-weirs-records-laid-in-its-stores-order).
+//! (millponds-inbox-is-weirs-records-laid-in-its-stores-order). A send of
+//! Boom's read lays no record: it moves millpond's position in Boom's
+//! sends, the greatest entry of a `SendRead` the read did not pass over,
+//! which no file or state of a host holds
+//! (a-reader-keeps-its-own-position).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,12 +36,31 @@ pub struct PassedOver {
     pub why: String,
 }
 
+/// A send of Boom's read, as the read laid it: its entry in Boom's log,
+/// the host that read it and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LastSend {
+    pub entry: i64,
+    pub host: String,
+    pub at: String,
+}
+
+/// millpond's position in Boom's sends: the greatest entry of a send read,
+/// 0 where none was, and the send read at that entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Position {
+    pub position: i64,
+    pub last: Option<LastSend>,
+}
+
 /// The inbox at the head of the host's copy of the store, the settings
-/// recorded there, and each event the read passed over.
+/// recorded there, millpond's position in Boom's sends, and each event
+/// the read passed over.
 #[derive(Clone, Debug)]
 pub struct Read {
     pub inbox: InboxAt,
     pub settings: Option<Recorded>,
+    pub notes: Position,
     pub passed_over: Vec<PassedOver>,
 }
 
@@ -125,11 +148,13 @@ fn lays(records: &Value, place: &str) -> bool {
 /// arguments in the store's order, lay: each event's records laid by their
 /// place, passing over an event, or part of one, whose act the inbox laid
 /// before it already settles, each kept with why; the newest settings
-/// recorded; and the whole read by weir's read, which refuses naming the
-/// place and why.
+/// recorded; millpond's position in Boom's sends, passing over a send read
+/// at or before the greatest entry read before it; and the whole read by
+/// weir's read, which refuses naming the place and why.
 pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let mut laid = Laid::default();
     let mut settings = None;
+    let mut notes = Position::default();
     for (seq, name, args) in acts {
         let records = &args["records"];
         let passed = |names: String, why: String| laid_passed(*seq, name, args, names, why);
@@ -224,6 +249,25 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.lay(records, &[]);
                 laid.landed.insert((item, send));
             }
+            "v1.SendRead" => {
+                let entry = args["entry"].as_i64().unwrap_or_default();
+                if notes.last.is_some() && entry <= notes.position {
+                    let over = passed(
+                        format!("the send of the entry {entry}"),
+                        "its send is read".into(),
+                    );
+                    laid.passed_over.push(over);
+                    continue;
+                }
+                notes = Position {
+                    position: entry,
+                    last: Some(LastSend {
+                        entry,
+                        host: text(args, "host"),
+                        at: text(args, "at"),
+                    }),
+                };
+            }
             _ => {
                 let over = passed(String::new(), "millpond reads no such event".into());
                 laid.passed_over.push(over);
@@ -235,6 +279,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     Ok(Read {
         inbox,
         settings,
+        notes,
         passed_over: laid.passed_over,
     })
 }
@@ -276,6 +321,7 @@ mod tests {
     use crate::store::drive::local;
     use crate::store::fixture::{Host, FAMILY, ITEM, KEY};
     use crate::store::open::{self, tests::opened};
+    use crate::store::write;
 
     /// Commits each event to `store` in the order given, one commit each.
     async fn commit_all(store: &OpenStore, events: &[&(String, Value)]) {
@@ -503,6 +549,85 @@ mod tests {
             assert!(refused.contains(&place), "{refused}");
             let again = open::acts(&store).unwrap();
             assert_eq!(again.len(), 1);
+        });
+    }
+
+    /// The send of `entry` by chuck, read by `host` at noon, taking `keys`
+    /// and leaving none.
+    fn send_read(host: &str, entry: i64, keys: &[&str]) -> Event {
+        crate::store::write::SendRead {
+            entry,
+            person: "chuck".into(),
+            keys: keys.iter().map(|key| key.to_string()).collect(),
+            left: Vec::new(),
+        }
+        .event(host, "2026-12-09T12:00:00Z")
+    }
+
+    #[test]
+    fn send_read_none_is_position_zero() {
+        let read = lay(&[]).unwrap();
+        assert_eq!(read.notes, Position::default());
+        assert_eq!(read.notes.position, 0);
+        assert_eq!(read.notes.last, None);
+    }
+
+    #[test]
+    fn send_read_the_position_is_the_greatest_entry() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            for entry in [42, 57] {
+                write::commit(&store, send_read("deneb", entry, &[]))
+                    .await
+                    .unwrap();
+            }
+            let read = read(&store).unwrap();
+            assert_eq!(read.notes.position, 57);
+            assert_eq!(
+                read.notes.last,
+                Some(LastSend {
+                    entry: 57,
+                    host: "deneb".into(),
+                    at: "2026-12-09T12:00:00Z".into(),
+                })
+            );
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+            assert!(read.inbox.files().is_empty(), "a send read laid a record");
+        });
+    }
+
+    #[test]
+    fn send_read_on_two_hosts_passes_over_the_second() {
+        kit::run(Setup::default(), |kit| async move {
+            let (mut deneb, mut vega) = (Host::new("deneb"), Host::new("vega"));
+            let store = opened(&kit, &local(), None).await;
+            for host in [&mut deneb, &mut vega] {
+                let (name, args) = host.take("sluice", "0.97.0", None, "2026-12-09T12:00:00Z");
+                let taken = Event::read(&name, args).unwrap();
+                let events = vec![taken, send_read(host.name, 42, &[KEY])];
+                write::commit_all(&store, events).await.unwrap();
+            }
+            let read = read(&store).unwrap();
+            let capture = read.inbox.capture(&Key::parse(KEY).unwrap()).unwrap();
+            assert_eq!(capture.machine, "deneb");
+            assert_eq!(read.notes.position, 42);
+            assert_eq!(read.notes.last.as_ref().unwrap().host, "deneb");
+            assert_eq!(
+                passed(&read),
+                [
+                    (
+                        "v1.CaptureTaken".into(),
+                        "vega".into(),
+                        "its key is held".into()
+                    ),
+                    (
+                        "v1.SendRead".into(),
+                        "vega".into(),
+                        "its send is read".into()
+                    ),
+                ]
+            );
+            assert_eq!(read.passed_over[1].names, "the send of the entry 42");
         });
     }
 

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A send of Boom's read",
+  "description": "A send of the notes a person wrote in Boom was read after millpond's position for the drive, its notes whose version no elaboration made taken as captures in the same write and each other note left to flume; its entry is millpond's new position.",
+  "x-permission": "millpond.take",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entry", "person", "host", "at", "keys", "left"],
+  "properties": {
+    "entry": {
+      "description": "The send's entry in Boom's log, from 1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "person": {
+      "description": "The person who sent the notes, as Boom names them.",
+      "type": "string",
+      "minLength": 1
+    },
+    "host": {
+      "$ref": "shared.schema.json#/$defs/host"
+    },
+    "at": {
+      "$ref": "shared.schema.json#/$defs/at"
+    },
+    "keys": {
+      "description": "The key of each capture taken for a note of the send, in the send's order.",
+      "type": "array",
+      "items": {
+        "$ref": "shared.schema.json#/$defs/key"
+      }
+    },
+    "left": {
+      "description": "The name of each note of the send whose version an elaboration made, left to flume, in the send's order.",
+      "type": "array",
+      "items": {
+        "description": "A note, by its name in Boom.",
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "examples": [
+    {
+      "entry": 42,
+      "person": "chuck",
+      "host": "deneb",
+      "at": "2026-12-09T12:00:00Z",
+      "keys": ["note/capture-design/3f0c2a9b71de"],
+      "left": ["9a7e5c3b1d20"]
+    }
+  ]
+}

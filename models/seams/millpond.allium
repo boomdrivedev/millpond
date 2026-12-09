@@ -1,10 +1,11 @@
 -- allium: 3
 -- millpond at its seams. millpond asks flume to launch a kind that takes
--- an intent, with the intent as its input, and shows a landing only as
--- sluice's record of the place's branch shows it.
+-- an intent, with the intent as its input, shows a landing only as
+-- sluice's record of the place's branch shows it, and takes each note a
+-- person sends through Boom whose version no elaboration made.
 
--- What millpond reads of flume and sluice. Their models, in their own
--- repositories, state them; these are the fields millpond relies on.
+-- What millpond reads of flume, sluice and Boom. Their models, in their
+-- own repositories, state them; these are the fields millpond relies on.
 external entity End {
     recipient: String
 }
@@ -12,6 +13,30 @@ external entity End {
 external entity Submission {
     route: String?
     status: queued | landed | failed | conflict | held | withdrawn
+}
+
+-- A send of the notes a person wrote on the versions of claims, read from
+-- Boom's log after millpond's position for the drive, the oldest first
+-- (the-person-sends-the-notes-written-outside-a-round-in-one-act).
+external entity Send {
+    -- Its entry in Boom's log, millpond's position once it is read.
+    entry: Integer
+    person: String
+    at: Timestamp
+    notes: Set<Note>
+}
+
+-- One note of a send, a value the send holds. Its elaboration is the
+-- place whose work made the version, `elaboration:<repository>/<name>`,
+-- and null where the version's origin names none, such as a design moved
+-- from a file.
+value Note {
+    claim: String
+    version: String
+    paragraph: Integer
+    words: String
+    person: String
+    elaboration: String?
 }
 
 entity Intent {
@@ -47,6 +72,26 @@ rule LandingShown {
     for intent in Intents where hash = s.route:
         requires: intent.status = routed
         ensures: intent.status = landed
+}
+
+-- Each send after millpond's position is one commit of the drive's store:
+-- a note whose version no elaboration made has no place to reopen, so it
+-- is taken as a capture whose own signal is the note's words, which waits
+-- for curation unless a rule of the keeper's policy matches it; a note an
+-- elaboration made is left to flume, whose place answers it; and the
+-- send's read moves the position to its entry in the same commit
+-- (a-note-on-a-narrative-reopens-the-elaboration-that-made-it,
+-- an-elaboration-is-a-flume-kind-that-proposes-claims-to-boom,
+-- a-reader-keeps-its-own-position).
+rule NotesOfASendRead {
+    when: send: Send.created
+    ensures:
+        for note in send.notes:
+            if note.elaboration = null:
+                TakeCapture(note.claim, note.version, note.words, note.person)
+            else:
+                LeaveToFlume(note)
+    ensures: RecordSendRead(send.entry, send.person)
 }
 
 -- millpond confirms the end flume owes it.

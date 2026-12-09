@@ -37,9 +37,10 @@ one item of work goes to one worktree, where
 
 millpond is one of a family. headwater reports releases, eddy lists
 meetings, sounding works one question to a conclusion and sluice lands
-changes. crew runs teams and calls millpond as
-it calls sluice, and Boomdrive is built later on the same crates and reads
-the same inboxes.
+changes. Boom keeps the claims a design rests on, and millpond takes
+each note a person sends there on a version no elaboration made. crew
+runs teams and calls millpond as it calls sluice, and Boomdrive is
+built later on the same crates and reads the same inboxes.
 
 ## A drive's inbox
 

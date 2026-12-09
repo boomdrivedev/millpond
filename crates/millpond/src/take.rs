@@ -187,7 +187,7 @@ impl Taker<'_> {
 
 /// The take of a host, given the keeper's policy where it stands and has
 /// rules; a refused policy runs no rule.
-fn take_with(
+pub(crate) fn take_with(
     settings: &Settings,
     machine: &str,
     limit: usize,

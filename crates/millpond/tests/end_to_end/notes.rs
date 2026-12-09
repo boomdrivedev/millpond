@@ -193,3 +193,26 @@ fn a_refused_position_is_a_ticks_error() {
     assert!(tick["notes"]["not_read"].is_string(), "{tick}");
     assert_eq!(world.events(), ["v1.SendRead"]);
 }
+
+#[test]
+fn status_gives_the_position_and_runs_no_boom() {
+    let world = World::new("");
+    answers(&world, 42, vec![note("3f0c2a9b71de", None)]);
+    world.json(&["tick"], NOW, "");
+    let calls = asked(&world).len();
+    // A boom that fails if it runs.
+    world.script(
+        "fake/boom",
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FAKE_OUT/boom.args\"\nexit 1\n",
+    );
+    let status = world.json(&["status", "--json"], "2026-12-09T12:05:00Z", "");
+    assert_eq!(
+        status["notes"],
+        json!({
+            "position": 42,
+            "last": {"entry": 42, "host": crate::common::HOST, "at": NOW},
+        })
+    );
+    assert_eq!(asked(&world).len(), calls, "status ran boom");
+    assert_eq!(world.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+}

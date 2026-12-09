@@ -22,7 +22,7 @@ filters the tests to those whose path holds it.
 
 ## 3. Status
 
-- [ ] 3.1 Give status `notes`, `{"position", "last": {"entry", "host", "at"}}`, `last` null where no send was read, from the read of the store alone, asking boom nothing. A unit test `status_gives_the_position_in_booms_sends` over a scratch store holding a `SendRead` of the entry 42 by `deneb`, and an end-to-end test `notes::status_gives_the_position_and_runs_no_boom`, whose fake boom's `out/boom.args` holds no call made by status (command-line, Status asks nothing and writes nothing; design 7). Check: `devenv shell -- moon run millpond:test-files -- --lib status::tests::status_gives_the_position_in_booms_sends` and `devenv shell -- moon run millpond:test-files -- --test end_to_end notes::status_gives_the_position_and_runs_no_boom`.
+- [x] 3.1 Give status `notes`, `{"position", "last": {"entry", "host", "at"}}`, `last` null where no send was read, from the read of the store alone, asking boom nothing. A unit test `status_gives_the_position_in_booms_sends` over a scratch store holding a `SendRead` of the entry 42 by `deneb`, and an end-to-end test `notes::status_gives_the_position_and_runs_no_boom`, whose fake boom's `out/boom.args` holds no call made by status (command-line, Status asks nothing and writes nothing; design 7). Check: `devenv shell -- moon run millpond:test-files -- --lib status::tests::status_gives_the_position_in_booms_sends` and `devenv shell -- moon run millpond:test-files -- --test end_to_end notes::status_gives_the_position_and_runs_no_boom`.
 
 ## 4. The words and the claims
 

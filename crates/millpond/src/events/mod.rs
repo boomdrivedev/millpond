@@ -11,6 +11,7 @@ pub const NAMES: &[&str] = &[
     "v1.ItemClosed",
     "v1.ItemSent",
     "v1.SendLanded",
+    "v1.SendRead",
     "v1.SettingsSet",
 ];
 /// The text of each version's files.
@@ -33,6 +34,7 @@ pub enum Event {
     ItemClosed(v1::ItemClosed),
     ItemSent(v1::ItemSent),
     SendLanded(v1::SendLanded),
+    SendRead(v1::SendRead),
     SettingsSet(v1::SettingsSet),
 }
 impl ::std::convert::From<v1::CaptureTaken> for Event {
@@ -60,6 +62,11 @@ impl ::std::convert::From<v1::SendLanded> for Event {
         Event::SendLanded(event)
     }
 }
+impl ::std::convert::From<v1::SendRead> for Event {
+    fn from(event: v1::SendRead) -> Self {
+        Event::SendRead(event)
+    }
+}
 impl ::std::convert::From<v1::SettingsSet> for Event {
     fn from(event: v1::SettingsSet) -> Self {
         Event::SettingsSet(event)
@@ -77,6 +84,7 @@ impl Event {
             Event::ItemClosed(_) => "v1.ItemClosed",
             Event::ItemSent(_) => "v1.ItemSent",
             Event::SendLanded(_) => "v1.SendLanded",
+            Event::SendRead(_) => "v1.SendRead",
             Event::SettingsSet(_) => "v1.SettingsSet",
         }
     }
@@ -88,6 +96,7 @@ impl Event {
             Event::ItemClosed(_) => 1,
             Event::ItemSent(_) => 1,
             Event::SendLanded(_) => 1,
+            Event::SendRead(_) => 1,
             Event::SettingsSet(_) => 1,
         }
     }
@@ -100,6 +109,7 @@ impl Event {
             Event::ItemClosed(event) => ::serde_json::to_value(event),
             Event::ItemSent(event) => ::serde_json::to_value(event),
             Event::SendLanded(event) => ::serde_json::to_value(event),
+            Event::SendRead(event) => ::serde_json::to_value(event),
             Event::SettingsSet(event) => ::serde_json::to_value(event),
         };
         written.unwrap_or(::serde_json::Value::Null)
@@ -143,6 +153,9 @@ impl Event {
                     .map(Event::SendLanded)
                     .map_err(|_| unread())
             }
+            "v1.SendRead" => {
+                ::serde_json::from_value(args).map(Event::SendRead).map_err(|_| unread())
+            }
             "v1.SettingsSet" => {
                 ::serde_json::from_value(args)
                     .map(Event::SettingsSet)
@@ -178,6 +191,9 @@ impl Event {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
                 Event::SendLanded(event) => {
+                    ::livestore_schema::EventInput::from(event.clone())
+                }
+                Event::SendRead(event) => {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
                 Event::SettingsSet(event) => {

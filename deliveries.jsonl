@@ -1,0 +1,4 @@
+{"format": "weir-delivery/1", "key": "3:landed", "readers": ["change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal"], "message": "[sluice] #3 landed on bolt/millpond-takes-sent-notes-no-place-answers as a7e442e.", "recorded_at": "2026-12-09T07:13:59Z", "expires_at": "2026-12-16T07:13:59Z"}
+{"format": "weir-handover/1", "key": "3:landed", "reader": "change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal", "by": "inbox", "at": "2026-12-09T07:14:25Z"}
+{"format": "weir-confirmation/1", "key": "3:landed", "reader": "change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal", "at": "2026-12-09T07:14:29Z"}
+{"format": "weir-known/1", "reader": "change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal", "known_at": "2026-12-09T07:14:29Z"}

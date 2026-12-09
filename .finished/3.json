@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 3,
+  "branch": "bolt/millpond-takes-sent-notes-no-place-answers",
+  "head": "9822579beee9e36998bc9eba8938aa1bc44327c7",
+  "from": {
+    "agent": "change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal",
+    "worktree": "change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-09T07:13:01Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "9560e09334b5f3141e34afe0c41bdf174c25ee63",
+    "on": "c7157f9c764094d51d95c94180c287479442765f",
+    "submissions": [
+      3
+    ]
+  },
+  "result": "passed",
+  "landed_as": "a7e442e090276204225fa0bc6f7d8ff3ed000270",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 40000
+}

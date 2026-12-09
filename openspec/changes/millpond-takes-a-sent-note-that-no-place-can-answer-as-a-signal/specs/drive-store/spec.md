@@ -20,27 +20,6 @@ from that schema
 - **WHEN** a tick reads a send of Boom's
 - **THEN** the store holds a `SendRead` naming the send's entry, its person, the host, the time, the keys taken and the notes left, which `schema/v1/SendRead.schema.json` holds to its form
 
-### Requirement: Each write is one event formed at the head of the host's copy
-
-Each write SHALL be formed by weir's operation from the inbox read at
-the head of the host's copy, checked there, and committed as one event,
-all or nothing, carrying the records weir formed, in weir's text, each
-by its place under `inbox/`: the records added after the place's text
-where weir appends there, and the place's whole text elsewhere (4, 81,
-82). A send of Boom's read SHALL be one commit of its notes' events and
-its `SendRead`, all or nothing, each capture formed at the head with the
-captures before it in that commit laid on it.
-
-#### Scenario: A capture's event
-
-- **WHEN** the release `release/github/boomdrivedev/sluice/0.97.0` is landed with no rule matching it
-- **THEN** the store holds one `CaptureTaken` naming that key and the host, carrying its `capture.rec` and its `signals.rec`, and no other event
-
-#### Scenario: A send of two notes taken
-
-- **WHEN** a tick reads a send naming two notes whose `elaboration` is null
-- **THEN** one commit adds two `CaptureTaken`, one for each note, then one `SendRead` naming both keys
-
 ### Requirement: An event the inbox before it settles is passed over
 
 The read SHALL pass over, laying none of its records: a capture whose
@@ -74,3 +53,14 @@ holds none; no file, cursor or state of a host SHALL hold it
 
 - **WHEN** a tick reads the sends of the entries 42 and 57
 - **THEN** the drive's position is 57, and the next tick asks `sends --after 57`
+
+### Requirement: A send of Boom's read is one commit of its events
+
+A send of Boom's read SHALL be one commit of its notes' events and its
+`SendRead`, all or nothing, each capture formed at the head of the
+host's copy with the captures before it in that commit laid on it.
+
+#### Scenario: A send of two notes taken
+
+- **WHEN** a tick reads a send naming two notes whose `elaboration` is null
+- **THEN** one commit adds two `CaptureTaken`, one for each note, then one `SendRead` naming both keys

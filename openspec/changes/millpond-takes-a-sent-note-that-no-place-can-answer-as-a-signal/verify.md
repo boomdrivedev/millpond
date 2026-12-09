@@ -1,8 +1,37 @@
 # Verify: millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal
 
 Verified on `change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal`
-at `5095048`, 2026-12-09. Verdict: **the checks pass and the work holds;
-the change is ready to archive.**
+at `5095048`, 2026-12-09. Verdict: **the checks pass and the work meets
+every task, requirement and scenario, but the spec the change makes of
+`drive-store` fails `openspec validate --strict`, so the change is not
+archived** (see The archive).
+
+## The archive
+
+`openspec archive millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal --yes`
+applied the specs (`command-line` ~2; `drive-store` +1 ~3; `note-intake`
++6) and archived the change, warning only on the proposal. The specs it
+made then fail `openspec validate --specs --strict` (8 passed, 1 failed),
+where the specs at `5095048` pass it (8 passed, 0 failed):
+
+```text
+Specification 'drive-store' has issues
+⚠ [WARNING] requirements[4]: Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+```
+
+`requirements[4]` is "Each write is one event formed at the head of
+the host's copy", which the change's delta MODIFIES by adding the
+sentence "A send of Boom's read SHALL be one commit of its notes'
+events and its `SendRead`, all or nothing, each capture formed at the
+head with the captures before it in that commit laid on it." Its text
+becomes 544 characters. `openspec validate <change> --strict` does not
+measure a delta's requirement, so the change passes it.
+
+The archive was undone, leaving the branch as this report's commit
+leaves it. The delta needs that sentence as its own requirement of
+`drive-store` (or the requirement shortened below 500 characters), its
+scenario "A send of two notes taken" moved with it, before the change
+is archived.
 
 ## The whole checks
 

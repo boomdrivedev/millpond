@@ -556,7 +556,7 @@ mod tests {
     use super::*;
     use crate::bank::FolderBank;
     use crate::store::drive::local;
-    use crate::store::Scratch;
+    use crate::store::{Scratch, SPEAKS_1_AND_2};
 
     /// The design's answer: one send of the entry 42 by chuck, its one note
     /// on paragraph 2 of `capture-design@5d1e09a2b3c4`, which no
@@ -752,7 +752,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_of_two_notes_is_one_commit() {
-        let scratch = Scratch::new();
+        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
         set_settings(&scratch, NOTES);
         let send = send_of(
             42,
@@ -774,7 +774,7 @@ window = "*/10 * * * *"
                 "v1.SettingsSet",
                 "v1.CaptureTaken",
                 "v1.CaptureTaken",
-                "v1.SendRead"
+                "v2.SendRead"
             ]
         );
         let held = scratch.stores.hold(&local()).unwrap();
@@ -800,7 +800,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_of_notes_all_left_moves_the_position() {
-        let scratch = Scratch::new();
+        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
         let send = send_of(
             57,
             vec![
@@ -811,7 +811,7 @@ window = "*/10 * * * *"
         let taken = take_into(&scratch, &send).unwrap().unwrap();
         assert!(taken.keys.is_empty());
         assert_eq!(taken.left, ["9a7e5c3b1d20", "1d20aa7e5c3b"]);
-        assert_eq!(scratch.events(), ["v1.SendRead"]);
+        assert_eq!(scratch.events(), ["v2.SendRead"]);
         let read = scratch.stores.read(&local()).unwrap();
         assert_eq!(read.notes.position, 57);
         assert_eq!(read.inbox.keys().count(), 0);
@@ -819,19 +819,19 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_at_the_position_writes_nothing() {
-        let scratch = Scratch::new();
+        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         take_into(&scratch, &send).unwrap().unwrap();
-        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v2.SendRead"]);
         assert_eq!(take_into(&scratch, &send).unwrap(), None);
         let before = send_of(41, vec![note("0b1c2d3e4f5a", "capture-plan", None)]);
         assert_eq!(take_into(&scratch, &before).unwrap(), None);
-        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v2.SendRead"]);
     }
 
     #[test]
     fn a_send_with_a_refused_note_commits_nothing() {
-        let scratch = Scratch::new();
+        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
         let mut refused = note("0b1c2d3e4f5a", "capture-plan", None);
         refused.words = String::new();
         let send = send_of(
@@ -842,6 +842,31 @@ window = "*/10 * * * *"
         assert!(why.contains("the entry 42"), "{why}");
         assert!(why.contains("note/capture-plan/0b1c2d3e4f5a"), "{why}");
         assert!(why.contains("excerpt.text"), "{why}");
+        assert!(scratch.events().is_empty(), "{:?}", scratch.events());
+        let read = scratch.stores.read(&local()).unwrap();
+        assert_eq!(read.notes.position, 0);
+        let banked = scratch
+            .dir
+            .path()
+            .join("bank/note/capture-design/3f0c2a9b71de");
+        assert!(!banked.exists(), "{}", banked.display());
+    }
+
+    /// A send read by a store that speaks version 1 alone, as every build
+    /// of millpond speaks it while boomdrive-cloud's pin on main marks no
+    /// version 2, commits nothing: weir refuses its `v2.SendRead`, naming
+    /// the store and version 2, the position stays, and what was banked for
+    /// its note goes
+    /// (a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
+    #[test]
+    fn a_send_while_version_2_is_unspoken_commits_nothing() {
+        let scratch = Scratch::new();
+        let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
+        let why = take_into(&scratch, &send).expect_err("a send was read");
+        assert!(why.contains("the entry 42"), "{why}");
+        assert!(why.contains("millpond_local"), "{why}");
+        assert!(why.contains("v2.SendRead"), "{why}");
+        assert!(why.contains("version 2"), "{why}");
         assert!(scratch.events().is_empty(), "{:?}", scratch.events());
         let read = scratch.stores.read(&local()).unwrap();
         assert_eq!(read.notes.position, 0);

@@ -17,7 +17,7 @@ use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place, Write};
 
 use super::read::{self, appends, Read};
-use crate::events::{v1, Event};
+use crate::events::{v1, v2, Event};
 
 /// How long a command waits for the host's copy to have no event waiting
 /// on the cloud before it shuts the store.
@@ -171,11 +171,11 @@ impl SendRead {
     /// The event that records the read, made by `host` at `at`. It
     /// carries no records: a send read lays nothing of the inbox.
     pub fn event(self, host: &str, at: &str) -> Event {
-        Event::SendRead(v1::SendRead {
-            at: v1::At(at.to_string()),
+        Event::SendRead(v2::SendRead {
+            at: v2::At(at.to_string()),
             entry: self.entry,
-            host: v1::Host(host.to_string()),
-            keys: self.keys.into_iter().map(v1::Key).collect(),
+            host: v2::Host(host.to_string()),
+            keys: self.keys.into_iter().map(v2::Key).collect(),
             left: self.left,
             person: self.person,
         })
@@ -269,11 +269,14 @@ mod tests {
         }
     }
 
+    /// The drive `local`'s store of the kit's state folder, speaking
+    /// versions 1 and 2, so a test commits a send's read.
     async fn opened(kit: &Kit) -> OpenStore {
         open::open(
             kit.state(),
             &local(),
             None,
+            crate::store::SPEAKS_1_AND_2,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )
@@ -391,7 +394,7 @@ mod tests {
                 .into_iter()
                 .map(|(_, name, _)| name)
                 .collect();
-            assert_eq!(names, ["v1.CaptureTaken", "v1.SendRead"]);
+            assert_eq!(names, ["v1.CaptureTaken", "v2.SendRead"]);
             let (_, _, args) = acts(&store).unwrap().pop().unwrap();
             assert_eq!(args["entry"], 42);
             assert_eq!(args["keys"], serde_json::json!([KEY]));
@@ -410,7 +413,7 @@ mod tests {
             let why = commit_all(&store, vec![taken, refused.event("deneb", at)])
                 .await
                 .expect_err("the pair was committed");
-            assert!(why.contains("v1.SendRead"), "{why}");
+            assert!(why.contains("v2.SendRead"), "{why}");
             assert_eq!(acts(&store).unwrap().len(), 2);
         });
     }
@@ -425,6 +428,7 @@ mod tests {
                 kit.state(),
                 &drive,
                 accounts.attached(&drive),
+                open::spoken(),
                 kit.tasks().tracker(),
                 kit.tasks().token().child_token(),
             )

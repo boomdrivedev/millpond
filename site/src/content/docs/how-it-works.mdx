@@ -145,6 +145,16 @@ new position. A tick that stops partway, or two hosts that read the
 same send, take each note once. `millpond status` gives the position and
 the last send read, and asks Boom nothing.
 
+The record of a send is an event of version 2 of millpond's store, and
+millpond commits it only once Boomdrive's cloud speaks that version.
+Until then a tick commits nothing of a send, keeps none of its notes,
+and names the send in its errors; the next tick asks from the same
+position:
+
+```json
+{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, the cloud does not speak version 2 of the store's schema; LiveStore took none of its events"]}
+```
+
 ## Reading
 
 A release is its own excerpt: its notes are the excerpt, and its signal

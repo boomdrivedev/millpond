@@ -12,6 +12,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use weir_resident::check::Spoken;
 use weir_resident::store::{DriveId, OpenError, OpenStore};
 use weir_resident::sync::Attached;
 
@@ -36,12 +37,21 @@ pub async fn hold(
     state: &Path,
     drive: &DriveId,
     attached: Option<Attached>,
+    spoken: Spoken,
     tasks: &TaskTracker,
     stop: &CancellationToken,
 ) -> Result<OpenStore, String> {
     let until = Instant::now() + WAIT;
     loop {
-        match open::open(state, drive, attached.clone(), tasks, stop.child_token()).await {
+        let opened = open::open(
+            state,
+            drive,
+            attached.clone(),
+            spoken,
+            tasks,
+            stop.child_token(),
+        );
+        match opened.await {
             Ok(store) => return Ok(store),
             Err(OpenError::Held(_)) if Instant::now() < until => {
                 tokio::time::sleep(AGAIN).await;
@@ -65,11 +75,12 @@ pub async fn holding<T>(
     state: &Path,
     drive: &DriveId,
     attached: Option<Attached>,
+    spoken: Spoken,
     tasks: &TaskTracker,
     stop: &CancellationToken,
     act: impl AsyncFnOnce(&OpenStore) -> Result<T, String>,
 ) -> Result<T, String> {
-    let store = hold(state, drive, attached, tasks, stop).await?;
+    let store = hold(state, drive, attached, spoken, tasks, stop).await?;
     let answer = act(&store).await;
     // The shut lets the store's own lock go even where LiveStore's is still
     // held, so the next opening is free whatever it answers.
@@ -89,6 +100,7 @@ impl Stores {
             &self.state,
             drive,
             self.accounts.attached(drive),
+            self.spoken(),
             self.tasks(),
             self.stop(),
             act,
@@ -104,6 +116,7 @@ impl Stores {
             &self.state,
             drive,
             self.accounts.attached(drive),
+            self.spoken(),
             self.tasks(),
             self.stop(),
         ))?;
@@ -236,7 +249,7 @@ mod tests {
     fn a_second_opening_waits_and_opens_once_the_first_shuts() {
         kit::run(Setup::default(), |kit| async move {
             let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
-            let first = hold(kit.state(), &local(), None, tasks, stop)
+            let first = hold(kit.state(), &local(), None, open::spoken(), tasks, stop)
                 .await
                 .unwrap();
             let began = Instant::now();
@@ -246,7 +259,7 @@ mod tests {
                     tokio::time::sleep(Duration::from_secs(5)).await;
                     first.shut().await
                 },
-                hold(kit.state(), &drive, None, tasks, stop),
+                hold(kit.state(), &drive, None, open::spoken(), tasks, stop),
             );
             shut.unwrap();
             let second = second.unwrap();
@@ -262,7 +275,9 @@ mod tests {
         kit::run(Setup::default(), |kit| async move {
             let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
             let drive = local();
-            let first = hold(kit.state(), &drive, None, tasks, stop).await.unwrap();
+            let first = hold(kit.state(), &drive, None, open::spoken(), tasks, stop)
+                .await
+                .unwrap();
             fixture::take(&first, "deneb", &fixture::taken("sluice", "0.97.0", None)).await;
             let began = Instant::now();
             let (shut, second) = tokio::join!(
@@ -270,20 +285,34 @@ mod tests {
                     tokio::time::sleep(Duration::from_secs(5)).await;
                     first.shut().await
                 },
-                holding(kit.state(), &drive, None, tasks, stop, async |store| {
-                    let taken = fixture::taken("boom", "0.40.0", None);
-                    fixture::take(store, "vega", &taken).await;
-                    Ok(Instant::now())
-                }),
+                holding(
+                    kit.state(),
+                    &drive,
+                    None,
+                    open::spoken(),
+                    tasks,
+                    stop,
+                    async |store| {
+                        let taken = fixture::taken("boom", "0.40.0", None);
+                        fixture::take(store, "vega", &taken).await;
+                        Ok(Instant::now())
+                    }
+                ),
             );
             shut.unwrap();
             let taken_at = second.unwrap();
             let waited = taken_at - began;
             assert!(waited >= Duration::from_secs(5), "{waited:?}");
             assert!(waited < WAIT, "{waited:?}");
-            let read = holding(kit.state(), &drive, None, tasks, stop, async |store| {
-                read::read(store)
-            })
+            let read = holding(
+                kit.state(),
+                &drive,
+                None,
+                open::spoken(),
+                tasks,
+                stop,
+                async |store| read::read(store),
+            )
             .await
             .unwrap();
             for key in [fixture::KEY, "release/github/boomdrivedev/boom/0.40.0"] {
@@ -297,11 +326,11 @@ mod tests {
     fn a_store_held_past_the_wait_is_refused_naming_it() {
         kit::run(Setup::default(), |kit| async move {
             let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
-            let _first = hold(kit.state(), &local(), None, tasks, stop)
+            let _first = hold(kit.state(), &local(), None, open::spoken(), tasks, stop)
                 .await
                 .unwrap();
             let began = Instant::now();
-            let refused = hold(kit.state(), &local(), None, tasks, stop)
+            let refused = hold(kit.state(), &local(), None, open::spoken(), tasks, stop)
                 .await
                 .expect_err("the second opening was let in");
             assert!(began.elapsed() >= WAIT, "{:?}", began.elapsed());
@@ -314,14 +343,20 @@ mod tests {
     fn holding_shuts_the_store_after_its_act() {
         kit::run(Setup::default(), |kit| async move {
             let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
-            let id = holding(kit.state(), &local(), None, tasks, stop, async |store| {
-                Ok(store.id().to_string())
-            })
+            let id = holding(
+                kit.state(),
+                &local(),
+                None,
+                open::spoken(),
+                tasks,
+                stop,
+                async |store| Ok(store.id().to_string()),
+            )
             .await
             .unwrap();
             assert_eq!(id, "millpond_local");
             let began = Instant::now();
-            let again = hold(kit.state(), &local(), None, tasks, stop)
+            let again = hold(kit.state(), &local(), None, open::spoken(), tasks, stop)
                 .await
                 .unwrap();
             assert_eq!(began.elapsed(), Duration::ZERO, "the store was still held");

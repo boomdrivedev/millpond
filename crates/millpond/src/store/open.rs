@@ -23,7 +23,7 @@ use weir_resident::store::{DriveId, OpenError, OpenStore, Opening, STORES};
 use weir_resident::sync::{Attached, AttachedTokens};
 
 use super::{MAKERS, SPOKEN};
-use crate::events::{self, v1};
+use crate::events::{self, v1, v2};
 use crate::host::xdg;
 
 /// The store's name: a drive's store is `millpond_<drive>`.
@@ -58,9 +58,11 @@ pub fn store_id(drive: &DriveId) -> String {
 }
 
 /// millpond's store as the cloud speaks it, given beside its schema at each
-/// opening, so weir checks each event of a commit as the cloud would check
-/// its push: the versions [`SPOKEN`] lists, the generated check, and
-/// [`MAKERS`].
+/// opening of every build of millpond, so weir checks each event of a
+/// commit as the cloud would check its push: the versions [`SPOKEN`] lists,
+/// the generated check, and [`MAKERS`]. weir refuses an event of a version
+/// [`SPOKEN`] does not list, naming the version, and commits nothing of
+/// its commit.
 pub fn spoken() -> Spoken {
     Spoken {
         versions: SPOKEN,
@@ -201,24 +203,25 @@ pub fn schema() -> Arc<Schema> {
         .materialize::<v1::ItemClosed, _>(|e, c| act("v1.ItemClosed", &e, c))
         .materialize::<v1::ItemSent, _>(|e, c| act("v1.ItemSent", &e, c))
         .materialize::<v1::SendLanded, _>(|e, c| act("v1.SendLanded", &e, c))
-        .materialize::<v1::SendRead, _>(|e, c| act("v1.SendRead", &e, c))
         .materialize::<v1::SettingsSet, _>(|e, c| act("v1.SettingsSet", &e, c))
+        .materialize::<v2::SendRead, _>(|e, c| act("v2.SendRead", &e, c))
         .build()
 }
 
 /// Opens the drive's store, `stores/millpond_<drive>/` of `state`, through
-/// weir-resident on the current runtime, with [`spoken`] and [`schema`],
-/// attached through `attached` where a `host.toml` names the drive, and
-/// with no backend otherwise. Its end runs on `tasks`, when `stop` is
-/// cancelled or the store is shut.
+/// weir-resident on the current runtime, speaking `spoken` with
+/// [`schema`], attached through `attached` where a `host.toml` names the
+/// drive, and with no backend otherwise. Its end runs on `tasks`, when
+/// `stop` is cancelled or the store is shut.
 pub async fn open(
     state: &Path,
     drive: &DriveId,
     attached: Option<Attached>,
+    spoken: Spoken,
     tasks: &TaskTracker,
     stop: CancellationToken,
 ) -> Result<OpenStore, OpenError> {
-    let mut opening = Opening::new(state, STORE, drive.as_str(), schema(), spoken());
+    let mut opening = Opening::new(state, STORE, drive.as_str(), schema(), spoken);
     opening.attached = attached;
     weir_resident::store::open(opening, tasks, stop).await
 }
@@ -230,6 +233,11 @@ pub async fn open(
 pub struct Stores {
     pub state: PathBuf,
     pub accounts: Accounts,
+    /// The versions every store opens speaking, against which weir checks
+    /// each event before it commits it: [`spoken`] in every build of
+    /// millpond, and others only where one of this crate's unit tests
+    /// gives them.
+    spoken: Spoken,
     runtime: Handle,
     tasks: TaskTracker,
     stop: CancellationToken,
@@ -248,10 +256,26 @@ impl Stores {
         Stores {
             state: state.to_path_buf(),
             accounts,
+            spoken: spoken(),
             runtime,
             tasks: TaskTracker::new(),
             stop: CancellationToken::new(),
         }
+    }
+
+    /// The same stores, each opened speaking `spoken` in place of
+    /// [`spoken`]. Only this crate's unit tests reach it, to commit events
+    /// of a version [`SPOKEN`] does not list yet; no build of millpond has
+    /// it.
+    #[cfg(test)]
+    pub(crate) fn speaking(mut self, spoken: Spoken) -> Stores {
+        self.spoken = spoken;
+        self
+    }
+
+    /// The versions each store opens speaking.
+    pub fn spoken(&self) -> Spoken {
+        self.spoken
     }
 
     /// The tasks each store's end runs on.
@@ -307,7 +331,10 @@ pub(crate) mod tests {
     use super::*;
     use crate::events::Event;
     use crate::store::drive::{local, LOCAL};
+    use crate::store::SPEAKS_1_AND_2;
 
+    /// The drive's store of the kit's state folder, speaking versions 1 and
+    /// 2, so a test commits each event of the schema.
     pub(crate) async fn opened(
         kit: &Kit,
         drive: &DriveId,
@@ -317,6 +344,7 @@ pub(crate) mod tests {
             kit.state(),
             drive,
             attached,
+            SPEAKS_1_AND_2,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )
@@ -324,13 +352,14 @@ pub(crate) mod tests {
         .unwrap_or_else(|error| panic!("the store did not open: {error}"))
     }
 
-    /// The first example of the schema's file of `event`, read as the
-    /// event.
-    pub(crate) fn example(event: &str) -> EventInput {
+    /// The first example of the schema's file of the event `name`,
+    /// `v<N>.<Name>`, read as the event.
+    pub(crate) fn example(name: &str) -> EventInput {
+        let (version, event) = name.split_once('.').unwrap();
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("../../schema/v1/{event}.schema.json"));
+            .join(format!("../../schema/{version}/{event}.schema.json"));
         let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        Event::read(&format!("v1.{event}"), file["examples"][0].clone())
+        Event::read(name, file["examples"][0].clone())
             .unwrap()
             .input()
             .unwrap()
@@ -378,7 +407,7 @@ pub(crate) mod tests {
     fn a_store_opened_again_keeps_its_events() {
         kit::run(Setup::default(), |kit| async move {
             let store = opened(&kit, &local(), None).await;
-            store.commit(vec![example("SettingsSet")]).await.unwrap();
+            store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
             assert_eq!(acts(&store).unwrap().len(), 1);
             store.shut().await.unwrap();
             drop(store);
@@ -398,17 +427,8 @@ pub(crate) mod tests {
     fn each_event_is_a_row_of_acts_in_sequence() {
         kit::run(Setup::default(), |kit| async move {
             let store = opened(&kit, &local(), None).await;
-            let events = [
-                "CaptureTaken",
-                "CapturesImported",
-                "ItemClosed",
-                "ItemSent",
-                "SendLanded",
-                "SendRead",
-                "SettingsSet",
-            ];
             store
-                .commit(events.iter().map(|event| example(event)).collect())
+                .commit(events::NAMES.iter().map(|name| example(name)).collect())
                 .await
                 .unwrap();
             let names: Vec<(u64, String)> = acts(&store)
@@ -417,9 +437,40 @@ pub(crate) mod tests {
                 .map(|(seq, name, _)| (seq, name))
                 .collect();
             let expected: Vec<(u64, String)> = (1..)
-                .zip(events.iter().map(|event| format!("v1.{event}")))
+                .zip(events::NAMES.iter().map(|name| name.to_string()))
                 .collect();
             assert_eq!(names, expected);
+        });
+    }
+
+    /// A store opened as every build of millpond opens it speaks the
+    /// versions [`SPOKEN`] lists alone: a commit of a version 1 event and a
+    /// `v2.SendRead` is refused naming the store, the event and version 2,
+    /// and the store holds neither
+    /// (each-tool-offers-only-schema-versions-the-cloud-speaks,
+    /// a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
+    #[test]
+    fn a_commit_of_an_unspoken_version_commits_nothing() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = open(
+                kit.state(),
+                &local(),
+                None,
+                spoken(),
+                kit.tasks().tracker(),
+                kit.tasks().token().child_token(),
+            )
+            .await
+            .unwrap();
+            let refused = store
+                .commit(vec![example("v1.SettingsSet"), example("v2.SendRead")])
+                .await
+                .expect_err("a version 2 event was committed")
+                .to_string();
+            assert!(refused.contains("millpond_local"), "{refused}");
+            assert!(refused.contains("v2.SendRead"), "{refused}");
+            assert!(refused.contains("version 2"), "{refused}");
+            assert!(acts(&store).unwrap().is_empty());
         });
     }
 

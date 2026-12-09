@@ -1,37 +1,10 @@
 # Verify: millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal
 
 Verified on `change/millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal`
-at `5095048`, 2026-12-09. Verdict: **the checks pass and the work meets
-every task, requirement and scenario, but the spec the change makes of
-`drive-store` fails `openspec validate --strict`, so the change is not
-archived** (see The archive).
-
-## The archive
-
-`openspec archive millpond-takes-a-sent-note-that-no-place-can-answer-as-a-signal --yes`
-applied the specs (`command-line` ~2; `drive-store` +1 ~3; `note-intake`
-+6) and archived the change, warning only on the proposal. The specs it
-made then fail `openspec validate --specs --strict` (8 passed, 1 failed),
-where the specs at `5095048` pass it (8 passed, 0 failed):
-
-```text
-Specification 'drive-store' has issues
-⚠ [WARNING] requirements[4]: Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
-```
-
-`requirements[4]` is "Each write is one event formed at the head of
-the host's copy", which the change's delta MODIFIES by adding the
-sentence "A send of Boom's read SHALL be one commit of its notes'
-events and its `SendRead`, all or nothing, each capture formed at the
-head with the captures before it in that commit laid on it." Its text
-becomes 544 characters. `openspec validate <change> --strict` does not
-measure a delta's requirement, so the change passes it.
-
-The archive was undone, leaving the branch as this report's commit
-leaves it. The delta needs that sentence as its own requirement of
-`drive-store` (or the requirement shortened below 500 characters), its
-scenario "A send of two notes taken" moved with it, before the change
-is archived.
+at `d577257`, 2026-12-09. Verdict: **the whole checks pass, every task
+is done, the change validates strictly, and each requirement and
+scenario of its three specs is met by the work; the change is
+archived.**
 
 ## The whole checks
 
@@ -39,27 +12,34 @@ Run through sluice, as `CLAUDE.md` names them, once each:
 
 | command | tasks | outcome |
 |---|---|---|
-| `sluice exec main` (the gate, `#check-static`) | `root:format`, `millpond:format`, `millpond:lint`, `millpond:typecheck`, `millpond:schema-generated`, `models:typecheck` | passed: 6 tasks, results recorded for `5095048` |
-| `sluice exec main -- moon run :#check-fast` | the six above (cached from the gate run), `root:hooks`, `root:prose`, `millpond:test`, `site:install`, `site:prose`, `site:build` | 12 tasks completed (7 cached), exit 0 |
+| `sluice exec main` (the gate, `#check-static`) | `root:format`, `millpond:format`, `millpond:lint`, `millpond:typecheck`, `millpond:schema-generated`, `models:typecheck` | passed: 6 tasks (5 replayed from moon's cache), result recorded for `d577257` |
+| `sluice exec main -- moon run :#check-fast` | the six above, `root:hooks`, `root:prose`, `millpond:test`, `site:install`, `site:prose`, `site:build` | 12 tasks completed (11 cached), exit 0 |
 
-`millpond:test` ran 59 unit tests and 17 end-to-end tests, the seven of
-`notes::` and weir's pack among them: all passed, none failed or ignored.
-`models:typecheck` gave four diagnostics, all of severity `info`: three
-external entities with no source hint (`End`, `Send`, `Submission`) and
-`Send.at` not referenced elsewhere.
-
-The first call of `sluice exec main` ran no task: sluice answered
-`sluice's host process answers on no socket at
-/private/tmp/sluice-501/host-a14228014e.sock`. The host process answered
-once more within the minute, and the run above is the checks' one run.
+`millpond:test` gave 59 unit tests and 17 end-to-end tests, the seven
+of `notes::` and weir's pack among them: all passed, none failed or
+ignored. moon replayed it from its cache, since no input of the crate
+changed after the commits that last ran it; the commits since touch
+only the change's `drive-store` delta and `tasks.md`.
+`models:typecheck` gave four diagnostics, all of severity `info`.
+`site:build` built six pages with every internal link valid.
 
 ## OpenSpec
 
 - `openspec instructions apply --change … --json`: `state: all_done`,
-  13 of 13 tasks done.
+  14 of 14 tasks done.
 - `openspec validate … --strict`: `Change '…' is valid`.
+- Task 4.4's check, which archives a copy of `openspec/` and validates
+  its specs: the archive applies `command-line` ~2, `drive-store` +2 ~2
+  and `note-intake` +6, and `openspec validate --specs --strict` passes
+  all nine specs (9 passed, 0 failed). The archive warns only on the
+  proposal: its Why section is over 1000 characters, and the change has
+  more than 10 deltas; both are non-blocking.
 
 ## Requirements and scenarios
+
+Each test named below is in the crate, in `src/notes.rs`,
+`src/store/read.rs`, `src/store/write.rs`, `src/status.rs` or
+`tests/end_to_end/notes.rs`, and passes in `millpond:test`.
 
 ### note-intake
 
@@ -84,11 +64,14 @@ once more within the minute, and the run above is the checks' one run.
 |---|---|---|
 | The store's events are one schema in millpond's repository | A schema changed and its Rust not | `millpond:schema-generated` in the gate, passing with `SendRead`'s Rust generated |
 | | A send read written as its schema says | `schema/v1/SendRead.schema.json` (closed, `millpond.take`, entry 1 to 2^53 − 1); the generated check refuses entry 0 in `store::write::tests::several_events_commit_all_or_none` |
-| Each write is one event formed at the head of the host's copy | A capture's event | unchanged; its existing tests pass |
-| | A send of two notes taken | `notes::tests::a_send_of_two_notes_is_one_commit`: `CaptureTaken`, `CaptureTaken`, `SendRead`, the second capture's join formed with the first laid on it |
 | An event the inbox before it settles is passed over | One key taken on two hosts | unchanged; `store::read::tests::a_capture_of_a_held_key_is_passed_over` passes |
 | | One send read on two hosts | `store::read::tests::send_read_on_two_hosts_passes_over_the_second`: `deneb`'s capture alone, position 42, `vega`'s two events passed over, "its key is held" and "its send is read" |
 | millpond's position in Boom's sends is read from the store | The position after two sends | `store::read::tests::send_read_the_position_is_the_greatest_entry` (57) and `send_read_none_is_position_zero`; the next tick's ask follows from it end to end |
+| A send of Boom's read is one commit of its events | A send of two notes taken | `notes::tests::a_send_of_two_notes_is_one_commit`: `CaptureTaken`, `CaptureTaken`, `SendRead`, the second capture's join formed with the first laid on it; `store::write::tests::several_events_commit_all_or_none` holds the commit all or none |
+
+The requirement "Each write is one event formed at the head of the
+host's copy" is left as `openspec/specs/drive-store/spec.md` holds it,
+and its scenario "A capture's event" passes as before.
 
 ### command-line
 
@@ -108,10 +91,9 @@ once more within the minute, and the run above is the checks' one run.
   say where a sent note goes; `root:prose`, `site:prose` and
   `site:build` pass.
 - Boom holds both claims as proposed by the code stage, in deneb's one
-  store, `boom_32eaa027-ca86-8bc8-aaa8-f77481c0a7c1` (`boom --drive
-  32eaa027-ca86-8bc8-aaa8-f77481c0a7c1 show …`; a bare `boom show`
-  asks the drive `local`, which deneb has no store of):
+  store (`boom --drive 32eaa027-ca86-8bc8-aaa8-f77481c0a7c1 show …`):
   `millpond-reads-booms-sends-in-each-tick-with-its-position-in-its-store@d5d393fdeb6b`
   (entry 3674) and
   `millpond-takes-each-sent-note-whose-version-names-no-elaboration@29765fbb8b53`
-  (entry 3675). Each waits on the person.
+  (entry 3675). No version of either is accepted; each waits on the
+  person.

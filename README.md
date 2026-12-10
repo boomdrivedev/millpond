@@ -66,6 +66,21 @@ host = "deneb"
 schedule = "0 * * * *"
 ```
 
+## Releases
+
+Each landing on main with a new version is a release. Its tag names a
+release commit that writes the version, and its GitHub release holds a
+binary for x86_64 and aarch64 Linux and for aarch64 macOS, which needs
+no Nix. A machine installs a release from the flake at its tag, or
+takes the binary:
+
+```sh
+nix profile install github:boomdrivedev/millpond/v0.2.0
+millpond --version   # millpond revision <commit>, built by <rustc> for <target>
+```
+
+The binary names the commit it was built from, never its version.
+
 ## This repository
 
 | path | what |
@@ -73,6 +88,8 @@ schedule = "0 * * * *"
 | `site/` | the site, Astro with Starlight; its diagrams are drawn at build time (`site/README.md`) |
 | `docs/diagrams/` | the README's diagram, generated from the site's |
 | `devenv.nix` | the shell: moon through proto, Vale, bun, and Playwright with its Chromium |
+| `.github/workflows/release.yml` | the release of each landing with a new version, by `cliff.toml` and `set-version.sh` |
+| `check-versions.sh`, `check-release.sh` | `root:versions` and `root:release`, which hold main to `0.0.0` and the workflow to its steps |
 
 ```sh
 devenv shell -- site-build   # the site, through moon

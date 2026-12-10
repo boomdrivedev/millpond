@@ -43,3 +43,27 @@ tasks:
     inputs: ['/devenv.nix', '/devenv.yaml', '/devenv.lock', '/treefmt.nix', '/.versionrc']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
+  # Every file that carries millpond's version gives 0.0.0, the
+  # workspace's; and the writer, run on a scratch copy, writes a release's
+  # version into each and changes nothing else, and refuses a version that
+  # is not one and a file with none, writing nothing (check-versions.sh;
+  # main-names-version-0-0-0; a-release-tags-a-release-commit-off-main).
+  # boom's root:versions, for millpond's two files.
+  versions:
+    command: 'sh check-versions.sh'
+    inputs: ['/Cargo.toml', '/Cargo.lock', '/set-version.sh', '/check-versions.sh', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}
+  # The workflow releases only a landing, reckoned from the newest tag; the
+  # binaries built from the release's tree with nothing given, by cargo,
+  # and run on a runner with no Nix, Linux's against musl, each naming the
+  # landing it was built from; the release commit and its tag pushed alone
+  # (check-release.sh; a-release-tags-a-release-commit-off-main;
+  # a-build-takes-its-version-from-its-tree). yamlfmt, under format, lays
+  # the workflow out; this reads what a release's steps must be. boom's
+  # root:release.
+  release:
+    command: 'sh check-release.sh'
+    inputs: ['/.github/workflows/release.yml', '/check-release.sh', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast]
+    options: {runFromWorkspaceRoot: true}

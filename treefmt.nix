@@ -61,6 +61,17 @@
   # Cargo.toml, the crate's and every other TOML file.
   programs.taplo.enable = true;
 
+  # The release's scripts (set-version.sh, check-versions.sh,
+  # check-release.sh): shellcheck lints them, then shfmt lays them out, as
+  # boom's treefmt.nix does.
+  programs.shellcheck.enable = true;
+  programs.shfmt.enable = true;
+  programs.shfmt.indent_size = 2;
+  settings.formatter.shellcheck.pipeline = "shell";
+  settings.formatter.shellcheck.priority = 1;
+  settings.formatter.shfmt.pipeline = "shell";
+  settings.formatter.shfmt.priority = 2;
+
   programs.deadnix.enable = true;
   programs.nixfmt.enable = true;
   settings.formatter.deadnix.pipeline = "nix";

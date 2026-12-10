@@ -8,7 +8,7 @@ members = ["crates/millpond"]
 # (set-version.sh, .github/workflows/release.yml), so a build takes its
 # version from the tree alone (main-names-version-0-0-0;
 # a-build-takes-its-version-from-its-tree).
-version = "0.0.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 

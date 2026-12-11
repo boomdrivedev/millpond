@@ -1,7 +1,7 @@
 //! A tick: one pass over a drive's inbox on this host. It runs every
 //! adapter of the inbox that names this host and is due; reads the merge
-//! queue's record of the branch of each open send to a place, writing a
-//! landing once; reads Boom's sends after millpond's position for the
+//! queue's record of the branch of each open send to a place, on whichever
+//! branch it landed, writing a landing once; reads Boom's sends after millpond's position for the
 //! drive, taking each note whose version no elaboration made as a capture
 //! with its own signal and leaving each other note to flume, each send one
 //! commit with the position it moves to
@@ -15,6 +15,8 @@
 //! never while an adapter, flume, sluice or boom runs, and at its end
 //! waits for every event of the host's copy to reach the cloud
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
+
+use std::collections::HashMap;
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
@@ -141,15 +143,25 @@ fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
 
 /// Reads sluice's record of each open send's branch, the store let go,
 /// and then writes each landing found, once, each one event: the landing
-/// closes the send, so no later tick reads its branch again.
+/// closes the send, so no later tick reads its branch again. Each
+/// repository's records are read once for the tick, whatever the number
+/// of its open sends.
 fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
+    let mut records: HashMap<String, Result<send::Landings, String>> = HashMap::new();
     let mut found = Vec::new();
     for open in open_sends(&read.inbox) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
             continue;
         };
-        match send::landed(repository, name) {
+        let records = records
+            .entry(repository.to_string())
+            .or_insert_with(|| send::Landings::read(repository));
+        match records
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|r| r.of(name))
+        {
             Ok(None) => {}
             Ok(Some(landing)) => found.push((open, landing)),
             Err(why) => errors.push(format!("{}'s landing: {why}", open.item)),

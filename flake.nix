@@ -5,9 +5,9 @@
 # tree's, Cargo.toml's [workspace.package]: 0.0.0 on main, and the
 # release's at a release's tag. The binary says the revision it was built
 # from, which this gives it, and the build that made it. Its records are
-# events of the drive's store, so the package puts neither recutils nor
-# git on its PATH; it reads a repository's default branch for sluice with
-# the host's git where the PATH holds one, else takes `main`.
+# events of the drive's store, and it asks sluice, not git, where a
+# place's work landed, so the package puts neither recutils nor git on
+# its PATH.
 {
   description = "millpond: the inbox for events that should change a repository's work";
 

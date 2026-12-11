@@ -148,17 +148,10 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
 fn a_tick_records_the_places_landing_from_sluice() {
     let world = landed();
     world.json(&["tick"], "2026-11-19T10:10:30Z", "");
-    std::fs::write(
-        world.path("out/sluice.json"),
-        serde_json::json!({"submissions": [{
-            "branch": "main",
-            "from": {"head": format!("update/{ITEM}--1")},
-            "state": "landed",
-            "landed_as": "abc1234",
-        }]})
-        .to_string(),
-    )
-    .unwrap();
+    world.sluice_records(&[(
+        "main",
+        serde_json::json!([landed_from(&format!("update/{ITEM}--1"), "main", "abc1234")]),
+    )]);
     let tick = world.json(&["tick"], "2026-11-19T10:20:30Z", "");
     assert_eq!(tick["landed"][0]["item"], ITEM, "{tick}");
     let items = world.json(&["items"], "2026-11-19T10:21:00Z", "");
@@ -170,6 +163,86 @@ fn a_tick_records_the_places_landing_from_sluice() {
     // nothing more.
     let tick = world.json(&["tick"], "2026-11-19T10:30:30Z", "");
     assert_eq!(tick["landed"], serde_json::json!([]));
+}
+
+/// A submission sluice landed, as `sluice status <branch> --all --json`
+/// gives it.
+fn landed_from(head: &str, branch: &str, revision: &str) -> Value {
+    serde_json::json!({
+        "branch": branch,
+        "from": {"head": head, "worktree": head},
+        "state": "landed",
+        "landed_as": revision,
+    })
+}
+
+#[test]
+fn a_tick_records_a_landing_on_a_bolts_branch() {
+    let world = landed();
+    world.json(&["tick"], "2026-11-19T10:10:30Z", "");
+    let bolt = "bolt/the-set-takes-sluice-0-97";
+    world.sluice_records(&[
+        (
+            "main",
+            serde_json::json!([landed_from("fix/main--another-place", "main", "1111111")]),
+        ),
+        (
+            bolt,
+            serde_json::json!([landed_from(&format!("update/{ITEM}--1"), bolt, "def5678")]),
+        ),
+    ]);
+    let tick = world.json(&["tick"], "2026-11-19T10:20:30Z", "");
+    assert_eq!(tick["errors"], serde_json::json!([]), "{tick}");
+    assert_eq!(
+        tick["landed"],
+        serde_json::json!([{"item": ITEM, "onto": bolt, "revision": "def5678"}])
+    );
+    let items = world.json(&["items"], "2026-11-19T10:21:00Z", "");
+    assert_eq!(
+        items["items"][0]["sends"][0]["outcome"],
+        format!("landing {bolt} def5678")
+    );
+    // One read of sluice's branches, then each branch's record once.
+    let calls = world.out("sluice/calls").unwrap();
+    assert_eq!(
+        calls.lines().collect::<Vec<_>>(),
+        [
+            "overview --json",
+            "status main --all --json",
+            &format!("status {bolt} --all --json"),
+        ]
+    );
+}
+
+#[test]
+fn a_branch_sluice_cannot_read_hides_no_landing_on_another() {
+    let world = landed();
+    world.json(&["tick"], "2026-11-19T10:10:30Z", "");
+    let bolt = "bolt/the-set-takes-sluice-0-97";
+    world.sluice_records(&[
+        ("main", serde_json::json!([])),
+        (bolt, serde_json::json!([])),
+    ]);
+    world.sluice_unreadable("main");
+    // Nothing landed where sluice could read, and main unread: the send
+    // stays open and the tick says why.
+    let tick = world.json(&["tick"], "2026-11-19T10:20:30Z", "");
+    assert_eq!(tick["landed"], serde_json::json!([]), "{tick}");
+    let errors = tick["errors"].to_string();
+    assert!(
+        errors.contains("main's state could not be read"),
+        "{errors}"
+    );
+    world.sluice_records(&[
+        ("main", serde_json::json!([])),
+        (
+            bolt,
+            serde_json::json!([landed_from(&format!("update/{ITEM}--1"), bolt, "def5678")]),
+        ),
+    ]);
+    let tick = world.json(&["tick"], "2026-11-19T10:30:30Z", "");
+    assert_eq!(tick["errors"], serde_json::json!([]), "{tick}");
+    assert_eq!(tick["landed"][0]["onto"], bolt, "{tick}");
 }
 
 #[test]

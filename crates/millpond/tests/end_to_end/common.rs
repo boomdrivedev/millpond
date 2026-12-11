@@ -54,10 +54,28 @@ done
 echo '{"place":"made"}'
 "#,
         );
+        // sluice's records, as [`World::sluice_records`] wrote them: each
+        // call's arguments appended to `out/sluice/calls`; `overview
+        // --json` printing `out/sluice/overview.json`, else no branch; and
+        // `status <branch> --all --json` printing that branch's record,
+        // else no submission, or failing where the test marked the branch
+        // unreadable.
         world.script(
             "fake/sluice",
             r#"#!/bin/sh
-if [ -f "$FAKE_OUT/sluice.json" ]; then cat "$FAKE_OUT/sluice.json"; else echo '{"submissions":[]}'; fi
+out="$FAKE_OUT/sluice"
+mkdir -p "$out"
+printf '%s\n' "$*" >> "$out/calls"
+case "$1" in
+  overview)
+    if [ -f "$out/overview.json" ]; then cat "$out/overview.json"
+    else echo '{"schema":"sluice/overview@1","branches":[]}'; fi ;;
+  status)
+    if [ -f "$out/status/$2.unreadable" ]; then echo "$2's state could not be read" >&2; exit 1
+    elif [ -f "$out/status/$2.json" ]; then cat "$out/status/$2.json"
+    else echo '{"submissions":[]}'; fi ;;
+  *) echo "fake sluice: no $1" >&2; exit 2 ;;
+esac
 "#,
         );
         // Boom's sends: each call's arguments appended to `out/boom.args`,
@@ -185,6 +203,41 @@ fi
         let stdout = String::from_utf8_lossy(&output.stdout);
         let last = stdout.lines().last().unwrap_or_default();
         serde_json::from_str(last).unwrap_or_else(|error| panic!("{error}: {stdout}"))
+    }
+
+    /// Writes sluice's records for the fake sluice: the overview naming
+    /// each branch, in order, and each branch's submissions as `sluice
+    /// status <branch> --all --json` gives them.
+    pub fn sluice_records(&self, branches: &[(&str, Value)]) {
+        let out = self.path("out/sluice");
+        let listed: Vec<Value> = branches
+            .iter()
+            .map(|(branch, _)| serde_json::json!({"branch": branch}))
+            .collect();
+        fs::create_dir_all(&out).unwrap();
+        fs::write(
+            out.join("overview.json"),
+            serde_json::json!({"schema": "sluice/overview@1", "branches": listed}).to_string(),
+        )
+        .unwrap();
+        for (branch, submissions) in branches {
+            let file = out.join("status").join(format!("{branch}.json"));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(
+                file,
+                serde_json::json!({"branch": branch, "submissions": submissions}).to_string(),
+            )
+            .unwrap();
+        }
+    }
+
+    /// Marks `branch` one whose record the fake sluice cannot read.
+    pub fn sluice_unreadable(&self, branch: &str) {
+        let file = self
+            .path("out/sluice/status")
+            .join(format!("{branch}.unreadable"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
     }
 
     pub fn out(&self, rel: &str) -> Option<String> {

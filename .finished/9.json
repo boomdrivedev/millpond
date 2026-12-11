@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 9,
+  "branch": "main",
+  "head": "5b6a9c678977fd6a659132c25476dcb837e00d89",
+  "from": {
+    "agent": "fix/main--a-landing-on-a-bolt-is-found",
+    "worktree": "pull/15",
+    "head": "fix/main--a-landing-on-a-bolt-is-found"
+  },
+  "submitted": "2026-12-11T23:42:52Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "1d41c94d6eb7fdea53992ef6e7a2f8155113d0c2",
+    "on": "bbe1a2369946b47d1ef3ddf0ce5b83e37de22e4a",
+    "submissions": [
+      9
+    ]
+  },
+  "result": "passed",
+  "landed_as": "63a969fa4c89e99569b582c197ccaa2a08f881bc",
+  "subject": "fix/main--a-landing-on-a-bolt-is-found",
+  "under_test_ms": 53000,
+  "span": "00-1c33b173e2a1b8bfb5ce6cdcee91a78d-cd0977be61b465cd-01"
+}

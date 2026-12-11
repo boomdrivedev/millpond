@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 8,
+  "branch": "main",
+  "head": "ec762dd4579cf5c498bb933420ff77022d4fbdb2",
+  "from": {
+    "agent": "fix/main--millpond-releases-each-landing-as-boom-does",
+    "worktree": "pull/14",
+    "head": "fix/main--millpond-releases-each-landing-as-boom-does"
+  },
+  "submitted": "2026-12-10T16:13:23Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "fed77bda9506b96e059f162d5f5872e07fa7f8e3",
+    "on": "31bd37b3cd1b3d1976cd10822f4883cb558e9d59",
+    "submissions": [
+      8
+    ]
+  },
+  "result": "passed",
+  "landed_as": "bbe1a2369946b47d1ef3ddf0ce5b83e37de22e4a",
+  "subject": "fix/main--millpond-releases-each-landing-as-boom-does",
+  "under_test_ms": 49000
+}

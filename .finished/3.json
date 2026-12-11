@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 3,
+  "branch": "main",
+  "head": "927749e9922985c6d55c924319751b616e217d0f",
+  "from": {
+    "agent": "fix/main--its-changes-are-openspecs",
+    "worktree": "pull/10",
+    "head": "fix/main--its-changes-are-openspecs"
+  },
+  "submitted": "2026-12-08T13:50:23Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "8fb99e60bc82ae31a748735df1fd83775e2385df",
+    "on": "a683bba6b2f8cb1197b657fb801d7e89fa35ad4e",
+    "submissions": [
+      3
+    ]
+  },
+  "result": "passed",
+  "landed_as": "0ed98482d9dfd73533e6f8151c7c57482c561759",
+  "subject": "fix/main--its-changes-are-openspecs",
+  "under_test_ms": 49000
+}

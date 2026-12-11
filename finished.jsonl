@@ -1,0 +1,8 @@
+{"id":1,"state":"landed","worktree":"pull/8","subject":"fix/main--a-narrowed-test-run-never-stands-for-the-suite"}
+{"id":2,"state":"landed","worktree":"pull/9","subject":"bolt/millponds-comments-say-their-point-plainly"}
+{"id":3,"state":"landed","worktree":"pull/10","subject":"fix/main--its-changes-are-openspecs"}
+{"id":5,"state":"landed","worktree":"pull/11","subject":"bolt/millponds-inbox-lives-in-its-store"}
+{"id":6,"state":"landed","worktree":"pull/12","subject":"bolt/millpond-takes-sent-notes-no-place-answers"}
+{"id":7,"state":"landed","worktree":"pull/13","subject":"fix/main--send-read-is-version-2"}
+{"id":8,"state":"landed","worktree":"pull/14","subject":"fix/main--millpond-releases-each-landing-as-boom-does"}
+{"id":9,"state":"landed","worktree":"pull/15","subject":"fix/main--a-landing-on-a-bolt-is-found"}

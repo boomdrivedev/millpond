@@ -71,11 +71,10 @@ The layer `check-fast` is for agents and people to run by hand:
 
 main and every bolt take changes only through sluice's merge queue,
 which lands a submission once the tasks its branch requires pass on
-the combination; nothing is pushed to either by hand. Each landing in
-which git-cliff finds a new version (`cliff.toml`) is released by
-`.github/workflows/release.yml`, boom's: its tag names a release commit
-off main that `set-version.sh` writes, and main's tree names `0.0.0`.
-No tag is made or pushed by hand.
+the combination; nothing is pushed to either by hand. No file of the
+tree carries a version: git-cliff, in timber's publish, names each
+version, and timber tags the commit main landed, with `cliff.toml` the
+template of the notes. No tag is made or pushed by hand.
 
 Run suites through sluice, so the agents on this host take turns under
 its bound: once your work is committed, `sluice exec main` for the

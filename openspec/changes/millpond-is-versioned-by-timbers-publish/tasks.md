@@ -97,7 +97,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
   `devenv shell -- moon run root:prose` passes and
   `git grep -nE 'set-version|check-versions|check-release|release commit|0\.0\.0|release\.yml' -- README.md`
   prints nothing.
-- [ ] 5.2 `CLAUDE.md`'s paragraph on main and the bolts says, in place
+- [x] 5.2 `CLAUDE.md`'s paragraph on main and the bolts says, in place
   of its sentences on `release.yml`, `set-version.sh` and `0.0.0`, that
   no file of the tree carries a version and that git-cliff, in timber's
   publish, names each version, and timber tags the commit main landed,

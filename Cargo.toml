@@ -8,7 +8,7 @@ members = ["crates/millpond"]
 # Cargo.lock for a package whose manifest names none, and nothing reads
 # that as millpond's version (no-file-of-a-tree-carries-a-version).
 edition = "2021"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # The family's shared crates, which millpond takes as an external standard

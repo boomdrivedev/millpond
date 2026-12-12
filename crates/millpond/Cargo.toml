@@ -1,6 +1,5 @@
 [package]
 name = "millpond"
-version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "The inbox for events that should change a repository's work."

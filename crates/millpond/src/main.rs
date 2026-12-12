@@ -242,3 +242,56 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
         }
     }
 }
+
+/// `millpond --version` names the revision the binary was built from and the
+/// build that made it, and no version of millpond
+/// (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+/// Each test reads clap's answer through the parser, with no process
+/// started, and compares it with what the same build was given.
+#[cfg(test)]
+mod tests {
+    use clap::error::ErrorKind;
+
+    use super::*;
+
+    /// The text of clap's version display for `millpond <flag>`, once the
+    /// parse has ended with it and would exit 0.
+    fn version_display(flag: &str) -> String {
+        match Cli::try_parse_from(["millpond", flag]) {
+            Ok(_) => panic!("`millpond {flag}` parsed as a command"),
+            Err(error) => {
+                assert_eq!(error.kind(), ErrorKind::DisplayVersion, "`millpond {flag}`");
+                assert_eq!(error.exit_code(), 0, "`millpond {flag}`");
+                error.to_string()
+            }
+        }
+    }
+
+    #[test]
+    fn version_line_names_the_revision_and_the_build() {
+        let build = env!("MILLPOND_BUILD");
+        assert!(build.starts_with("rustc "), "{build}");
+        assert!(build.contains(" for "), "{build}");
+        assert_eq!(
+            version_display("--version"),
+            format!(
+                "millpond revision {}, built by {build}\n",
+                env!("MILLPOND_REVISION")
+            )
+        );
+    }
+
+    #[test]
+    fn version_short_flag_prints_the_same_line() {
+        assert_eq!(version_display("-V"), version_display("--version"));
+    }
+
+    #[test]
+    fn version_line_names_no_version() {
+        let version = env!("CARGO_PKG_VERSION");
+        for flag in ["--version", "-V"] {
+            let line = version_display(flag);
+            assert!(!line.contains(version), "{line:?} holds {version}");
+        }
+    }
+}

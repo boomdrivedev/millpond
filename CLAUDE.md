@@ -66,8 +66,8 @@ The layer `check-fast` is for agents and people to run by hand:
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and typecheck: the root's format (treefmt); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
-| `check-fast` | the root's format (treefmt), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | no gate |
+| `check-static` | each project's format, lint and typecheck: the root's format (treefmt) and the license of each crate the build resolves (cargo-deny, `deny.toml`); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
+| `check-fast` | the root's format (treefmt), its license check (cargo-deny), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | no gate |
 
 main and every bolt take changes only through sluice's merge queue,
 which lands a submission once the tasks its branch requires pass on

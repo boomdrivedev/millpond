@@ -29,6 +29,22 @@ tasks:
       - '!/site/shots/**/*'
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
+  # The license of each crate millpond's build resolves, for every target
+  # and every feature, dev-dependencies among them, by cargo-deny and the
+  # list deny.toml holds, at the lock Cargo.lock holds: a crate with no
+  # license, or only one off the list, fails it
+  # (a-tools-dependencies-leave-its-license-free). A task of its own, not a
+  # part of the crate's lint, since one task bundling clippy and cargo-deny
+  # would bundle two checks (one-task-per-check), and the workspace's lock
+  # is the root's. It runs with the network: cargo-deny reads every
+  # target's crates, and a host whose Cargo cache lacks one, a crate only
+  # Windows takes, fetches it by the checksum Cargo.lock holds, as cargo
+  # check fetches what it builds.
+  licenses:
+    command: 'cargo deny --locked --workspace --config deny.toml check licenses'
+    inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true}
   # The README's prose, through Vale (.vale.ini, styles/Millpond). The
   # site's pages are the site's own (site:prose).
   prose:

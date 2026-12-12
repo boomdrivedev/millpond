@@ -49,7 +49,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
 
 ## 3. cliff.toml gives the notes and no release commit
 
-- [ ] 3.1 `cliff.toml` keeps its `[changelog]` and `[git]` tables, drops
+- [x] 3.1 `cliff.toml` keeps its `[changelog]` and `[git]` tables, drops
   its `[bump]` table and its `tag_pattern`, and names no `output`
   (design decision 5). Its opening comment says that timber's publish
   renders millpond's notes under it, that timber's version rule gives

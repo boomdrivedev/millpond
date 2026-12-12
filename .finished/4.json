@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 4,
+  "branch": "bolt/millpond-is-licensed",
+  "head": "9974857b7fd808951ec5fea577c02d95cd144861",
+  "from": {
+    "agent": "chore/millpond-is-licensed-mit-or-apache-2-0",
+    "worktree": "chore/millpond-is-licensed-mit-or-apache-2-0",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millpond-is-licensed-mit-or-apache-2-0",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-12T19:10:00Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47",
+    "on": "63a969fa4c89e99569b582c197ccaa2a08f881bc",
+    "submissions": [
+      4
+    ]
+  },
+  "result": "passed",
+  "landed_as": "05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 46000,
+  "span": "00-98f1ce513959447d087246e7cc057d14-a4ace692d8810353-01"
+}

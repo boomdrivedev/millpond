@@ -1,0 +1,21 @@
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:01Z","event":"carried","to":"origin","numbers":{"4":4}}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:03Z","event":"took","by":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:06Z","event":"opened","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","run":0}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:06Z","event":"claimed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","host":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:06Z","event":"testing","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","submissions":[4],"place":"sluice/try/bolt/millpond-is-licensed/1"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:23Z","event":"running","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","run":0}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"replayed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"millpond:format","hash":"a64281d29da0264f18f58ead296e8e0064f15b0c05c25ed858d819358b656c80","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"replayed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"millpond:lint","hash":"b3940a5d633b2735c7862c07c1e363b8553c41a3555f58638639689ee68dc334","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"ran","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"millpond:schema-generated","hash":"b818f02c01feceda29cff76586cb5ed385c0a7d7aea770c098c8aa5c7e20361c","outcome":"pass","host":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"replayed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"millpond:typecheck","hash":"0121a658652e41b6a293d381ab1f87ba62bf020125ec9959e7a61a0ed292ebee","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"replayed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"models:typecheck","hash":"4f0d500068c4f643dc33512c253db9674c27b770507a2f10a8dd0b7c817aa583","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"replayed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"root:format","hash":"39bc1b167c468a5e7e33635d4b916ae5ca25cd918790ce3efeef691744edcd74","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"replayed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","task":"root:licenses","hash":"fc798e79f2ca2c72601005875174ec7e33b7a7beb8c96f7bddf1938920ef7284","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"detail","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","detail":{"took_ms":26056,"estimate_ms":23568,"changed":["site/package.json","devenv.nix",".moon/workspace.yml","Cargo.toml","README.md","flake.nix","openspec/specs/dependency-licenses/spec.md","CONTRIBUTING.md","openspec/changes/archive/2026-12-12-millpond-is-licensed-mit-or-apache-2-0/tasks.md","openspec/changes/archive/2026-12-12-millpond-is-licensed-mit-or-apache-2-0/specs/dependency-licenses/spec.md","LICENSE-MIT","LICENSE","CLAUDE.md","moon.yml","openspec/changes/archive/2026-12-12-millpond-is-licensed-mit-or-apache-2-0/proposal.md","openspec/changes/archive/2026-12-12-millpond-is-licensed-mit-or-apache-2-0/.openspec.yaml","deny.toml","treefmt.nix","LICENSE-APACHE"]}}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"ended","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","run":0}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"result","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","result":"passed"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:50Z","event":"landing","ids":[4],"from":"63a969fa4c89e99569b582c197ccaa2a08f881bc","to":"05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:55Z","event":"released","place":"sluice/try/bolt/millpond-is-licensed/1"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:55Z","event":"closed","combination":"9129d1f6b4885eeeb69ea900cb1a284f9f9e8a47","run":0}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:58Z","event":"landed","ids":[4],"to":"05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f"}
+{"schema":"sluice/log@1","at":"2026-12-12T19:10:59Z","event":"pending","id":4,"notification":"4:landed","why":"no session recorded"}

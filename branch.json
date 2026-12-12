@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-is-licensed",
+  "log": "sluice/log@1",
+  "base": "05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f",
+  "verified": true,
+  "covered_by": {
+    "at": "05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 6
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f",
+  "kept": "2026-12-12T19:10:59Z"
+}

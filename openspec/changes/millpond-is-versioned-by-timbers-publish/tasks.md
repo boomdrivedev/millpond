@@ -65,7 +65,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
 
 ## 4. The version line is held
 
-- [ ] 4.1 `crates/millpond/src/main.rs` gains a test module whose doc
+- [x] 4.1 `crates/millpond/src/main.rs` gains a test module whose doc
   says that `millpond --version` names the revision and the build and
   no version, naming
   `a-build-names-its-revision-and-takes-nothing-from-outside-its-tree`.

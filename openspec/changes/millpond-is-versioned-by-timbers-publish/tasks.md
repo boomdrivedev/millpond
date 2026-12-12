@@ -42,7 +42,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
   prints nothing, and
   `devenv shell -- moon query tasks 'project=root'` names the tasks
   `format`, `prose` and `hooks` alone.
-- [ ] 2.2 `treefmt.nix` loses `programs.shellcheck`, `programs.shfmt`,
+- [x] 2.2 `treefmt.nix` loses `programs.shellcheck`, `programs.shfmt`,
   their `settings.formatter` entries and the comment that names the
   release's scripts (design decision 7). True when
   `devenv shell -- moon run root:format` passes.

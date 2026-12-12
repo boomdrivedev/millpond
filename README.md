@@ -68,18 +68,20 @@ schedule = "0 * * * *"
 
 ## Releases
 
-Each landing on main with a new version is a release. Its tag names a
-release commit that writes the version, and its GitHub release holds a
-binary for x86_64 and aarch64 Linux and for aarch64 macOS, which needs
-no Nix. A machine installs a release from the flake at its tag, or
-takes the binary:
+A version of millpond is the name that git-cliff gives a landing of
+main in timber's publish, and timber tags the commit that main landed.
+No file of the tree carries a version: the manifests name none, and
+`cliff.toml` is only the template of the notes. `millpond --version`
+names the revision the binary was built from and the build that made
+it, never a version.
+
+timber's publish does not run for millpond yet, so `v0.2.0` stays the
+newest release. A machine installs a release from the flake at its tag:
 
 ```sh
 nix profile install github:boomdrivedev/millpond/v0.2.0
 millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 ```
-
-The binary names the commit it was built from, never its version.
 
 ## This repository
 
@@ -88,8 +90,7 @@ The binary names the commit it was built from, never its version.
 | `site/` | the site, Astro with Starlight; its diagrams are drawn at build time (`site/README.md`) |
 | `docs/diagrams/` | the README's diagram, generated from the site's |
 | `devenv.nix` | the shell: moon through proto, Vale, bun, and Playwright with its Chromium |
-| `.github/workflows/release.yml` | the release of each landing with a new version, by `cliff.toml` and `set-version.sh` |
-| `check-versions.sh`, `check-release.sh` | `root:versions` and `root:release`, which hold main to `0.0.0` and the workflow to its steps |
+| `cliff.toml` | the template of millpond's notes, which timber's publish renders under it |
 
 ```sh
 devenv shell -- site-build   # the site, through moon

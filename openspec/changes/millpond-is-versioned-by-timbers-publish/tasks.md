@@ -84,7 +84,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
 
 ## 5. The words of the tree
 
-- [ ] 5.1 The README's "Releases" section says that a version of
+- [x] 5.1 The README's "Releases" section says that a version of
   millpond is the name that git-cliff gives a landing of main in
   timber's publish, which tags the landed commit; that no file of the
   tree carries a version; that `millpond --version` names the revision

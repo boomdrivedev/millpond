@@ -8,7 +8,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
 
 ## 1. No manifest names a version
 
-- [ ] 1.1 `Cargo.toml`'s `[workspace.package]` holds `edition` and
+- [x] 1.1 `Cargo.toml`'s `[workspace.package]` holds `edition` and
   `license` and no `version`, and its comment says that no manifest
   names millpond's version and that cargo records `0.0.0` in
   `Cargo.lock` for a package with none, naming

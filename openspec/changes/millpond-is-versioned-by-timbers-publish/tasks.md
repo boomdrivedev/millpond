@@ -19,7 +19,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
   `git diff --exit-code -- Cargo.lock` prints nothing, and
   `devenv shell -- treefmt --ci Cargo.toml crates/millpond/Cargo.toml`
   passes.
-- [ ] 1.2 `flake.nix`'s package takes `name = "millpond"` in place of
+- [x] 1.2 `flake.nix`'s package takes `name = "millpond"` in place of
   `pname` and `version`, and the flake no longer reads `Cargo.toml`; it
   keeps `env.MILLPOND_REVISION = revision` and its `cargoLock` (design
   decision 3). Its opening comment says that the package names no

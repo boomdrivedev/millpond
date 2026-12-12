@@ -1,13 +1,13 @@
 # millpond as a nix package, for `nix profile install github:boomdrivedev/millpond`
 # and for a host's configuration. The development shell is devenv's
-# (devenv.nix). Rust is the version .prototools names, so the release is
-# built by the compiler the checks ran with. The package's version is the
-# tree's, Cargo.toml's [workspace.package]: 0.0.0 on main, and the
-# release's at a release's tag. The binary says the revision it was built
-# from, which this gives it, and the build that made it. Its records are
-# events of the drive's store, and it asks sluice, not git, where a
-# place's work landed, so the package puts neither recutils nor git on
-# its PATH.
+# (devenv.nix). Rust is the version .prototools names, so the package is
+# built by the compiler the checks ran with. The package names no
+# version: it gives the build the revision of the flake's tree, and the
+# binary says that revision and the build that made it
+# (a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+# Its records are events of the drive's store, and it asks sluice, not
+# git, where a place's work landed, so the package puts neither recutils
+# nor git on its PATH.
 {
   description = "millpond: the inbox for events that should change a repository's work";
 
@@ -43,7 +43,6 @@
           )
         );
       rustVersion = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;
-      workspace = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package;
       revision = self.rev or self.dirtyRev or "unknown";
     in
     {
@@ -58,8 +57,7 @@
         in
         rec {
           millpond = platform.buildRustPackage {
-            pname = "millpond";
-            inherit (workspace) version;
+            name = "millpond";
             env.MILLPOND_REVISION = revision;
             src = self;
             cargoLock = {

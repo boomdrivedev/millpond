@@ -32,7 +32,7 @@ claims it rests on, by the names design.md gives, and none names `0.0.0`,
 
 ## 2. The tree makes no version and no tag
 
-- [ ] 2.1 `.github/workflows/release.yml`, `set-version.sh`,
+- [x] 2.1 `.github/workflows/release.yml`, `set-version.sh`,
   `check-versions.sh` and `check-release.sh` are removed with `git rm`,
   and `moon.yml` loses the tasks `versions` and `release` and their
   comments (design decision 4). True when

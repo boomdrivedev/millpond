@@ -1,0 +1,15 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-is-released-by-timbers-publish",
+  "log": "sluice/log@1",
+  "base": null,
+  "verified": false,
+  "window": 0,
+  "next_place": 1,
+  "next_candidate": 1,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "landed": "63a969fa4c89e99569b582c197ccaa2a08f881bc"
+}

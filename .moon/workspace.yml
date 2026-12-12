@@ -3,15 +3,16 @@
 # branch's policy requires checks by tag (.config/sluice.toml):
 #   check-static  each project's format, lint and typecheck, which run no
 #                 test and no cargo, nix or site build: the root's format
-#                 (treefmt), the crate's format, lint and typecheck and the
-#                 models' typecheck. The one tag every branch of every
-#                 boomdrive kit requires (the user, 2026-12-03)
+#                 (treefmt) and its license check (cargo-deny, deny.toml),
+#                 the crate's format, lint and typecheck and the models'
+#                 typecheck. The one tag every branch of every boomdrive
+#                 kit requires (the user, 2026-12-03)
 # Each check is tagged with its layer too, which agents and people run by
 # hand and no gate requires:
-#   check-fast    the root's format (treefmt), the README's prose and a new
-#                 place's first commit through the hooks; the crate's format,
-#                 lint, typecheck and tests; the models' typecheck; the
-#                 site's prose and its build
+#   check-fast    the root's format (treefmt), its license check, the
+#                 README's prose and a new place's first commit through the
+#                 hooks; the crate's format, lint, typecheck and tests; the
+#                 models' typecheck; the site's prose and its build
 # A task whose inputs are identical to a run that passed on this host, in
 # any worktree, replays from .moon/cache/outputs (a link into the git common
 # dir, made by devenv.nix) instead of running again.

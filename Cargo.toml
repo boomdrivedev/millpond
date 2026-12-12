@@ -10,7 +10,7 @@ members = ["crates/millpond"]
 # a-build-takes-its-version-from-its-tree).
 version = "0.0.0"
 edition = "2021"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # The family's shared crates, which millpond takes as an external standard

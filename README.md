@@ -90,6 +90,7 @@ The binary names the commit it was built from, never its version.
 | `devenv.nix` | the shell: moon through proto, Vale, bun, and Playwright with its Chromium |
 | `.github/workflows/release.yml` | the release of each landing with a new version, by `cliff.toml` and `set-version.sh` |
 | `check-versions.sh`, `check-release.sh` | `root:versions` and `root:release`, which hold main to `0.0.0` and the workflow to its steps |
+| `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |
 
 ```sh
 devenv shell -- site-build   # the site, through moon
@@ -98,4 +99,13 @@ devenv shell -- prose        # the prose, through Vale
 
 ## License
 
-MIT
+millpond is licensed under either of
+
+- the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), or
+- the MIT license ([LICENSE-MIT](LICENSE-MIT)),
+
+at your option. Copyright (c) 2026 MadSwan LLC.
+
+A contribution comes in under the same two licenses, with a Developer
+Certificate of Origin sign-off on each of its commits
+([CONTRIBUTING.md](CONTRIBUTING.md)).

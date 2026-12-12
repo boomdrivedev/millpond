@@ -132,6 +132,17 @@ let
     sourceRoot = ".";
     installPhase = "install -Dm755 allium $out/bin/allium";
   };
+
+  # cargo-deny, which root:licenses runs over the license of each crate
+  # millpond's build resolves, by deny.toml
+  # (a-tools-dependencies-leave-its-license-free;
+  # the-gates-use-cargo-deny-ast-grep-and-gitleaks): nixpkgs' build,
+  # pinned by devenv.lock and asserted to be this version, the one boom's
+  # tree pins (tools-at-their-pinned-versions).
+  cargoDenyVersion = "0.20.2";
+  cargoDeny =
+    assert pkgs.cargo-deny.version == cargoDenyVersion;
+    pkgs.cargo-deny;
 in
 {
   # The system tools are this file's, pinned by devenv.lock; moon is
@@ -145,6 +156,7 @@ in
     proto
     vale
     allium
+    cargoDeny
     pkgs.bun
     pkgs.playwright-test
     # bindgen's hook gives the build script of libsqlite3-sys nixpkgs'

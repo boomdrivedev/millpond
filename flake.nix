@@ -91,7 +91,10 @@
             meta = {
               description = "The inbox for events that should change a repository's work";
               homepage = "https://github.com/boomdrivedev/millpond";
-              license = pkgs.lib.licenses.mit;
+              license = [
+                pkgs.lib.licenses.mit
+                pkgs.lib.licenses.asl20
+              ];
               mainProgram = "millpond";
             };
           };

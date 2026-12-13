@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 12,
+  "branch": "bolt/millpond-is-released-by-timbers-publish",
+  "head": "084133cbf94226abb071950f4e63faa862dfbe63",
+  "from": {
+    "agent": "fix/millpond-is-released-by-timbers-publish-1",
+    "worktree": "fix/millpond-is-released-by-timbers-publish-1",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/fix--millpond-is-released-by-timbers-publish-1",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-12T22:56:08Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "2175df57c6640635ad3f26d208330874f751877a",
+    "on": "2b43261ae5917ed7c3b385bc1cb0aac620f4d84c",
+    "submissions": [
+      12
+    ]
+  },
+  "result": "passed",
+  "landed_as": "067eb3acb816717a06ec6029c4dd54084503b9f2",
+  "drive": "local",
+  "under_test_ms": 39000,
+  "span": "00-9b18d6559104ed3a6e56a222c29bb681-7c362110a5745ccd-01"
+}

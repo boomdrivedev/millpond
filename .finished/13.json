@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 13,
+  "branch": "bolt/millpond-is-released-by-timbers-publish",
+  "head": "62e34bb4a1ca222859e85ccbbd708ab258942ec0",
+  "from": {
+    "agent": "chore/millpond-main-reaches-its-newest-release-tag",
+    "worktree": "chore/millpond-main-reaches-its-newest-release-tag",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millpond-main-reaches-its-newest-release-tag",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-13T03:00:48Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "landed_as": "5587727af3e12e37d3cb901e7ec1bb73138fa126",
+  "beside": true,
+  "covered_by": {
+    "at": "067eb3acb816717a06ec6029c4dd54084503b9f2",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 6
+  },
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "span": "00-4ad0967a858c30d8abe1eef63ecaf00b-0268aa70eace50a0-01"
+}

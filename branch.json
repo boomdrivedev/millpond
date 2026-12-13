@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-is-released-by-timbers-publish",
+  "log": "sluice/log@1",
+  "base": "5587727af3e12e37d3cb901e7ec1bb73138fa126",
+  "verified": true,
+  "covered_by": {
+    "at": "067eb3acb816717a06ec6029c4dd54084503b9f2",
+    "result": "passed",
+    "ran": 1,
+    "replayed": 6
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "5587727af3e12e37d3cb901e7ec1bb73138fa126",
+  "kept": "2026-12-13T03:01:07Z"
+}

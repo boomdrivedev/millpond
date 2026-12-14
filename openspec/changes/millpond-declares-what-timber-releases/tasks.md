@@ -49,7 +49,7 @@ that a task changes is read by hand too.
   `devenv shell -- treefmt --ci cliff.toml` passes,
   `git grep -nF '.config/timber.toml' -- cliff.toml` prints a line, and
   `git grep -nF 'initial version' -- cliff.toml` prints nothing.
-- [ ] 2.2 The README's "Releases" section says that
+- [x] 2.2 The README's "Releases" section says that
   `.config/timber.toml` declares millpond to timber as one component of
   no output, so a landing makes a version of millpond where it changes
   what millpond's flake builds its package from, under the prefix `v`

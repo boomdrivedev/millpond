@@ -1,9 +1,9 @@
 # git-cliff: the template of millpond's notes. timber's publish renders
 # each version's notes under the cliff.toml of the landed revision
 # (a-versions-notes-are-rendered-by-the-version-rules-tool), and timber's
-# version rule, not this file, gives the bump, the initial version and the
-# prefix. The file names no output, so millpond takes no release commit
-# and keeps no changelog file
+# policy, .config/timber.toml, gives the bump and the prefix of the tag, so
+# this file names neither. The file names no output, so millpond takes no
+# release commit and keeps no changelog file
 # (a-release-commit-is-an-option-that-writes-only-git-cliffs-outputs).
 #
 # boom's cliff.toml at boomdrivedev/boom c2e8baa3, sluice's at b6c30e78,

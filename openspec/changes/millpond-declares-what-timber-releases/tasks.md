@@ -41,7 +41,7 @@ that a task changes is read by hand too.
 
 ## 2. The words of the tree
 
-- [ ] 2.1 `cliff.toml`'s opening comment says, in place of its words
+- [x] 2.1 `cliff.toml`'s opening comment says, in place of its words
   that timber's version rule gives the bump, the initial version and the
   prefix, that timber's policy, `.config/timber.toml`, gives the bump
   and the prefix of the tag, so this file names neither; it keeps the

@@ -63,7 +63,7 @@ that a task changes is read by hand too.
   `git grep -nF '.config/timber.toml' -- README.md` prints a line of the
   section and the table's row, and
   `git grep -nF 'v0.2.0' -- README.md` prints nothing.
-- [ ] 2.3 `CLAUDE.md`'s sentence on millpond's versions, in the
+- [x] 2.3 `CLAUDE.md`'s sentence on millpond's versions, in the
   paragraph on main and the bolts, adds that `.config/timber.toml`
   declares millpond to timber as one component of no output, with the
   paths that version it, the prefix `v` and its bump (design decision

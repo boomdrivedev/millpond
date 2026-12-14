@@ -10,7 +10,7 @@ that a task changes is read by hand too.
 
 ## 1. timber's policy for millpond
 
-- [ ] 1.1 Write `.config/timber.toml` as design decisions 1 to 4 give
+- [x] 1.1 Write `.config/timber.toml` as design decisions 1 to 4 give
   it: one `[[component]]` with `name = "millpond"`, `outputs = []`, the
   six paths of decision 2 in that order and `prefix = "v"`, with no
   `projections`, no `[build.outputs]` and no top-level `outputs`; and

@@ -252,7 +252,8 @@ site changes.
 ### 8. The claim
 
 Decisions 1 to 6 are proposed to Boom as one decision that binds
-millpond, `millpond-is-one-timber-component-over-what-its-package-is-built-from`,
+millpond,
+`millpond-is-one-timber-component-over-what-its-package-is-built-from@5ea86d668264`,
 with this design as its origin. It waits for the person's accept.
 
 ## Risks / Trade-offs

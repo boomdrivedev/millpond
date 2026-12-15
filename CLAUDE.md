@@ -74,7 +74,12 @@ which lands a submission once the tasks its branch requires pass on
 the combination; nothing is pushed to either by hand. No file of the
 tree carries a version: git-cliff, in timber's publish, names each
 version, and timber tags the commit main landed, with `cliff.toml` the
-template of the notes. No tag is made or pushed by hand.
+template of the notes and `.config/timber.toml` declaring millpond to
+timber as one component of no output, with the paths that version it,
+the prefix `v` and its bump. The workflow `release`
+(`.github/workflows/release.yml`) runs timber's publish and follow at
+each push to main, by one step of timber's own action. No tag is made or
+pushed by hand.
 
 Run suites through sluice, so the agents on this host take turns under
 its bound: once your work is committed, `sluice exec main` for the

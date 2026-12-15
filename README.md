@@ -75,11 +75,21 @@ No file of the tree carries a version: the manifests name none, and
 names the revision the binary was built from and the build that made
 it, never a version.
 
-timber's publish does not run for millpond yet, so `v0.2.0` stays the
-newest release. A machine installs a release from the flake at its tag:
+`.config/timber.toml` declares millpond to timber as one component of
+no output. A landing makes a version of millpond where it changes what
+millpond's flake builds its package from: its Rust's pin, the Cargo
+workspace and the flake. The version takes the prefix `v` and the bump
+that the file gives. A landing of the site, the specs, the models or the
+docs alone makes none.
+
+The workflow `release`, at each push to main, publishes the landing
+through timber's own GitHub Action, and then follows each version that
+the publish named. `v0.2.2` is the newest release until timber's first
+publish of millpond. A machine installs a release from the flake at its
+tag:
 
 ```sh
-nix profile install github:boomdrivedev/millpond/v0.2.0
+nix profile install github:boomdrivedev/millpond/v0.2.2
 millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 ```
 
@@ -91,6 +101,8 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | `docs/diagrams/` | the README's diagram, generated from the site's |
 | `devenv.nix` | the shell: moon through proto, Vale, bun, and Playwright with its Chromium |
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it |
+| `.config/timber.toml` | timber's policy for millpond: one component of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v` and its bump |
+| `.github/workflows/release.yml` | the workflow `release`: at each push to main, timber's publish and follow by one step of `boomdrivedev/timber-action@v1`, signed as the policy's signer `main` |
 | `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |
 
 ```sh

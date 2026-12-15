@@ -82,8 +82,11 @@ workspace and the flake. The version takes the prefix `v` and the bump
 that the file gives. A landing of the site, the specs, the models or the
 docs alone makes none.
 
-main's job that runs timber's publish comes later, so `v0.2.2` stays the
-newest release. A machine installs a release from the flake at its tag:
+The workflow `release`, at each push to main, publishes the landing
+through timber's own GitHub Action, and then follows each version that
+the publish named. `v0.2.2` is the newest release until timber's first
+publish of millpond. A machine installs a release from the flake at its
+tag:
 
 ```sh
 nix profile install github:boomdrivedev/millpond/v0.2.2
@@ -99,6 +102,7 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | `devenv.nix` | the shell: moon through proto, Vale, bun, and Playwright with its Chromium |
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it |
 | `.config/timber.toml` | timber's policy for millpond: one component of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v` and its bump |
+| `.github/workflows/release.yml` | the workflow `release`: at each push to main, timber's publish and follow by one step of `boomdrivedev/timber-action@v1`, signed as the policy's signer `main` |
 | `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |
 
 ```sh

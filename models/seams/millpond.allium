@@ -41,10 +41,10 @@ value Note {
 
 entity Intent {
     hash: String
-    status: answered | routed | landed | closed
+    status: accepted | routed | landed | closed
 
     transitions status {
-        answered -> routed
+        accepted -> routed
         routed -> landed
         routed -> closed
         landed -> closed
@@ -52,15 +52,37 @@ entity Intent {
     }
 }
 
-rule IntentAnswered {
-    when: PersonAnswersYes(hash)
-    ensures: Intent.created(hash: hash, status: answered)
+-- A person answers a proposed version of an intent with accept, reject or
+-- split, the words a claim's version is answered with
+-- (a-person-accepts-rejects-or-splits-an-intents-version). An accepted
+-- intent is the one millpond routes.
+rule IntentAccepted {
+    when: PersonAccepts(hash)
+    ensures: Intent.created(hash: hash, status: accepted)
+}
+
+-- A reject comes down as one batch that replaces the move of each of the
+-- intent's signals with a drop that names the intent, so millpond drops
+-- its item and curation does not propose those signals again. The drop is
+-- millpond's move on a signal, and keeps its name
+-- (dropping-a-proposed-intent-drops-its-signals-in-millpond).
+rule IntentRejected {
+    when: PersonRejects(hash)
+    ensures: DropSignalsNaming(hash)
+}
+
+-- A split names the signals that go to a second intent, and each signal's
+-- move becomes a join to the intent that it went to. The intent that was
+-- split reads split, never dropped (a-split-intent-reads-split).
+rule IntentSplit {
+    when: PersonSplits(hash, signals)
+    ensures: JoinSignalsToTheirIntents(hash, signals)
 }
 
 -- The person picks a kind that takes an intent (routed).
 rule Routed {
     when: PersonPicksRoute(intent, place_name)
-    requires: intent.status = answered
+    requires: intent.status = accepted
     ensures: intent.status = routed
     ensures: Launch(place_name, intent, intent.hash, "millpond")
 }
@@ -117,7 +139,9 @@ surface Rail {
     exposes:
         person.hash
     provides:
-        PersonAnswersYes(hash)
-        PersonPicksRoute(intent, place_name) when intent.status = answered
+        PersonAccepts(hash)
+        PersonRejects(hash)
+        PersonSplits(hash, signals)
+        PersonPicksRoute(intent, place_name) when intent.status = accepted
         PersonCloses(intent) when intent.status = routed or intent.status = landed
 }

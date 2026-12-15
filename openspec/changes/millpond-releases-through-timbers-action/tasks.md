@@ -10,7 +10,7 @@ that a task changes is read by hand too.
 
 ## 1. The workflow
 
-- [ ] 1.1 Write `.github/workflows/release.yml` as design decisions 1 to
+- [x] 1.1 Write `.github/workflows/release.yml` as design decisions 1 to
   4 give it: named `release`, on a push to `main` alone, its own
   `permissions` `contents: read`, one job `publish` on `ubuntu-latest`
   granted `contents: write`, `id-token: write` and `packages: write`, in
@@ -33,15 +33,15 @@ that a task changes is read by hand too.
   `devenv shell -- treefmt --ci .github/workflows/release.yml` passes;
   `git ls-files -- .github/workflows` prints
   `.github/workflows/pages.yml` and `.github/workflows/release.yml`
-  alone; `git grep -nE '^\s*[^#]*\brun:' -- .github/workflows/release.yml`
-  prints nothing; `git grep -cE '^\s*- uses:' -- .github/workflows/release.yml`
-  prints `1`; and
-  `git grep -nF -e 'branches: [main]' -e 'uses: boomdrivedev/timber-action@v1' -e 'registry: ${{ vars.TIMBER_REGISTRY }}' -e 'drive: ${{ vars.TIMBER_DRIVE }}' -e 'group: timber-publish' -e 'cancel-in-progress: false' -e 'contents: write' -e 'id-token: write' -e 'packages: write' -- .github/workflows/release.yml`
-  prints each of the nine once.
+  alone; `git grep -nE '^[[:space:]]*(- )?run:' -- .github/workflows/release.yml`
+  prints nothing; `git grep -cE '^[[:space:]]*- uses:' -- .github/workflows/release.yml`
+  prints `.github/workflows/release.yml:1`; and
+  `git grep -nF -e 'branches: [main]' -e 'uses: boomdrivedev/timber-action@v1' -e 'registry: ${{ vars.TIMBER_REGISTRY }}' -e 'drive: ${{ vars.TIMBER_DRIVE }}' -e 'group: timber-publish' -e 'cancel-in-progress: false' -e 'contents: write' -e 'id-token: write' -e 'packages: write' -- .github/workflows/release.yml | grep -v ':[[:space:]]*#'`
+  prints nine lines, one of each.
 
 ## 2. The policy's signer
 
-- [ ] 2.1 `.config/timber.toml` gains the `[signers.main]` and
+- [x] 2.1 `.config/timber.toml` gains the `[signers.main]` and
   `[acceptance]` of design decision 5, each under a comment that says
   who signs and what accepts a version, naming
   `timber-signs-in-a-ci-job-by-its-workflow-identity`; its opening
@@ -57,7 +57,7 @@ that a task changes is read by hand too.
 
 ## 3. The words of the tree
 
-- [ ] 3.1 The README's "Releases" section says that the workflow
+- [x] 3.1 The README's "Releases" section says that the workflow
   `release` publishes each landing on `main` through timber's action and
   follows each version that the publish named, in place of its words
   that main's job comes later; it says that `v0.2.2` is the newest
@@ -69,7 +69,7 @@ that a task changes is read by hand too.
   `git grep -nF '.github/workflows/release.yml' -- README.md` prints the
   table's row, and `git grep -nF 'comes later' -- README.md` prints
   nothing.
-- [ ] 3.2 `CLAUDE.md`'s sentence on millpond's versions, in the
+- [x] 3.2 `CLAUDE.md`'s sentence on millpond's versions, in the
   paragraph on main and the bolts, names the workflow `release`, which
   runs timber's publish through timber's action (design decision 7).
   True when `git grep -nF 'release.yml' -- CLAUDE.md` prints the

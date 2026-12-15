@@ -77,7 +77,7 @@ that a task changes is read by hand too.
 
 ## 4. The change
 
-- [ ] 4.1 The change validates, the gate's checks pass on the branch,
+- [x] 4.1 The change validates, the gate's checks pass on the branch,
   and the change archives into the spec `versioning`. True when
   `devenv shell -- openspec validate millpond-releases-through-timbers-action --strict`
   passes; `sluice exec bolt/millpond-publishes-through-timbers-action`

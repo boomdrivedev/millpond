@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 16,
+  "branch": "bolt/millpond-names-an-intents-answers-as-boom-does",
+  "head": "a187472cff98ad921e10ebc5ab162737011c98cf",
+  "from": {
+    "agent": "chore/millponds-model-names-an-intents-answers-accept-reject-split",
+    "worktree": "chore/millponds-model-names-an-intents-answers-accept-reject-split",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millponds-model-names-an-intents-answers-accept-reject-split",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-15T00:05:45Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7aaf01c7199fe0e76a57f8969c55b2b58ce81338",
+    "on": "ce90bc63a63e148792b42b337d5351458926bedd",
+    "submissions": [
+      16
+    ]
+  },
+  "result": "passed",
+  "landed_as": "e8051618452a35f25f4013d9f20fa697d52eb161",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 57000,
+  "span": "00-9d59d23610b790030ee563195bbb348a-406a234b9c7e136c-01"
+}

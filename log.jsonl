@@ -1,0 +1,21 @@
+{"schema":"sluice/log@1","at":"2026-12-15T00:05:45Z","event":"submitted","id":16,"head":"a187472cff98ad921e10ebc5ab162737011c98cf"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:05:46Z","event":"took","by":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:05:49Z","event":"opened","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","run":0}
+{"schema":"sluice/log@1","at":"2026-12-15T00:05:49Z","event":"claimed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","host":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:05:49Z","event":"testing","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","submissions":[16],"place":"sluice/try/bolt/millpond-names-an-intents-answers-as-boom-does/1"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:14Z","event":"running","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","run":0}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"replayed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"millpond:format","hash":"2dc9a4f3c2ef1d1f427648468f0f3547c6033e0bab27b8ee866f672c01d3a37a","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"replayed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"millpond:lint","hash":"baa681b0c44eb418134afb4d31a49afa56959595995ff93c97e6545e0a351804","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"ran","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"millpond:schema-generated","hash":"3a90154604ec04649b43a0f1fb91ec190b112875653c5d8fbd15eee860b5337b","outcome":"pass","host":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"replayed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"millpond:typecheck","hash":"ac79760bbab8cab43d7505f878d6f8be06ece96e7f14ef1d843324433200e5de","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"replayed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"models:typecheck","hash":"baebafd1e0d0fd43b1b1db84a5418ec177d3cb86175e3e5a4b1968df009ef514","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"replayed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"root:format","hash":"f5e72099bc231399f37b12979499122511ea178e6308579af7e0ede0642b2638","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"replayed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","task":"root:licenses","hash":"71a11cfe3932d8c03b258767c00e839166b1184e99af92de4948ee505dd21825","outcome":"pass"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"detail","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","detail":{"took_ms":29412,"estimate_ms":26347,"changed":["models/seams/millpond.allium"]}}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"ended","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","run":0}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"result","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","result":"passed"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:44Z","event":"landing","ids":[16],"from":"ce90bc63a63e148792b42b337d5351458926bedd","to":"e8051618452a35f25f4013d9f20fa697d52eb161"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:49Z","event":"released","place":"sluice/try/bolt/millpond-names-an-intents-answers-as-boom-does/1"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:49Z","event":"closed","combination":"7aaf01c7199fe0e76a57f8969c55b2b58ce81338","run":0}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:52Z","event":"landed","ids":[16],"to":"e8051618452a35f25f4013d9f20fa697d52eb161"}
+{"schema":"sluice/log@1","at":"2026-12-15T00:06:54Z","event":"pending","id":16,"notification":"16:landed","why":"no session recorded"}

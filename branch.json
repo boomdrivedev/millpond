@@ -1,0 +1,23 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-publishes-through-timbers-action",
+  "log": "sluice/log@1",
+  "base": "bdf16f628b53ec7e0be72f3fa809124d6b8df473",
+  "verified": true,
+  "covered_by": {
+    "at": "bdf16f628b53ec7e0be72f3fa809124d6b8df473",
+    "result": "passed",
+    "ran": 0,
+    "replayed": 1
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "bdf16f628b53ec7e0be72f3fa809124d6b8df473",
+  "kept": "2026-12-15T20:39:43Z"
+}

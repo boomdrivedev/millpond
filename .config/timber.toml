@@ -1,13 +1,17 @@
 # timber's policy for millpond, which timber reads at a landed revision of
 # main (the-policy-is-read-from-a-landed-revision). timber's publish names,
-# tags and records each version of millpond from it, and nothing of
+# tags and records each version of millpond from it, and no command of
 # millpond's tree or its workflows does (no-file-of-a-tree-carries-a-version).
 # Each landing on main that changes what millpond is built from is a
 # version, which git-cliff names under this policy's bump and renders the
 # notes of under cliff.toml; timber tags the landed commit `v<x.y.z>`
 # (a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it).
-# main's job publishes each landing and then follows it
-# (mains-ci-job-runs-timber-follow-after-its-publish).
+# main's job, the job publish of the workflow release
+# (.github/workflows/release.yml), publishes each landing and then follows
+# it by one step of timber's own action
+# (mains-ci-job-runs-timber-follow-after-its-publish), and signs as main
+# below. The policy declares no installation and no channel, so the follow
+# moves nothing.
 
 # millpond, the one component. It packs no output: each host takes
 # millpond through Boomdrive's flake, which builds millpond's own flake at
@@ -40,5 +44,14 @@ prefix = "v"
 features_always_bump_minor = true
 breaking_always_bump_major = false
 
-# The signer, the acceptance and the installations come with main's job,
-# which runs timber's publish and then its follow.
+# main, the job publish of the workflow release on main, which signs each
+# claim and each move with its workflow identity: one workflow on one ref
+# (timber-signs-in-a-ci-job-by-its-workflow-identity). It signs the
+# provenance of each version it publishes and each move the policy makes.
+[signers.main]
+workflow = "https://github.com/boomdrivedev/millpond/.github/workflows/release.yml@refs/heads/main"
+kinds = ["provenance", "promotion"]
+
+# A version of millpond is accepted on its provenance, signed by main.
+[acceptance]
+require = [{ kind = "provenance", signers = ["main"] }]

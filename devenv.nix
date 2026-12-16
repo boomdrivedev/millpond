@@ -143,6 +143,19 @@ let
   cargoDeny =
     assert pkgs.cargo-deny.version == cargoDenyVersion;
     pkgs.cargo-deny;
+
+  # bun, which builds the site: nixpkgs' build, pinned by devenv.lock and
+  # asserted to be the version that site/package.json's packageManager
+  # names. site/package.json is the one file that names bun's version, and
+  # the pages workflow's setup-bun reads it from there too, so the shell
+  # and the job run one bun. A move of devenv.lock to another bun moves it
+  # (tools-at-their-pinned-versions).
+  bunVersion = lib.removePrefix "bun@" (builtins.fromJSON (builtins.readFile ./site/package.json))
+  .packageManager;
+  bun =
+    assert lib.assertMsg (pkgs.bun.version == bunVersion)
+      "nixpkgs' bun is ${pkgs.bun.version}, and site/package.json's packageManager names bun@${bunVersion}";
+    pkgs.bun;
 in
 {
   # The system tools are this file's, pinned by devenv.lock; moon is
@@ -157,7 +170,7 @@ in
     vale
     allium
     cargoDeny
-    pkgs.bun
+    bun
     pkgs.playwright-test
     # bindgen's hook gives the build script of libsqlite3-sys nixpkgs'
     # libclang and its C headers (LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS).

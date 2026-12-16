@@ -8,7 +8,7 @@ it (`a-code-comment-says-its-point-or-names-a-claim`).
 
 ## 1. The shell's bun
 
-- [ ] 1.1 `site/package.json` gains `"packageManager": "bun@1.4.2"`,
+- [x] 1.1 `site/package.json` gains `"packageManager": "bun@1.4.2"`,
   after `"type"`. `devenv.nix` reads that version from it and gives
   `packages` bun through an assert, in place of `pkgs.bun`, as design
   decision 2 lays out: `bunVersion` is `packageManager` with its `bun@`

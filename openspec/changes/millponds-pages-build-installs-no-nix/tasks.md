@@ -40,7 +40,7 @@ it (`a-code-comment-says-its-point-or-names-a-claim`).
 
 ## 3. The pages workflow
 
-- [ ] 3.1 `.github/workflows/pages.yml` builds and publishes the site as
+- [x] 3.1 `.github/workflows/pages.yml` builds and publishes the site as
   the spec `site-pages` says, and as design decisions 1, 2 and 4 lay it
   out. The job `prose` goes, and the job `build` waits on no job. The
   workflow runs on a push to `main` whose paths are `site/**` or

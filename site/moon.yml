@@ -10,8 +10,11 @@ tasks:
     command: 'vale src/content/docs'
     inputs: ['src/content/docs/**/*', '/.vale.ini', '/styles/**/*', '/devenv.nix', '/devenv.lock', '/.prototools']
     tags: [check-fast]
+  # bun runs Astro's bin, so the build runs under the pinned bun and never
+  # under a Node.js. The pages workflow runs this command, with this env.
   build:
-    command: 'bun run build'
+    command: 'bun ./node_modules/astro/bin/astro.mjs build'
+    env: {ASTRO_TELEMETRY_DISABLED: '1'}
     inputs: ['src/**/*', 'public/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', '/devenv.nix', '/devenv.lock', '/.prototools']
     outputs: ['dist']
     deps: ['~:install']

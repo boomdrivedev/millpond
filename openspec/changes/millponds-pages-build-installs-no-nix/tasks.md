@@ -26,7 +26,7 @@ it (`a-code-comment-says-its-point-or-names-a-claim`).
 
 ## 2. The site's build
 
-- [ ] 2.1 The task `build` of `site/moon.yml` runs
+- [x] 2.1 The task `build` of `site/moon.yml` runs
   `bun ./node_modules/astro/bin/astro.mjs build` with
   `env: {ASTRO_TELEMETRY_DISABLED: '1'}`, in place of `bun run build`.
   Its inputs, outputs, `deps` and tags stay as they are. The comment

@@ -1,0 +1,24 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millponds-pages-are-built-without-nix",
+  "log": "sluice/log@1",
+  "base": "c0fd4c8687b29acfce33304a05be7a17ca45d597",
+  "verified": true,
+  "covered_by": {
+    "at": "c0fd4c8687b29acfce33304a05be7a17ca45d597",
+    "result": "passed",
+    "ran": 2,
+    "replayed": 5
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "c0fd4c8687b29acfce33304a05be7a17ca45d597",
+  "made_from": "main",
+  "kept": "2026-12-16T10:29:35Z"
+}

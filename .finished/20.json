@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 20,
+  "branch": "bolt/millponds-pages-are-built-without-nix",
+  "head": "42c4d9c3f0bb0923c894133dfa989871686cc8cb",
+  "from": {
+    "agent": "change/millponds-pages-build-installs-no-nix",
+    "worktree": "change/millponds-pages-build-installs-no-nix",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millponds-pages-build-installs-no-nix",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-16T10:28:30Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "fe05f4b474743c78950abb7e0e81c98567dae011",
+    "on": "92d83c759527279d64b278c8ad7cc7c0753184f5",
+    "submissions": [
+      20
+    ]
+  },
+  "result": "passed",
+  "landed_as": "c0fd4c8687b29acfce33304a05be7a17ca45d597",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 52000,
+  "span": "00-033563f8e736d0122e39db6d34bcc248-6b51af9eebcaf3f6-01"
+}

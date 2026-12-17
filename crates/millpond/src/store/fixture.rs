@@ -1,6 +1,7 @@
 //! What the store's unit tests share: a release's capture as weir's take
-//! hands it over, the family's rule, and the acts a test commits through
-//! the store's own write.
+//! hands it over, the family's rule, the two offers of a member's words
+//! that the pinned schema gives as its examples, and the acts a test
+//! commits through the store's own write.
 
 use std::path::Path;
 
@@ -41,6 +42,70 @@ repository = "~/Code/boomdrive"
 priority = "normal"
 window = "*/10 * * * *"
 "#;
+
+/// The key of the palette's offer of the delivery
+/// `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`.
+pub const PALETTE: &str = "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85";
+
+/// The key of `mcp`'s offer of the delivery
+/// `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`.
+pub const MCP: &str = "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13";
+
+/// The palette's offer, the first example of the pinned
+/// `v5/CaptureOffered.schema.json`: `member-7f3a`'s words, not marked as
+/// a new intent, at 09:00 on 2026-12-15.
+pub fn palette_offer() -> (String, Value) {
+    (
+        "v5.CaptureOffered".into(),
+        serde_json::json!({
+            "delivery": "dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85",
+            "member": "member-7f3a",
+            "surface": "palette",
+            "client": null,
+            "words": "Globex asked whether exports can run nightly",
+            "new_intent": false,
+            "at": "2026-12-15T09:00:00Z",
+        }),
+    )
+}
+
+/// `mcp`'s offer, the second example of the pinned
+/// `v5/CaptureOffered.schema.json`: `member-7f3a`'s words through Claude
+/// Code, marked as a new intent, at 09:05 on 2026-12-15.
+pub fn mcp_offer() -> (String, Value) {
+    (
+        "v5.CaptureOffered".into(),
+        serde_json::json!({
+            "delivery": "dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13",
+            "member": "member-7f3a",
+            "surface": "mcp",
+            "client": "Claude Code",
+            "words": "Globex wants orders exported as CSV",
+            "new_intent": true,
+            "at": "2026-12-15T09:05:00Z",
+        }),
+    )
+}
+
+/// A capture of `key` from `source`, its own signal an ask, with no raw
+/// material, as the intake takes one.
+pub fn capture_line(key: &str, source: &str) -> String {
+    serde_json::json!({"capture": {
+        "key": key,
+        "source": source,
+        "event_at": "2026-12-15T09:00:00Z",
+        "excerpt": {
+            "text": "Globex asked whether exports can run nightly",
+            "kind": "ask",
+            "asserted_by": "member-7f3a",
+            "assertion": "member-7f3a asks this.",
+            "subjects": [source],
+            "argues_with": [],
+            "position": "words",
+        },
+    }})
+    .to_string()
+}
 
 /// A release of the family's tool `name` at `version`, as headwater offers
 /// one, with no raw material.
@@ -105,6 +170,12 @@ pub fn taken(name: &str, version: &str, policy: Option<&str>) -> Taken {
 /// What weir's take hands over of the release `name` at `version`, taken
 /// on `host` at `at`, with the policy `policy` where one is given.
 pub fn taken_on(host: &str, name: &str, version: &str, policy: Option<&str>, at: &str) -> Taken {
+    taken_of(host, &line(name, version), policy, at)
+}
+
+/// What weir's take hands over of `line`, taken by the intake on `host` at
+/// `at`, with the policy `policy` where one is given.
+pub fn taken_of(host: &str, line: &str, policy: Option<&str>, at: &str) -> Taken {
     let at = OffsetDateTime::parse(at, &Rfc3339).unwrap();
     let mut how = Take::new(host, at, 8192, CameIn::Intake).unwrap();
     if let Some(text) = policy {
@@ -115,13 +186,7 @@ pub fn taken_on(host: &str, name: &str, version: &str, policy: Option<&str>, at:
         );
     }
     let mut kept = Kept::default();
-    let report = take_lines(
-        [line(name, version)],
-        None::<&Path>,
-        &how,
-        &mut kept,
-        &mut Nowhere,
-    );
+    let report = take_lines([line], None::<&Path>, &how, &mut kept, &mut Nowhere);
     assert!(report.refused.is_empty(), "{:?}", report.refused);
     kept.0.pop().expect("the take handed over its capture")
 }
@@ -225,7 +290,12 @@ impl Host {
         policy: Option<&str>,
         at: &str,
     ) -> (String, Value) {
-        let taken = taken_on(self.name, name, version, policy, at);
+        self.take_line(&line(name, version), policy, at)
+    }
+
+    /// The capture `line` offers taken here at `at`.
+    pub fn take_line(&mut self, line: &str, policy: Option<&str>, at: &str) -> (String, Value) {
+        let taken = taken_of(self.name, line, policy, at);
         let taken_at = taken.capture.taken_at.clone();
         self.act(&taken_at, act(&taken), |head| {
             crate::take::write_of(head, &taken)

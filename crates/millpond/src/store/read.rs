@@ -10,11 +10,17 @@
 //! and a `weir-capture/1` record another event lays is refused by weir's
 //! read, naming its place
 //! (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
+//! An offer of a member's words, a `v5.CaptureOffered`, lays no record and
+//! is passed over by none: the read keeps it, and it waits while the inbox
+//! holds no capture under its key, `<surface>/<delivery>`, the take's own
+//! key answering it
+//! (words-the-control-plane-takes-are-offered-to-the-inbox).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
+use weir_capture::Key;
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place};
 
@@ -57,15 +63,77 @@ pub struct Position {
     pub last: Option<LastSend>,
 }
 
+/// An offer of a member's words, a `v5.CaptureOffered`, as the read keeps
+/// it: its sequence in the store, its key, `<surface>/<delivery>`, and
+/// each field of the event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Offered {
+    pub seq: u64,
+    pub key: String,
+    pub delivery: String,
+    pub member: String,
+    pub surface: String,
+    pub client: Option<String>,
+    pub words: String,
+    pub new_intent: bool,
+    pub at: String,
+}
+
+impl Offered {
+    /// The offer that the event at `seq`, its arguments `args`, makes.
+    fn of(seq: u64, args: &Value) -> Offered {
+        let (delivery, surface) = (text(args, "delivery"), text(args, "surface"));
+        Offered {
+            seq,
+            key: format!("{surface}/{delivery}"),
+            delivery,
+            member: text(args, "member"),
+            surface,
+            client: args["client"].as_str().map(str::to_string),
+            words: text(args, "words"),
+            new_intent: args["new_intent"].as_bool().unwrap_or_default(),
+            at: text(args, "at"),
+        }
+    }
+
+    /// The offer's fields, as the store holds them.
+    pub fn fields(&self) -> Value {
+        json!({
+            "delivery": self.delivery,
+            "member": self.member,
+            "surface": self.surface,
+            "client": self.client,
+            "words": self.words,
+            "new_intent": self.new_intent,
+            "at": self.at,
+        })
+    }
+}
+
 /// The inbox at the head of the host's copy of the store, the settings
-/// recorded there, millpond's position in Boom's sends, and each event
-/// the read passed over.
+/// recorded there, millpond's position in Boom's sends, each offer of a
+/// member's words in the store's order, and each event the read passed
+/// over.
 #[derive(Clone, Debug)]
 pub struct Read {
     pub inbox: InboxAt,
     pub settings: Option<Recorded>,
     pub notes: Position,
+    pub offers: Vec<Offered>,
     pub passed_over: Vec<PassedOver>,
+}
+
+impl Read {
+    /// Each offer that waits: the first in the store's order of each key
+    /// that the inbox does not hold (9, 10).
+    pub fn waiting(&self) -> Vec<&Offered> {
+        let mut keys = BTreeSet::new();
+        self.offers
+            .iter()
+            .filter(|offer| keys.insert(offer.key.as_str()))
+            .filter(|offer| !Key::parse(&offer.key).is_ok_and(|key| self.inbox.holds(&key)))
+            .collect()
+    }
 }
 
 /// Whether weir appends to the file at `place`: `moves.rec`, a batch's file
@@ -153,12 +221,14 @@ fn lays(records: &Value, place: &str) -> bool {
 /// place, passing over an event, or part of one, whose act the inbox laid
 /// before it already settles, each kept with why; the newest settings
 /// recorded; millpond's position in Boom's sends, passing over a send read
-/// at or before the greatest entry read before it; and the whole read by
-/// weir's read, which refuses naming the place and why.
+/// at or before the greatest entry read before it; each offer, kept and
+/// passed over by none; and the whole read by weir's read, which refuses
+/// naming the place and why.
 pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let mut laid = Laid::default();
     let mut settings = None;
     let mut notes = Position::default();
+    let mut offers = Vec::new();
     for (seq, name, args) in acts {
         let records = &args["records"];
         let passed = |names: String, why: String| laid_passed(*seq, name, args, names, why);
@@ -272,6 +342,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     }),
                 };
             }
+            "v5.CaptureOffered" => offers.push(Offered::of(*seq, args)),
             _ => {
                 let over = passed(String::new(), "millpond reads no such event".into());
                 laid.passed_over.push(over);
@@ -284,6 +355,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
         inbox,
         settings,
         notes,
+        offers,
         passed_over: laid.passed_over,
     })
 }
@@ -323,7 +395,9 @@ mod tests {
     use super::*;
     use crate::events::Event;
     use crate::store::drive::local;
-    use crate::store::fixture::{Host, FAMILY, ITEM, KEY};
+    use crate::store::fixture::{
+        capture_line, mcp_offer, palette_offer, Host, FAMILY, ITEM, KEY, MCP, PALETTE,
+    };
     use crate::store::open::{self, tests::opened};
     use crate::store::write;
 
@@ -699,6 +773,117 @@ mod tests {
                 ]
             );
             assert_eq!(read.passed_over[1].names, "the send of the entry 42");
+        });
+    }
+
+    /// The keys of the offers that wait in `read`.
+    fn waiting(read: &Read) -> Vec<&str> {
+        read.waiting()
+            .into_iter()
+            .map(|offer| offer.key.as_str())
+            .collect()
+    }
+
+    /// The palette's offer, with no take of its key, waits, kept with each
+    /// of its fields, and the read passes no offer over (drive-store, "An
+    /// offer that no take answers").
+    #[test]
+    fn an_offer_no_take_answers_waits() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&palette_offer()]).await;
+            let read = read(&store).unwrap();
+            assert_eq!(
+                read.offers,
+                [Offered {
+                    seq: 1,
+                    key: PALETTE.into(),
+                    delivery: "dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85".into(),
+                    member: "member-7f3a".into(),
+                    surface: "palette".into(),
+                    client: None,
+                    words: "Globex asked whether exports can run nightly".into(),
+                    new_intent: false,
+                    at: "2026-12-15T09:00:00Z".into(),
+                }]
+            );
+            assert_eq!(read.offers[0].fields(), palette_offer().1);
+            assert_eq!(waiting(&read), [PALETTE]);
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+            assert!(read.inbox.files().is_empty(), "an offer laid a record");
+        });
+    }
+
+    /// The palette's offer, then a take of its key, does not wait, and the
+    /// read passes no offer over (drive-store, "An offer that a take
+    /// answers").
+    #[test]
+    fn an_offer_a_take_answers_does_not_wait() {
+        kit::run(Setup::default(), |kit| async move {
+            let mut deneb = Host::new("deneb");
+            let offer = palette_offer();
+            deneb.sees(&offer);
+            let take = deneb.take_line(
+                &capture_line(PALETTE, "palette"),
+                None,
+                "2026-12-15T09:01:00Z",
+            );
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&offer, &take]).await;
+            let read = read(&store).unwrap();
+            assert_eq!(read.offers.len(), 1);
+            assert!(waiting(&read).is_empty(), "{:?}", waiting(&read));
+            assert!(read.inbox.holds(&Key::parse(PALETTE).unwrap()));
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+        });
+    }
+
+    /// Two offers of one delivery, then `mcp`'s, wait as two: the first of
+    /// the palette's key, then `mcp`'s, and the read passes no offer over.
+    #[test]
+    fn two_offers_of_one_delivery_wait_as_one() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let palette = palette_offer();
+            commit_all(&store, &[&palette, &palette, &mcp_offer()]).await;
+            let read = read(&store).unwrap();
+            assert_eq!(read.offers.len(), 3);
+            assert_eq!(waiting(&read), [PALETTE, MCP]);
+            assert_eq!(read.waiting()[0].seq, 1);
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+        });
+    }
+
+    /// The palette's offer, then a take of its key from deneb and one from
+    /// vega: the inbox holds deneb's capture, no offer waits, and the read
+    /// passes vega's take over, its key held, and no offer (drive-store, "A
+    /// take on each of two hosts").
+    #[test]
+    fn a_take_on_each_of_two_hosts_answers_the_offer() {
+        kit::run(Setup::default(), |kit| async move {
+            let (mut deneb, mut vega) = (Host::new("deneb"), Host::new("vega"));
+            let offer = palette_offer();
+            deneb.sees(&offer);
+            vega.sees(&offer);
+            let line = capture_line(PALETTE, "palette");
+            let first = deneb.take_line(&line, None, "2026-12-15T09:01:00Z");
+            let second = vega.take_line(&line, None, "2026-12-15T09:02:00Z");
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&offer, &first, &second]).await;
+            let read = read(&store).unwrap();
+            let capture = read.inbox.capture(&Key::parse(PALETTE).unwrap()).unwrap();
+            assert_eq!(capture.machine, "deneb");
+            assert!(waiting(&read).is_empty(), "{:?}", waiting(&read));
+            assert_eq!(
+                passed(&read),
+                [(
+                    "v5.CaptureTaken".into(),
+                    "vega".into(),
+                    "its key is held".into()
+                )]
+            );
+            assert_eq!(read.passed_over[0].names, PALETTE);
+            assert_eq!(read.passed_over[0].seq, 3);
         });
     }
 

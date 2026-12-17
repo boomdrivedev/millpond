@@ -255,9 +255,8 @@ fn close_due(
 /// again at the head and recorded as one event, so no send is recorded
 /// before its place holds the brief. An item of a person's turn stays
 /// proposed, for a person to send, and an item of a rule whose kind names
-/// no repository is passed over, until millpond sends it to each
-/// repository its releases are offered to
-/// (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases).
+/// no repository is passed over, unsent (rule-sends, "An item of a rule
+/// whose kind names no repository is not sent").
 fn send_closed(
     taker: &Taker,
     settings: &Settings,

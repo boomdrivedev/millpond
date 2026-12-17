@@ -18,8 +18,8 @@ pub mod write;
 /// holds, so millpond commits no event the cloud would refuse
 /// (each-tool-offers-only-schema-versions-the-cloud-speaks). Version 2, a
 /// send of Boom's read, is in the copy and its Rust, and weir refuses its
-/// event, so no store moves millpond's position in Boom's sends, until the
-/// note intake's own change lists it. Versions 3 and 4 hold events millpond
+/// event, so no store moves millpond's position in Boom's sends; listing it
+/// is the note intake's own change. Versions 3 and 4 hold events millpond
 /// does not write.
 pub const SPOKEN: &[u32] = &[1, 5];
 

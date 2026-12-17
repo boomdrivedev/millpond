@@ -146,9 +146,8 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
 
 /// A closed item of a rule that names a kind and no repository is not
 /// sent: the tick asks flume nothing for it and records no send, and the
-/// item stays closed with no send, until millpond sends such an item to
-/// each repository its releases are offered to
-/// (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases).
+/// item stays closed with no send (rule-sends, "An item of a rule whose
+/// kind names no repository is not sent").
 #[test]
 fn an_item_of_a_rule_naming_no_repository_is_not_sent() {
     let world = World::new("");

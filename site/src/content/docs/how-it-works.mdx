@@ -59,8 +59,10 @@ Three readers follow that pointer:
 A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
 in `stores/` of millpond's state folder. Each act on the inbox is one
 event of the store: a capture taken, an import, an item's close, its
-send and the send's landing. A tick's read of a send of Boom's is one
-commit of its own. A command names its drive with `--drive`, else
+send and the send's landing. A capture taken is one event that carries
+its record as `weir-capture/2` and its own signal, with its rule's join,
+or the rule's wait where a soak has not passed. A tick's read of a send
+of Boom's is one commit of its own. A command names its drive with `--drive`, else
 `MILLPOND_DRIVE`, else `local`:
 
 ```sh
@@ -69,7 +71,8 @@ millpond status --drive family --json
 ```
 
 The store syncs through the cloud while an account's `host.toml` names
-the drive, and the drive `local` stays on its host. `millpond status`
+the drive and lists millpond's store among the drive's stores, and the
+drive `local` stays on its host. `millpond status`
 names the drive, its store and its sync, and each event its read passed
 over because the inbox before it already held what the event records.
 

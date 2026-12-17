@@ -210,7 +210,7 @@ mod tests {
             answer["passed_over"],
             json!([{
                 "seq": 2,
-                "event": "v1.CaptureTaken",
+                "event": "v5.CaptureTaken",
                 "host": "vega",
                 "names": KEY,
                 "why": "its key is held",

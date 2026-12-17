@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(listed, [ITEM]);
         assert_eq!(
             scratch.events(),
-            ["v1.CaptureTaken"],
+            ["v5.CaptureTaken"],
             "items committed an event"
         );
     }

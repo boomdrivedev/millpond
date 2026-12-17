@@ -370,7 +370,7 @@ mod tests {
             let taken = fixture::taken("sluice", "0.97.0", None);
             fixture::take(&store, "deneb", &taken).await;
             let (name, records) = last_records(&store);
-            assert_eq!(name, "v1.CaptureTaken");
+            assert_eq!(name, "v5.CaptureTaken");
             let places: Vec<&str> = records.iter().map(|(place, _)| place.as_str()).collect();
             assert_eq!(
                 places,
@@ -455,7 +455,7 @@ mod tests {
                 .into_iter()
                 .map(|(_, name, _)| name)
                 .collect();
-            assert_eq!(names, ["v1.CaptureTaken", "v2.SendRead"]);
+            assert_eq!(names, ["v5.CaptureTaken", "v2.SendRead"]);
             let (_, _, args) = acts(&store).unwrap().pop().unwrap();
             assert_eq!(args["entry"], 42);
             assert_eq!(args["keys"], serde_json::json!([KEY]));

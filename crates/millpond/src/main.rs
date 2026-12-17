@@ -65,8 +65,9 @@ enum Command {
         #[command(flatten)]
         which: Which,
     },
-    /// One pass over the inbox on this host: due adapters, landings, and on
-    /// the policy's host each due rule's item closed and sent
+    /// One pass over the inbox on this host: due adapters, offers that
+    /// wait, landings, and on the policy's host each due rule's item closed
+    /// and sent
     Tick {
         #[command(flatten)]
         which: Which,

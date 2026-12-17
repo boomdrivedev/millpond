@@ -1,5 +1,10 @@
 //! A tick: one pass over a drive's inbox on this host. It runs every
-//! adapter of the inbox that names this host and is due; reads the merge
+//! adapter of the inbox that names this host and is due; takes each offer
+//! of a member's words in the drive's store that waits, the oldest first,
+//! each as a capture with its own signal, one write of its own
+//! (words-the-control-plane-takes-are-offered-to-the-inbox,
+//! the-service-manager-ticks-millpond), the one command that takes an
+//! offer; reads the merge
 //! queue's record of the branch of each open send to a place, on whichever
 //! branch it landed, writing a landing once; reads Boom's sends after millpond's position for the
 //! drive, taking each note whose version no elaboration made as a capture
@@ -28,6 +33,7 @@ use crate::clock;
 use crate::host::HostConfig;
 use crate::items;
 use crate::notes;
+use crate::offers;
 use crate::run;
 use crate::send::{self, Launch};
 use crate::settings::{ItemsGo, Settings};
@@ -40,6 +46,7 @@ pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
     let settings = taker.settings()?;
     let ran = run_due(taker, host, &settings);
+    let offers = offers::take_waiting(taker, &mut errors)?;
     let landed = read_landings(taker, &mut errors)?;
     let notes = notes::read_sends(taker, &mut errors)?;
     let (closed, sent, policy) = match &settings.keeper {
@@ -62,6 +69,7 @@ pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
         "host": taker.machine,
         "at": clock::stamp(),
         "ran": ran,
+        "offers": offers,
         "landed": landed,
         "notes": notes,
         "policy": policy,

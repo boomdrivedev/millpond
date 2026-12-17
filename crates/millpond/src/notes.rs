@@ -300,8 +300,9 @@ fn read(stdout: &[u8]) -> Result<Sends, String> {
     })
 }
 
-/// A taken note formed for weir's take: its capture's key, its
-/// capture-contract line, and its own raw place, which holds [`RAW`].
+/// A capture formed for weir's take, of a taken note or of an offer of a
+/// member's words: its key, its capture-contract line, and its own raw
+/// place, which holds its raw file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
     pub key: String,

@@ -14,7 +14,7 @@ use weir_capture::{
 };
 use weir_policy::{People, Policy};
 use weir_resident::store::OpenStore;
-use weir_signals::{InboxAt, Outcome, Write};
+use weir_signals::{ImportedCapture, InboxAt, Outcome, Write};
 
 use super::read::lay;
 use super::write::{self, Act, Formed};
@@ -304,24 +304,35 @@ impl Host {
 
     /// The capture under `key` imported here at `at`, with no signal.
     pub fn import(&mut self, key: &str, at: &str) -> (String, Value) {
-        let line = serde_json::json!({"import": {
-            "capture": {"key": key, "source": "release", "event_at": "2026-11-19T09:58:00Z", "title": key},
-            "came_in": "import:partition-x",
-            "signals": [],
-            "moves": [],
-        }})
-        .to_string();
-        let capture = read_import_line(&line).unwrap().into();
+        self.import_keys(&[key], at)
+    }
+
+    /// The captures under `keys` imported here at `at` in one write, each
+    /// with no signal.
+    pub fn import_keys(&mut self, keys: &[&str], at: &str) -> (String, Value) {
+        let captures: Vec<ImportedCapture> = keys
+            .iter()
+            .map(|key| {
+                let line = serde_json::json!({"import": {
+                    "capture": {"key": key, "source": "release", "event_at": "2026-11-19T09:58:00Z", "title": key},
+                    "came_in": "import:partition-x",
+                    "signals": [],
+                    "moves": [],
+                }})
+                .to_string();
+                read_import_line(&line).unwrap().into()
+            })
+            .collect();
         let when = OffsetDateTime::parse(at, &Rfc3339).unwrap();
         let host = self.name;
         self.act(
             at,
             Act::Import {
-                keys: vec![key.to_string()],
+                keys: keys.iter().map(|key| key.to_string()).collect(),
             },
             |head| {
                 let imported = head
-                    .import(&[capture], host, when)
+                    .import(&captures, host, when)
                     .map_err(|refused| refused.to_string())?;
                 imported
                     .write

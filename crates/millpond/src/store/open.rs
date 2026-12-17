@@ -6,9 +6,12 @@
 //! a-store-of-a-drive-is-named-by-its-store-and-its-drive,
 //! a-store-syncs-with-its-object-while-host-toml-names-its-drive). The
 //! tables are LiveStore tables that the materializers make from the
-//! store's events alone: `acts`, each event by its sequence, and `offers`,
-//! each offer of a member's words by its key, with the take that answered
-//! it (tables-are-livestores-wherever-they-are-read).
+//! store's events alone: `acts`, each event by its sequence; `held`, each
+//! key whose capture the read lays, with the write that holds it; and
+//! `offers`, each offer of a member's words by its key, answered only by
+//! the write that holds a capture of its key
+//! (tables-are-livestores-wherever-they-are-read,
+//! words-the-control-plane-takes-are-offered-to-the-inbox).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -28,6 +31,7 @@ use weir_attach::{CallLabels, HostKey, KeyError, KeyName, KeyStore};
 use weir_resident::check::Spoken;
 use weir_resident::store::{Build, DriveId, Folders, OpenError, OpenStore, Opening, STORES};
 use weir_resident::sync::{Attached, AttachedTokens};
+use weir_signals::Place;
 
 use super::drive::LOCAL;
 use super::read::Offered;
@@ -204,13 +208,30 @@ fn act<E: Serialize>(
         .map_err(|e| MaterializeError::Other(e.to_string()))
 }
 
+/// The store's table of the keys its inbox holds: one row for each key
+/// whose capture the read lays, from the first write in the store's order
+/// that lays it, with that write's sequence, host and time. Only a
+/// `v5.CaptureTaken` whose key no row names, or a `v1.CapturesImported`
+/// none of whose keys a row names, lays its records, as the read passes
+/// over any other; such a write adds a row for each key whose
+/// `capture.rec` its records hold (9, 10).
+pub static HELD: LazyLock<Table> = LazyLock::new(|| {
+    Table::new("held")
+        .column(Column::text("key").primary_key())
+        .column(Column::integer("seq"))
+        .column(Column::text("host"))
+        .column(Column::text("at"))
+});
+
 /// The store's table of offers: one row for each key, `<surface>/<delivery>`,
 /// from the first `v5.CaptureOffered` of the key in the store's order,
 /// with its sequence and the event's fields, each column named as the
-/// event names its field (names-use-the-domains-terms). The first
-/// `v5.CaptureTaken` of the key, before or after the offer, answers the
-/// row: `taken_as` its key, `taken_by` its host and `taken_at` its time,
-/// each null while no take answers it (9, 10).
+/// event names its field (names-use-the-domains-terms). Only the row of
+/// [`HELD`] of the key, before or after the offer, answers the row:
+/// `taken_as` its key, `taken_by` the host and `taken_at` the time of the
+/// write that holds the capture, each null while the inbox holds no
+/// capture of the key, so the offer waits
+/// (words-the-control-plane-takes-are-offered-to-the-inbox; 9, 10).
 pub static OFFERS: LazyLock<Table> = LazyLock::new(|| {
     Table::new("offers")
         .column(Column::text("key").primary_key())
@@ -238,12 +259,56 @@ fn field(args: &Value, field: &str) -> String {
     args[field].as_str().unwrap_or_default().to_string()
 }
 
+/// The key of each capture whose record, `inbox/captures/<key>/capture.rec`,
+/// the records of `args` hold, as weir reads the record's place.
+fn captures(args: &Value) -> Vec<String> {
+    args["records"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|record| record["place"].as_str())
+        .filter_map(|place| match Place::of(place) {
+            Some(Ok(Place::Capture(key))) => Some(key.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The rows by which the write `args` at `seq`, a take or an import whose
+/// keys are `keys`, holds its captures: a row of `held` for each key whose
+/// `capture.rec` its records hold, unless a row of `held` names any of
+/// `keys` already, as the read then passes the write over and lays none
+/// of its records; and the answer of each row of `offers` that one of
+/// those rows names and that no capture answers yet. The insert's
+/// `SELECT` reads `held` whole before it writes a row, so an import of
+/// two keys holds both.
+fn holds(seq: i64, args: &Value, keys: &[String]) -> Vec<SqlStatement> {
+    let held = SqlStatement::new(
+        r#"INSERT INTO "held" ("key", "seq", "host", "at")
+SELECT "value", ?, ?, ? FROM json_each(?)
+WHERE NOT EXISTS (SELECT 1 FROM "held" WHERE "key" IN (SELECT "value" FROM json_each(?)))
+ON CONFLICT ("key") DO NOTHING"#,
+        [
+            SqlValue::Integer(seq),
+            field(args, "host").into(),
+            field(args, "at").into(),
+            json!(captures(args)).to_string().into(),
+            json!(keys).to_string().into(),
+        ],
+    );
+    let answered = SqlStatement::new(
+        r#"UPDATE "offers" SET "taken_as" = "held"."key", "taken_by" = "held"."host", "taken_at" = "held"."at"
+FROM "held" WHERE "held"."key" = "offers"."key" AND "held"."seq" = ? AND "offers"."taken_as" IS NULL"#,
+        [SqlValue::Integer(seq)],
+    );
+    vec![held, answered]
+}
+
 /// The rows of the offer `e` at its place in the store's log: its row of
 /// `acts`; its row of `offers`, which a row of its key already there
 /// keeps, so the first offer of a key keeps the row; and the answer of
-/// that row by the first `v5.CaptureTaken` of its key that `acts` holds
-/// before it, read in SQL over `acts`, so a take before its offer
-/// answers it.
+/// that row by the row of `held` of its key, where the inbox already holds
+/// a capture of it, so a take or an import before the offer answers it.
 fn offered(
     e: &v5::CaptureOffered,
     context: &MaterializeContext<'_>,
@@ -269,54 +334,64 @@ fn offered(
         .map(SqlStatement::from)
         .map_err(|e| MaterializeError::Other(e.to_string()))?;
     let answered = SqlStatement::new(
-        r#"UPDATE "offers" SET "taken_as" = "take"."key", "taken_by" = "take"."host", "taken_at" = "take"."at"
-FROM (SELECT json_extract("args", '$.key') AS "key", json_extract("args", '$.host') AS "host", json_extract("args", '$.at') AS "at"
-      FROM "acts" WHERE "name" = ? AND json_extract("args", '$.key') = ? AND "seq" < ?
-      ORDER BY "seq" LIMIT 1) AS "take"
-WHERE "offers"."key" = ? AND "offers"."taken_as" IS NULL"#,
-        [
-            "v5.CaptureTaken".into(),
-            key.clone().into(),
-            SqlValue::Integer(seq),
-            key.into(),
-        ],
+        r#"UPDATE "offers" SET "taken_as" = "held"."key", "taken_by" = "held"."host", "taken_at" = "held"."at"
+FROM "held" WHERE "held"."key" = "offers"."key" AND "offers"."key" = ? AND "offers"."taken_as" IS NULL"#,
+        [key.into()],
     );
     Ok(vec![act("v5.CaptureOffered", e, context)?, row, answered])
 }
 
 /// The rows of the take `e` at its place in the store's log: its row of
-/// `acts`, and the answer of the row of `offers` under its key that no
-/// take answers yet, so the first take of a key answers it and a later
-/// take leaves it.
+/// `acts`, and, unless the inbox holds its key already, its row of `held`
+/// and the answer of the offer of its key, so the first take of a key
+/// answers the offer and a later take leaves it.
 fn taken(
     e: &v5::CaptureTaken,
     context: &MaterializeContext<'_>,
 ) -> Result<Vec<SqlStatement>, MaterializeError> {
     let args = args(e)?;
-    let answered = SqlStatement::new(
-        r#"UPDATE "offers" SET "taken_as" = ?, "taken_by" = ?, "taken_at" = ? WHERE "key" = ? AND "taken_as" IS NULL"#,
-        [
-            field(&args, "key").into(),
-            field(&args, "host").into(),
-            field(&args, "at").into(),
-            field(&args, "key").into(),
-        ],
-    );
-    Ok(vec![act("v5.CaptureTaken", e, context)?, answered])
+    let mut rows = vec![act("v5.CaptureTaken", e, context)?];
+    let keys = [field(&args, "key")];
+    rows.extend(holds(context.event.seq_num.global, &args, &keys));
+    Ok(rows)
 }
 
-/// The store's LiveStore schema, not yet built: its two tables, `acts`,
-/// each event by its sequence, and `offers`, each offer by its key with
-/// the take that answered it, and the materializer of each event, which
-/// writes the event's row of `acts` and, for an offer or a take, its row
-/// of `offers` (tables-are-livestores-wherever-they-are-read). weir adds
-/// the table that names the build at each opening, and builds it.
+/// The rows of the import `e` at its place in the store's log: its row of
+/// `acts`, and, unless the inbox holds any of its keys already, a row of
+/// `held` for each capture it holds and the answer of the offer of each
+/// of their keys.
+fn imported(
+    e: &v1::CapturesImported,
+    context: &MaterializeContext<'_>,
+) -> Result<Vec<SqlStatement>, MaterializeError> {
+    let args = args(e)?;
+    let mut rows = vec![act("v1.CapturesImported", e, context)?];
+    let keys: Vec<String> = args["keys"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    rows.extend(holds(context.event.seq_num.global, &args, &keys));
+    Ok(rows)
+}
+
+/// The store's LiveStore schema, not yet built: its three tables, `acts`,
+/// each event by its sequence, `held`, each key whose capture the read
+/// lays, and `offers`, each offer by its key with the write that holds
+/// its capture; and the materializer of each event, which writes the
+/// event's row of `acts`, for a take or an import its rows of `held`,
+/// and for an offer, a take or an import the rows of `offers` they answer
+/// (tables-are-livestores-wherever-they-are-read). weir adds the table
+/// that names the build at each opening, and builds it.
 pub fn schema() -> SchemaBuilder {
     Schema::builder()
         .table(ACTS.clone())
+        .table(HELD.clone())
         .table(OFFERS.clone())
         .materialize::<v1::CaptureTaken, _>(|e, c| act("v1.CaptureTaken", &e, c))
-        .materialize::<v1::CapturesImported, _>(|e, c| act("v1.CapturesImported", &e, c))
+        .materialize::<v1::CapturesImported, _>(|e, c| imported(&e, c))
         .materialize::<v1::ItemClosed, _>(|e, c| act("v1.ItemClosed", &e, c))
         .materialize::<v1::ItemSent, _>(|e, c| act("v1.ItemSent", &e, c))
         .materialize::<v1::SendLanded, _>(|e, c| act("v1.SendLanded", &e, c))
@@ -522,7 +597,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::events::Event;
     use crate::store::drive::{local, LOCAL};
-    use crate::store::fixture::{capture_line, mcp_offer, palette_offer, Host, MCP, PALETTE};
+    use crate::store::fixture::{capture_line, mcp_offer, palette_offer, Host, KEY, MCP, PALETTE};
     use crate::store::SPEAKS_EVERY_VERSION;
 
     /// The drive's store of the kit's state folder, speaking each version
@@ -774,6 +849,137 @@ pub(crate) mod tests {
                 answer(row),
                 (Some(PALETTE), Some("deneb"), Some("2026-12-15T08:59:00Z"))
             );
+        });
+    }
+
+    /// Each row of `held`, in the order of its sequence and then of its
+    /// key, as (key, seq, host, at).
+    fn held(store: &OpenStore) -> Vec<(String, u64, String, String)> {
+        let rows = store
+            .leader()
+            .unwrap()
+            .query("select key, seq, host, at from held order by seq, key")
+            .unwrap();
+        rows.into_iter()
+            .map(|row| {
+                let text = |column: &str| row[column].as_str().unwrap().to_string();
+                (
+                    text("key"),
+                    row["seq"].as_u64().unwrap(),
+                    text("host"),
+                    text("at"),
+                )
+            })
+            .collect()
+    }
+
+    /// The row of `held` of `key`, by `host` at `at`, of the sequence
+    /// `seq`.
+    fn row(key: &str, seq: u64, host: &str, at: &str) -> (String, u64, String, String) {
+        (key.into(), seq, host.into(), at.into())
+    }
+
+    /// deneb's take of sluice 0.97.0, then vega's, hold one row of `held`,
+    /// deneb's (drive-store, "A take on each of two hosts holds one row").
+    #[test]
+    fn a_take_on_each_of_two_hosts_holds_one_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let first = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            let second = Host::new("vega").take("sluice", "0.97.0", None, "2026-11-19T10:04:00Z");
+            commit_each(&store, &[&first, &second]).await;
+            assert_eq!(held(&store), [row(KEY, 1, "deneb", "2026-11-19T10:03:00Z")]);
+        });
+    }
+
+    /// deneb's import of sluice 0.97.0 and the palette's key in one write
+    /// holds a row of each key, of that write (drive-store, "An import of
+    /// two keys holds both").
+    #[test]
+    fn an_import_of_two_keys_holds_both() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let at = "2026-12-15T09:10:00Z";
+            let import = Host::new("deneb").import_keys(&[KEY, PALETTE], at);
+            commit_each(&store, &[&import]).await;
+            assert_eq!(
+                held(&store),
+                [row(PALETTE, 1, "deneb", at), row(KEY, 1, "deneb", at)]
+            );
+        });
+    }
+
+    /// vega's import of sluice 0.97.0 and the palette's key, after deneb's
+    /// take of sluice 0.97.0, is passed over by the read and holds neither
+    /// key (drive-store, "An import that the read passes over holds none of
+    /// its keys").
+    #[test]
+    fn a_passed_over_import_holds_none_of_its_keys() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let take = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            let import = Host::new("vega").import_keys(&[KEY, PALETTE], "2026-12-15T09:10:00Z");
+            commit_each(&store, &[&take, &import]).await;
+            assert_eq!(held(&store), [row(KEY, 1, "deneb", "2026-11-19T10:03:00Z")]);
+        });
+    }
+
+    /// The palette's offer, then deneb's import of its key at 09:10: the
+    /// row names deneb's import (drive-store, "An import answers the row").
+    #[test]
+    fn an_import_answers_the_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let import = Host::new("deneb").import(PALETTE, "2026-12-15T09:10:00Z");
+            commit_each(&store, &[&palette_offer(), &import]).await;
+            let rows = offers(&store).unwrap();
+            let [row] = rows.as_slice() else {
+                panic!("one row: {rows:?}");
+            };
+            assert_eq!(
+                answer(row),
+                (Some(PALETTE), Some("deneb"), Some("2026-12-15T09:10:00Z"))
+            );
+        });
+    }
+
+    /// deneb's import of the palette's key, then the palette's offer: the
+    /// offer's row names deneb's import (drive-store, "An import before its
+    /// offer").
+    #[test]
+    fn an_import_before_its_offer_answers_the_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let import = Host::new("deneb").import(PALETTE, "2026-12-15T08:59:00Z");
+            commit_each(&store, &[&import, &palette_offer()]).await;
+            let rows = offers(&store).unwrap();
+            let [row] = rows.as_slice() else {
+                panic!("one row: {rows:?}");
+            };
+            assert_eq!(row.seq, 2);
+            assert_eq!(
+                answer(row),
+                (Some(PALETTE), Some("deneb"), Some("2026-12-15T08:59:00Z"))
+            );
+        });
+    }
+
+    /// deneb's take of sluice 0.97.0, the palette's offer, then vega's
+    /// import of sluice 0.97.0 and the palette's key, which the read passes
+    /// over: the offer's row names no capture (drive-store, "An import that
+    /// the read passes over answers no row").
+    #[test]
+    fn a_passed_over_import_answers_no_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let take = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            let import = Host::new("vega").import_keys(&[KEY, PALETTE], "2026-12-15T09:10:00Z");
+            commit_each(&store, &[&take, &palette_offer(), &import]).await;
+            let rows = offers(&store).unwrap();
+            let [row] = rows.as_slice() else {
+                panic!("one row: {rows:?}");
+            };
+            assert_eq!(answer(row), (None, None, None));
         });
     }
 

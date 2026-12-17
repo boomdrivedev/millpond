@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 23,
+  "branch": "bolt/millpond-writes-weir-capture-2",
+  "head": "8e600d95b50a2412808d31c9d66fc04d72e62141",
+  "from": {
+    "agent": "change/millponds-tick-takes-each-offered-capture",
+    "worktree": "change/millponds-tick-takes-each-offered-capture",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millponds-tick-takes-each-offered-capture",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-17T19:19:06Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "0efed34ddeeb46903463dbb5ab3529088295238d",
+    "on": "5a0519153e729f91c73bc38bb9e3510f93fdbbef",
+    "submissions": [
+      23
+    ]
+  },
+  "result": "passed",
+  "landed_as": "35a891e9a099db0f15f5ebae8bac07813acee219",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 22000,
+  "span": "00-ed56fc88fc0fef4b8a32c9fb34a3a500-570e12efae8ca5e6-01"
+}

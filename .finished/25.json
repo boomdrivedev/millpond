@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 25,
+  "branch": "bolt/millpond-writes-weir-capture-2",
+  "head": "a5d52d2f7bf9cccd5b9f7b770ade635211caf385",
+  "from": {
+    "agent": "fix/millpond-writes-weir-capture-2--an-offer-waits-until-its-capture-is-written",
+    "worktree": "fix/millpond-writes-weir-capture-2--an-offer-waits-until-its-capture-is-written",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/fix--millpond-writes-weir-capture-2--an-offer-waits-until-its-capture-is-written",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-17T20:33:45Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "b22b2eb507a7d63198fa66af79b4ad513ac9fa2d",
+    "on": "cbbf93ca46cb795074e281159065436a06b496b7",
+    "submissions": [
+      25
+    ]
+  },
+  "result": "passed",
+  "landed_as": "1734e613128b92bc24e4565f625bcf8151328271",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 19000,
+  "span": "00-1428e118cbc6ca9bd85e3e06cc6238ae-577dd788183347cc-01"
+}

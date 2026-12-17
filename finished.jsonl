@@ -1,0 +1,4 @@
+{"id":22,"state":"landed","worktree":"change/millpond-writes-weir-capture-2-into-its-store"}
+{"id":23,"state":"landed","worktree":"change/millponds-tick-takes-each-offered-capture"}
+{"id":24,"state":"landed","worktree":"change/millpond-proposes-each-new-intent-capture-to-curation"}
+{"id":25,"state":"landed","worktree":"fix/millpond-writes-weir-capture-2--an-offer-waits-until-its-capture-is-written"}

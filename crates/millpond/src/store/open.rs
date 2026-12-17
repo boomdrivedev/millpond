@@ -277,7 +277,7 @@ WHERE "offers"."key" = ? AND "offers"."taken_as" IS NULL"#,
         [
             "v5.CaptureTaken".into(),
             key.clone().into(),
-            SqlValue::Integer(seq as i64),
+            SqlValue::Integer(seq),
             key.into(),
         ],
     );

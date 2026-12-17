@@ -77,6 +77,9 @@ pub struct Offered {
     pub words: String,
     pub new_intent: bool,
     pub at: String,
+    pub taken_as: Option<String>,
+    pub taken_by: Option<String>,
+    pub taken_at: Option<String>,
 }
 
 impl Offered {
@@ -93,6 +96,9 @@ impl Offered {
             words: text(args, "words"),
             new_intent: args["new_intent"].as_bool().unwrap_or_default(),
             at: text(args, "at"),
+            taken_as: None,
+            taken_by: None,
+            taken_at: None,
         }
     }
 
@@ -805,6 +811,9 @@ mod tests {
                     words: "Globex asked whether exports can run nightly".into(),
                     new_intent: false,
                     at: "2026-12-15T09:00:00Z".into(),
+                    taken_as: None,
+                    taken_by: None,
+                    taken_at: None,
                 }]
             );
             assert_eq!(read.offers[0].fields(), palette_offer().1);

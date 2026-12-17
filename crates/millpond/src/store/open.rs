@@ -1,10 +1,14 @@
 //! The opening of millpond's store for a drive: the store's folder in
 //! millpond's state, the account whose `host.toml` names the drive, and
-//! the store's one table, opened through weir-resident as every tool of the
-//! family opens its store
+//! the store's two tables, opened through weir-resident as every tool of
+//! the family opens its store
 //! (a-tool-opens-its-store-for-a-drive-through-weir-resident,
 //! a-store-of-a-drive-is-named-by-its-store-and-its-drive,
-//! a-store-syncs-with-its-object-while-host-toml-names-its-drive).
+//! a-store-syncs-with-its-object-while-host-toml-names-its-drive). The
+//! tables are LiveStore tables that the materializers make from the
+//! store's events alone: `acts`, each event by its sequence, and `offers`,
+//! each offer of a member's words by its key, with the take that answered
+//! it (tables-are-livestores-wherever-they-are-read).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -12,7 +16,8 @@ use std::sync::{Arc, LazyLock};
 
 use livestore_schema::query_builder::OnConflict;
 use livestore_schema::{
-    Column, MaterializeContext, MaterializeError, Schema, SchemaBuilder, SqlStatement, Table,
+    Column, MaterializeContext, MaterializeError, Schema, SchemaBuilder, SqlStatement, SqlValue,
+    Table,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -25,6 +30,7 @@ use weir_resident::store::{Build, DriveId, Folders, OpenError, OpenStore, Openin
 use weir_resident::sync::{Attached, AttachedTokens};
 
 use super::drive::LOCAL;
+use super::read::Offered;
 use super::{MAKERS, SPOKEN};
 use crate::events::{self, v1, v2, v3, v4, v5};
 use crate::host::xdg;
@@ -168,8 +174,8 @@ pub fn accounts_folder() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("flume/accounts")
 }
 
-/// The store's one table: each event, by its sequence, with its name and
-/// its arguments, which every read of the inbox takes in sequence.
+/// The store's table of events: each event, by its sequence, with its name
+/// and its arguments, which every read of the inbox takes in sequence.
 pub static ACTS: LazyLock<Table> = LazyLock::new(|| {
     Table::new("acts")
         .column(Column::integer("seq").primary_key())
@@ -185,7 +191,7 @@ fn act<E: Serialize>(
     e: &E,
     context: &MaterializeContext<'_>,
 ) -> Result<SqlStatement, MaterializeError> {
-    let args = serde_json::to_value(e).map_err(|e| MaterializeError::Other(e.to_string()))?;
+    let args = args(e)?;
     ACTS.query()
         .insert([
             ("seq", json!(context.event.seq_num.global)),
@@ -198,13 +204,117 @@ fn act<E: Serialize>(
         .map_err(|e| MaterializeError::Other(e.to_string()))
 }
 
-/// The store's LiveStore schema, not yet built: its one table, `acts`,
-/// and the materializer of each event, which writes the event's row
-/// (tables-are-livestores-wherever-they-are-read). weir adds the table
-/// that names the build at each opening, and builds it.
+/// The store's table of offers: one row for each key, `<surface>/<delivery>`,
+/// from the first `v5.CaptureOffered` of the key in the store's order,
+/// with its sequence and the event's fields, each column named as the
+/// event names its field (names-use-the-domains-terms). The first
+/// `v5.CaptureTaken` of the key, before or after the offer, answers the
+/// row: `taken_as` its key, `taken_by` its host and `taken_at` its time,
+/// each null while no take answers it (9, 10).
+pub static OFFERS: LazyLock<Table> = LazyLock::new(|| {
+    Table::new("offers")
+        .column(Column::text("key").primary_key())
+        .column(Column::integer("seq"))
+        .column(Column::text("delivery"))
+        .column(Column::text("member"))
+        .column(Column::text("surface"))
+        .column(Column::text("client").nullable())
+        .column(Column::text("words"))
+        .column(Column::boolean("new_intent"))
+        .column(Column::text("at"))
+        .column(Column::text("taken_as").nullable())
+        .column(Column::text("taken_by").nullable())
+        .column(Column::text("taken_at").nullable())
+});
+
+/// The event `e`'s arguments as the store holds them.
+fn args<E: Serialize>(e: &E) -> Result<Value, MaterializeError> {
+    serde_json::to_value(e).map_err(|e| MaterializeError::Other(e.to_string()))
+}
+
+/// The field `field` of `args` as text, empty where it holds none: the
+/// store's check holds each event to its schema before it is committed.
+fn field(args: &Value, field: &str) -> String {
+    args[field].as_str().unwrap_or_default().to_string()
+}
+
+/// The rows of the offer `e` at its place in the store's log: its row of
+/// `acts`; its row of `offers`, which a row of its key already there
+/// keeps, so the first offer of a key keeps the row; and the answer of
+/// that row by the first `v5.CaptureTaken` of its key that `acts` holds
+/// before it, read in SQL over `acts`, so a take before its offer
+/// answers it.
+fn offered(
+    e: &v5::CaptureOffered,
+    context: &MaterializeContext<'_>,
+) -> Result<Vec<SqlStatement>, MaterializeError> {
+    let seq = context.event.seq_num.global;
+    let args = args(e)?;
+    let key = format!("{}/{}", field(&args, "surface"), field(&args, "delivery"));
+    let row = OFFERS
+        .query()
+        .insert([
+            ("key", json!(key)),
+            ("seq", json!(seq)),
+            ("delivery", args["delivery"].clone()),
+            ("member", args["member"].clone()),
+            ("surface", args["surface"].clone()),
+            ("client", args["client"].clone()),
+            ("words", args["words"].clone()),
+            ("new_intent", args["new_intent"].clone()),
+            ("at", args["at"].clone()),
+        ])
+        .on_conflict(&["key"], OnConflict::Ignore)
+        .as_sql()
+        .map(SqlStatement::from)
+        .map_err(|e| MaterializeError::Other(e.to_string()))?;
+    let answered = SqlStatement::new(
+        r#"UPDATE "offers" SET "taken_as" = "take"."key", "taken_by" = "take"."host", "taken_at" = "take"."at"
+FROM (SELECT json_extract("args", '$.key') AS "key", json_extract("args", '$.host') AS "host", json_extract("args", '$.at') AS "at"
+      FROM "acts" WHERE "name" = ? AND json_extract("args", '$.key') = ? AND "seq" < ?
+      ORDER BY "seq" LIMIT 1) AS "take"
+WHERE "offers"."key" = ? AND "offers"."taken_as" IS NULL"#,
+        [
+            "v5.CaptureTaken".into(),
+            key.clone().into(),
+            SqlValue::Integer(seq as i64),
+            key.into(),
+        ],
+    );
+    Ok(vec![act("v5.CaptureOffered", e, context)?, row, answered])
+}
+
+/// The rows of the take `e` at its place in the store's log: its row of
+/// `acts`, and the answer of the row of `offers` under its key that no
+/// take answers yet, so the first take of a key answers it and a later
+/// take leaves it.
+fn taken(
+    e: &v5::CaptureTaken,
+    context: &MaterializeContext<'_>,
+) -> Result<Vec<SqlStatement>, MaterializeError> {
+    let args = args(e)?;
+    let answered = SqlStatement::new(
+        r#"UPDATE "offers" SET "taken_as" = ?, "taken_by" = ?, "taken_at" = ? WHERE "key" = ? AND "taken_as" IS NULL"#,
+        [
+            field(&args, "key").into(),
+            field(&args, "host").into(),
+            field(&args, "at").into(),
+            field(&args, "key").into(),
+        ],
+    );
+    Ok(vec![act("v5.CaptureTaken", e, context)?, answered])
+}
+
+/// The store's LiveStore schema, not yet built: its two tables, `acts`,
+/// each event by its sequence, and `offers`, each offer by its key with
+/// the take that answered it, and the materializer of each event, which
+/// writes the event's row of `acts` and, for an offer or a take, its row
+/// of `offers` (tables-are-livestores-wherever-they-are-read). weir adds
+/// the table that names the build at each opening, and builds it.
 pub fn schema() -> SchemaBuilder {
     Schema::builder()
         .table(ACTS.clone())
+        .table(OFFERS.clone())
         .materialize::<v1::CaptureTaken, _>(|e, c| act("v1.CaptureTaken", &e, c))
         .materialize::<v1::CapturesImported, _>(|e, c| act("v1.CapturesImported", &e, c))
         .materialize::<v1::ItemClosed, _>(|e, c| act("v1.ItemClosed", &e, c))
@@ -215,8 +325,8 @@ pub fn schema() -> SchemaBuilder {
         .materialize::<v3::CaptureRead, _>(|e, c| act("v3.CaptureRead", &e, c))
         .materialize::<v3::CursorMoved, _>(|e, c| act("v3.CursorMoved", &e, c))
         .materialize::<v4::ItemHanded, _>(|e, c| act("v4.ItemHanded", &e, c))
-        .materialize::<v5::CaptureOffered, _>(|e, c| act("v5.CaptureOffered", &e, c))
-        .materialize::<v5::CaptureTaken, _>(|e, c| act("v5.CaptureTaken", &e, c))
+        .materialize::<v5::CaptureOffered, _>(|e, c| offered(&e, c))
+        .materialize::<v5::CaptureTaken, _>(|e, c| taken(&e, c))
 }
 
 /// The build that fills each store's tables on this host: the revision
@@ -361,6 +471,47 @@ pub fn acts(store: &OpenStore) -> Result<Vec<(u64, String, Value)>, String> {
         .collect()
 }
 
+/// Each row of `offers`, in the order of its sequence, as LiveStore's
+/// leader reads it now: the offer of each key, with the take that answered
+/// it.
+pub fn offers(store: &OpenStore) -> Result<Vec<Offered>, String> {
+    let leader = store
+        .leader()
+        .ok_or_else(|| format!("the store {} is shut", store.id()))?;
+    let rows = leader
+        .query(
+            "select seq, key, delivery, member, surface, client, words, new_intent, at, \
+             taken_as, taken_by, taken_at from offers order by seq",
+        )
+        .map_err(|error| format!("the store {} could not be read: {error}", store.id()))?;
+    rows.into_iter()
+        .map(|row| {
+            let row = Value::Object(row);
+            let seq = row["seq"]
+                .as_u64()
+                .ok_or_else(|| format!("the store {} holds an offer of no sequence", store.id()))?;
+            let optional = |column: &str| row[column].as_str().map(str::to_string);
+            Ok(Offered {
+                seq,
+                key: field(&row, "key"),
+                delivery: field(&row, "delivery"),
+                member: field(&row, "member"),
+                surface: field(&row, "surface"),
+                client: optional("client"),
+                words: field(&row, "words"),
+                new_intent: row["new_intent"]
+                    .as_bool()
+                    .or_else(|| row["new_intent"].as_i64().map(|bit| bit != 0))
+                    .unwrap_or_default(),
+                at: field(&row, "at"),
+                taken_as: optional("taken_as"),
+                taken_by: optional("taken_by"),
+                taken_at: optional("taken_at"),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use livestore_schema::EventInput;
@@ -371,6 +522,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::events::Event;
     use crate::store::drive::{local, LOCAL};
+    use crate::store::fixture::{capture_line, mcp_offer, palette_offer, Host, MCP, PALETTE};
     use crate::store::SPEAKS_EVERY_VERSION;
 
     /// The drive's store of the kit's state folder, speaking each version
@@ -490,6 +642,138 @@ pub(crate) mod tests {
                 .zip(events::NAMES.iter().map(|name| name.to_string()))
                 .collect();
             assert_eq!(names, expected);
+        });
+    }
+
+    /// Commits each of `events` to `store` in the order given, one commit
+    /// each.
+    async fn commit_each(store: &OpenStore, events: &[&(String, Value)]) {
+        for (name, args) in events {
+            let input = Event::read(name, args.clone()).unwrap().input().unwrap();
+            store.commit(vec![input]).await.unwrap();
+        }
+    }
+
+    /// The take of `key`, of the source `source`, by `host` at `at`.
+    fn take_of(host: &'static str, key: &str, source: &str, at: &str) -> (String, Value) {
+        Host::new(host).take_line(&capture_line(key, source), None, at)
+    }
+
+    /// The take that answers `offer`, as (taken_as, taken_by, taken_at).
+    fn answer(offer: &Offered) -> (Option<&str>, Option<&str>, Option<&str>) {
+        (
+            offer.taken_as.as_deref(),
+            offer.taken_by.as_deref(),
+            offer.taken_at.as_deref(),
+        )
+    }
+
+    /// `mcp`'s offer, marked, and no other event is one row of `offers`
+    /// under its key, of the sequence 1, with each of the offer's fields
+    /// and no take (drive-store, "An offer's row").
+    #[test]
+    fn an_offer_is_a_row_of_offers() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            commit_each(&store, &[&mcp_offer()]).await;
+            assert_eq!(
+                offers(&store).unwrap(),
+                [Offered {
+                    seq: 1,
+                    key: MCP.into(),
+                    delivery: "dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13".into(),
+                    member: "member-7f3a".into(),
+                    surface: "mcp".into(),
+                    client: Some("Claude Code".into()),
+                    words: "Globex wants orders exported as CSV".into(),
+                    new_intent: true,
+                    at: "2026-12-15T09:05:00Z".into(),
+                    taken_as: None,
+                    taken_by: None,
+                    taken_at: None,
+                }]
+            );
+        });
+    }
+
+    /// Two offers of one delivery whose words differ are one row, the
+    /// first's, with its sequence and its words (drive-store, "Two offers
+    /// of one delivery"; 9, 10).
+    #[test]
+    fn two_offers_of_one_delivery_are_one_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let first = palette_offer();
+            let mut second = palette_offer();
+            second.1["words"] = json!("Globex asked whether exports can run hourly");
+            commit_each(&store, &[&first, &second]).await;
+            let rows = offers(&store).unwrap();
+            let [row] = rows.as_slice() else {
+                panic!("one row: {rows:?}");
+            };
+            assert_eq!(row.key, PALETTE);
+            assert_eq!(row.seq, 1);
+            assert_eq!(row.words, "Globex asked whether exports can run nightly");
+            assert!(!row.new_intent);
+            assert_eq!(row.client, None);
+            assert_eq!(answer(row), (None, None, None));
+        });
+    }
+
+    /// The offer of `mcp`, then deneb's take of its key at 09:10, answers
+    /// its row: `taken_as` the key, `taken_by` deneb and `taken_at` the
+    /// take's time (drive-store, "A take answers the row").
+    #[test]
+    fn the_first_take_of_its_key_answers_the_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let take = take_of("deneb", MCP, "mcp", "2026-12-15T09:10:00Z");
+            commit_each(&store, &[&mcp_offer(), &take]).await;
+            let rows = offers(&store).unwrap();
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(
+                answer(&rows[0]),
+                (Some(MCP), Some("deneb"), Some("2026-12-15T09:10:00Z"))
+            );
+        });
+    }
+
+    /// A take of the key by vega after deneb's leaves the row naming
+    /// deneb's take (drive-store, "A take on each of two hosts").
+    #[test]
+    fn a_later_take_leaves_the_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let first = take_of("deneb", MCP, "mcp", "2026-12-15T09:10:00Z");
+            let second = take_of("vega", MCP, "mcp", "2026-12-15T09:11:00Z");
+            commit_each(&store, &[&mcp_offer(), &first, &second]).await;
+            let rows = offers(&store).unwrap();
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(
+                answer(&rows[0]),
+                (Some(MCP), Some("deneb"), Some("2026-12-15T09:10:00Z"))
+            );
+        });
+    }
+
+    /// deneb's take of the palette's key, then the palette's offer of that
+    /// delivery: the offer's row names deneb's take (drive-store, "A take
+    /// before its offer").
+    #[test]
+    fn a_take_before_its_offer_answers_the_row() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit, &local(), None).await;
+            let take = take_of("deneb", PALETTE, "palette", "2026-12-15T08:59:00Z");
+            commit_each(&store, &[&take, &palette_offer()]).await;
+            let rows = offers(&store).unwrap();
+            let [row] = rows.as_slice() else {
+                panic!("one row: {rows:?}");
+            };
+            assert_eq!(row.seq, 2);
+            assert_eq!(
+                answer(row),
+                (Some(PALETTE), Some("deneb"), Some("2026-12-15T08:59:00Z"))
+            );
         });
     }
 

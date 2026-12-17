@@ -26,7 +26,7 @@
 //! (an-elaboration-is-a-flume-kind-that-proposes-claims-to-boom).
 //!
 //! Each send, the oldest first, is one commit of the drive's store, all or
-//! none: a `CaptureTaken` for each note taken, formed at the head with the
+//! none: a `v5.CaptureTaken` for each note taken, formed at the head with the
 //! captures before it in the send laid on it, then one `SendRead` naming
 //! the send's entry, millpond's new position, so no note is read twice or
 //! lost when a tick stops partway or two hosts read at once
@@ -431,7 +431,7 @@ pub struct SendTaken {
 /// after the send's entry, which writes nothing; otherwise weir's steps
 /// over each note's line, the keeper's policy at the head read in each
 /// capture's write, and once they end with nothing refused, one commit of
-/// each capture's `CaptureTaken` and then the send's `SendRead`. A note
+/// each capture's `v5.CaptureTaken` and then the send's `SendRead`. A note
 /// refused commits nothing of the send, lets go what was banked for it,
 /// and is named with why.
 pub fn take_send(
@@ -769,8 +769,8 @@ window = "*/10 * * * *"
             scratch.events(),
             [
                 "v1.SettingsSet",
-                "v1.CaptureTaken",
-                "v1.CaptureTaken",
+                "v5.CaptureTaken",
+                "v5.CaptureTaken",
                 "v2.SendRead"
             ]
         );
@@ -819,11 +819,11 @@ window = "*/10 * * * *"
         let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         take_into(&scratch, &send).unwrap().unwrap();
-        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
         assert_eq!(take_into(&scratch, &send).unwrap(), None);
         let before = send_of(41, vec![note("0b1c2d3e4f5a", "capture-plan", None)]);
         assert_eq!(take_into(&scratch, &before).unwrap(), None);
-        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
     }
 
     #[test]
@@ -849,22 +849,29 @@ window = "*/10 * * * *"
         assert!(!banked.exists(), "{}", banked.display());
     }
 
-    /// A send read by a store that speaks version 1 alone, as every build
-    /// of millpond speaks it while boomdrive-cloud's pin on main marks no
-    /// version 2, commits nothing: weir refuses its `v2.SendRead`, naming
-    /// the store and version 2, the position stays, and what was banked for
-    /// its note goes
-    /// (a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
+    /// A send read by a store that speaks versions 1 and 5, as every build
+    /// of millpond speaks it, commits nothing: weir refuses its
+    /// `v2.SendRead`, naming the store and version 2, the store holds no
+    /// event, no `v5.CaptureTaken` of the note among them, the position
+    /// stays, and what was banked for its note goes (note-intake, "A send
+    /// while millpond does not speak version 2";
+    /// each-tool-offers-only-schema-versions-the-cloud-speaks).
     #[test]
     fn a_send_while_version_2_is_unspoken_commits_nothing() {
         let scratch = Scratch::new();
+        assert_eq!(scratch.stores.spoken().versions, [1, 5]);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         let why = take_into(&scratch, &send).expect_err("a send was read");
         assert!(why.contains("the entry 42"), "{why}");
         assert!(why.contains("millpond_local"), "{why}");
         assert!(why.contains("v2.SendRead"), "{why}");
         assert!(why.contains("version 2"), "{why}");
-        assert!(scratch.events().is_empty(), "{:?}", scratch.events());
+        let events = scratch.events();
+        assert!(
+            !events.iter().any(|name| name == "v5.CaptureTaken"),
+            "{events:?}"
+        );
+        assert!(events.is_empty(), "{events:?}");
         let read = scratch.stores.read(&local()).unwrap();
         assert_eq!(read.notes.position, 0);
         let banked = scratch

@@ -2,9 +2,8 @@
 //! boom for the sends after millpond's position for the drive `local`
 //! (the-person-sends-the-notes-written-outside-a-round-in-one-act,
 //! a-reader-keeps-its-own-position). A send read is one commit that ends in
-//! a `v2.SendRead`, and every build of millpond speaks version 1 of its
-//! store alone until boomdrive-cloud's pin on main marks version 2 spoken
-//! (a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it),
+//! a `v2.SendRead`, and every build of millpond speaks versions 1 and 5 of
+//! its store, not 2 (each-tool-offers-only-schema-versions-the-cloud-speaks),
 //! so a tick through the binary reads no send here: each step that needs a
 //! send read is proved over a store that speaks version 2 by the crate's
 //! unit tests, and comes back through the binary with the change that lists
@@ -67,13 +66,11 @@ fn a_first_tick_asks_from_the_start() {
     assert!(world.events().is_empty(), "{:?}", world.events());
 }
 
-/// A send answered while millpond speaks version 1 of its store alone, as
-/// every build does until boomdrive-cloud's pin on main marks version 2
-/// spoken: weir refuses its `v2.SendRead`, so the tick's errors name the
-/// send, the store and version 2, nothing is committed or banked, and the
-/// next tick asks from the same position
-/// (each-tool-offers-only-schema-versions-the-cloud-speaks,
-/// a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
+/// A send answered while millpond speaks versions 1 and 5 of its store, as
+/// every build does: weir refuses its `v2.SendRead`, so the tick's errors
+/// name the send, the store and version 2, nothing is committed or banked,
+/// and the next tick asks from the same position
+/// (each-tool-offers-only-schema-versions-the-cloud-speaks).
 #[test]
 fn a_send_while_version_2_is_unspoken_is_not_read() {
     let world = World::new("");

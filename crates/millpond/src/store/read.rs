@@ -11,20 +11,21 @@
 //! read, naming its place
 //! (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
 //! An offer of a member's words, a `v5.CaptureOffered`, lays no record and
-//! is passed over by none: the read keeps it, and it waits while the inbox
-//! holds no capture under its key, `<surface>/<delivery>`, the take's own
-//! key answering it
-//! (words-the-control-plane-takes-are-offered-to-the-inbox).
+//! is passed over by none: the read takes each offer from the store's
+//! `offers` table, one row for each key, `<surface>/<delivery>`, in the
+//! order of its sequence, and an offer waits while its row names no take,
+//! the first take of its key answering it
+//! (words-the-control-plane-takes-are-offered-to-the-inbox,
+//! tables-are-livestores-wherever-they-are-read).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use weir_capture::Key;
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place};
 
-use super::open::acts;
+use super::open::{acts, offers};
 
 /// The newest settings the store records: their text whole, the host that
 /// recorded them and when.
@@ -63,9 +64,11 @@ pub struct Position {
     pub last: Option<LastSend>,
 }
 
-/// An offer of a member's words, a `v5.CaptureOffered`, as the read keeps
-/// it: its sequence in the store, its key, `<surface>/<delivery>`, and
-/// each field of the event.
+/// An offer of a member's words, a `v5.CaptureOffered`, as the store's
+/// `offers` table holds it: its sequence in the store, its key,
+/// `<surface>/<delivery>`, each field of the event, and the take that
+/// answered it, its key, host and time, each none while no take answers
+/// it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Offered {
     pub seq: u64,
@@ -83,25 +86,6 @@ pub struct Offered {
 }
 
 impl Offered {
-    /// The offer that the event at `seq`, its arguments `args`, makes.
-    fn of(seq: u64, args: &Value) -> Offered {
-        let (delivery, surface) = (text(args, "delivery"), text(args, "surface"));
-        Offered {
-            seq,
-            key: format!("{surface}/{delivery}"),
-            delivery,
-            member: text(args, "member"),
-            surface,
-            client: args["client"].as_str().map(str::to_string),
-            words: text(args, "words"),
-            new_intent: args["new_intent"].as_bool().unwrap_or_default(),
-            at: text(args, "at"),
-            taken_as: None,
-            taken_by: None,
-            taken_at: None,
-        }
-    }
-
     /// The offer's fields, as the store holds them.
     pub fn fields(&self) -> Value {
         json!({
@@ -118,8 +102,8 @@ impl Offered {
 
 /// The inbox at the head of the host's copy of the store, the settings
 /// recorded there, millpond's position in Boom's sends, each offer of a
-/// member's words in the store's order, and each event the read passed
-/// over.
+/// member's words as the store's `offers` table holds it, in the order of
+/// its sequence, and each event the read passed over.
 #[derive(Clone, Debug)]
 pub struct Read {
     pub inbox: InboxAt,
@@ -130,14 +114,12 @@ pub struct Read {
 }
 
 impl Read {
-    /// Each offer that waits: the first in the store's order of each key
-    /// that the inbox does not hold (9, 10).
+    /// Each offer that waits: each whose row names no take, in the order
+    /// of its sequence, one for each key (9, 10).
     pub fn waiting(&self) -> Vec<&Offered> {
-        let mut keys = BTreeSet::new();
         self.offers
             .iter()
-            .filter(|offer| keys.insert(offer.key.as_str()))
-            .filter(|offer| !Key::parse(&offer.key).is_ok_and(|key| self.inbox.holds(&key)))
+            .filter(|offer| offer.taken_as.is_none())
             .collect()
     }
 }
@@ -227,14 +209,14 @@ fn lays(records: &Value, place: &str) -> bool {
 /// place, passing over an event, or part of one, whose act the inbox laid
 /// before it already settles, each kept with why; the newest settings
 /// recorded; millpond's position in Boom's sends, passing over a send read
-/// at or before the greatest entry read before it; each offer, kept and
-/// passed over by none; and the whole read by weir's read, which refuses
-/// naming the place and why.
+/// at or before the greatest entry read before it; and the whole read by
+/// weir's read, which refuses naming the place and why. An offer lays
+/// nothing and is passed over by none, and the read this gives holds no
+/// offer: [`read`] takes them from the store's `offers` table.
 pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let mut laid = Laid::default();
     let mut settings = None;
     let mut notes = Position::default();
-    let mut offers = Vec::new();
     for (seq, name, args) in acts {
         let records = &args["records"];
         let passed = |names: String, why: String| laid_passed(*seq, name, args, names, why);
@@ -348,7 +330,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     }),
                 };
             }
-            "v5.CaptureOffered" => offers.push(Offered::of(*seq, args)),
+            "v5.CaptureOffered" => {}
             _ => {
                 let over = passed(String::new(), "millpond reads no such event".into());
                 laid.passed_over.push(over);
@@ -361,7 +343,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
         inbox,
         settings,
         notes,
-        offers,
+        offers: Vec::new(),
         passed_over: laid.passed_over,
     })
 }
@@ -384,9 +366,13 @@ fn text(value: &Value, field: &str) -> String {
     value[field].as_str().unwrap_or_default().to_string()
 }
 
-/// The inbox and the settings at the head of the host's copy of `store`.
+/// The inbox and the settings at the head of the host's copy of `store`,
+/// with each offer of its `offers` table: both tables come from one
+/// leader, so they agree at one head.
 pub fn read(store: &OpenStore) -> Result<Read, String> {
-    lay(&acts(store)?)
+    let mut read = lay(&acts(store)?)?;
+    read.offers = offers(store)?;
+    Ok(read)
 }
 
 #[cfg(test)]
@@ -820,6 +806,8 @@ mod tests {
             assert_eq!(waiting(&read), [PALETTE]);
             assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
             assert!(read.inbox.files().is_empty(), "an offer laid a record");
+            let laid = lay(&open::acts(&store).unwrap()).unwrap();
+            assert!(laid.offers.is_empty(), "lay kept {:?}", laid.offers);
         });
     }
 
@@ -841,14 +829,18 @@ mod tests {
             commit_all(&store, &[&offer, &take]).await;
             let read = read(&store).unwrap();
             assert_eq!(read.offers.len(), 1);
+            assert_eq!(read.offers[0].taken_as.as_deref(), Some(PALETTE));
+            assert_eq!(read.offers[0].taken_by.as_deref(), Some("deneb"));
             assert!(waiting(&read).is_empty(), "{:?}", waiting(&read));
             assert!(read.inbox.holds(&Key::parse(PALETTE).unwrap()));
             assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
         });
     }
 
-    /// Two offers of one delivery, then `mcp`'s, wait as two: the first of
-    /// the palette's key, then `mcp`'s, and the read passes no offer over.
+    /// Two offers of one delivery, then `mcp`'s, are kept as two offers,
+    /// the first of the palette's key and `mcp`'s, and wait as two in that
+    /// order, and the read passes no offer over (drive-store, "Two offers
+    /// of one delivery wait as one").
     #[test]
     fn two_offers_of_one_delivery_wait_as_one() {
         kit::run(Setup::default(), |kit| async move {
@@ -856,7 +848,12 @@ mod tests {
             let palette = palette_offer();
             commit_all(&store, &[&palette, &palette, &mcp_offer()]).await;
             let read = read(&store).unwrap();
-            assert_eq!(read.offers.len(), 3);
+            let kept: Vec<(u64, &str)> = read
+                .offers
+                .iter()
+                .map(|offer| (offer.seq, offer.key.as_str()))
+                .collect();
+            assert_eq!(kept, [(1, PALETTE), (3, MCP)]);
             assert_eq!(waiting(&read), [PALETTE, MCP]);
             assert_eq!(read.waiting()[0].seq, 1);
             assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
@@ -882,6 +879,8 @@ mod tests {
             let read = read(&store).unwrap();
             let capture = read.inbox.capture(&Key::parse(PALETTE).unwrap()).unwrap();
             assert_eq!(capture.machine, "deneb");
+            assert_eq!(read.offers.len(), 1);
+            assert_eq!(read.offers[0].taken_by.as_deref(), Some("deneb"));
             assert!(waiting(&read).is_empty(), "{:?}", waiting(&read));
             assert_eq!(
                 passed(&read),

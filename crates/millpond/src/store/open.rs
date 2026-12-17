@@ -146,7 +146,10 @@ impl Accounts {
     }
 
     /// What attaches `drive`'s store to its object, where a `host.toml`
-    /// names it: none otherwise, and the store has no backend.
+    /// names it: none otherwise, and the store has no backend. weir syncs
+    /// the store only where that file also lists millpond's store among
+    /// the drive's stores, and gives it no backend otherwise
+    /// (a-store-syncs-with-its-object-while-host-toml-names-its-drive).
     pub fn attached(&self, drive: &DriveId) -> Option<Attached> {
         let host_toml = self.naming(drive)?;
         let labels = CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
@@ -399,8 +402,15 @@ pub(crate) mod tests {
 
     /// Writes the account `account`'s `host.toml` in `accounts`, attaching
     /// the host to the cloud at an origin that refuses every connection for
-    /// `drives`.
+    /// `drives`, each listing millpond's store.
     pub(crate) fn attach(accounts: &Path, account: &str, drives: &[&str]) {
+        attach_listing(accounts, account, drives, &[STORE]);
+    }
+
+    /// Writes the account `account`'s `host.toml` in `accounts`, attaching
+    /// the host to the cloud at an origin that refuses every connection for
+    /// `drives`, each listing the stores `stores`.
+    pub(crate) fn attach_listing(accounts: &Path, account: &str, drives: &[&str], stores: &[&str]) {
         let folder = accounts.join(account);
         std::fs::create_dir_all(&folder).unwrap();
         let attachment = weir_attach::Attachment {
@@ -412,7 +422,7 @@ pub(crate) mod tests {
                 .map(|id| weir_attach::Drive {
                     id: (*id).to_string(),
                     name: None,
-                    stores: vec![STORE.to_string()],
+                    stores: stores.iter().map(|store| (*store).to_string()).collect(),
                 })
                 .collect(),
             tools: Default::default(),
@@ -547,6 +557,21 @@ pub(crate) mod tests {
                 attached.host_toml,
                 accounts.folder().join("acc-b").join(HOST_TOML)
             );
+        });
+    }
+
+    /// An account that names the drive and lists only other tools' stores
+    /// for it gives millpond's store no backend
+    /// (a-store-syncs-with-its-object-while-host-toml-names-its-drive).
+    #[test]
+    fn a_drive_whose_stores_list_no_millpond_has_no_backend() {
+        kit::run(Setup::default(), |kit| async move {
+            let accounts = Accounts::at(&kit.state().join("accounts"));
+            attach_listing(accounts.folder(), "acc-a", &["d1"], &["flume", "sluice"]);
+            let d1 = DriveId::new("d1").unwrap();
+            let store = opened(&kit, &d1, accounts.attached(&d1)).await;
+            assert!(matches!(store.backend(), Backend::None));
+            assert_eq!(store.health(), SyncHealth::NoBackend);
         });
     }
 

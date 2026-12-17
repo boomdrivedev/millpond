@@ -10,12 +10,15 @@ use std::fs;
 
 use serde_json::{json, Value};
 
-use crate::common::{World, HOST};
+use crate::common::{release_line, write_notes, World, HOST};
 
 const NOW: &str = "2026-12-15T09:10:00Z";
 
 /// The key of the palette's offer.
 const PALETTE: &str = "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85";
+
+/// The key of `mcp`'s offer.
+const MCP: &str = "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13";
 
 /// The palette's offer: `member-7f3a`'s words, not marked as a new intent.
 fn palette() -> Value {
@@ -27,6 +30,20 @@ fn palette() -> Value {
         "words": "Globex asked whether exports can run nightly",
         "new_intent": false,
         "at": "2026-12-15T09:00:00Z",
+    })
+}
+
+/// `mcp`'s offer: `member-7f3a`'s words through Claude Code, marked as a
+/// new intent.
+fn mcp() -> Value {
+    json!({
+        "delivery": "dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13",
+        "member": "member-7f3a",
+        "surface": "mcp",
+        "client": "Claude Code",
+        "words": "Globex wants orders exported as CSV",
+        "new_intent": true,
+        "at": "2026-12-15T09:05:00Z",
     })
 }
 
@@ -121,4 +138,126 @@ fn a_tick_takes_a_palette_offer_once() {
     let again = world.json(&["tick", "--drive", "local"], "2026-12-15T09:20:00Z", "");
     assert_eq!(again["offers"], json!([]), "{again}");
     assert_eq!(world.events(), ["v5.CaptureOffered", "v5.CaptureTaken"]);
+}
+
+/// A tick takes the palette's offer and then `mcp`'s, in the store's
+/// order; `mcp`'s capture states `new_intent` true, and its signal is the
+/// member's ask through Claude Code, its subject `mcp` (offer-intake, "Two
+/// offers taken in the store's order", "Words through the MCP server", "An
+/// offer marked as a new intent").
+#[test]
+fn a_tick_takes_two_offers_in_the_stores_order() {
+    let world = World::new("");
+    world.offer(palette());
+    world.offer(mcp());
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([PALETTE, MCP]), "{tick}");
+    assert_eq!(tick["errors"], json!([]), "{tick}");
+    let record = world
+        .file_in_store(&format!("inbox/captures/{MCP}/capture.rec"))
+        .unwrap();
+    assert!(record.contains("source: mcp\n"), "{record}");
+    assert!(record.contains("fact: new_intent true\n"), "{record}");
+    let signals = world
+        .file_in_store(&format!("inbox/captures/{MCP}/signals.rec"))
+        .unwrap();
+    for line in [
+        &format!("signal: {MCP}#1\n"),
+        "assertion: member-7f3a asks this through Claude Code.\n",
+        "subjects: mcp\n",
+    ] {
+        assert!(signals.contains(line), "{line:?} in {signals}");
+    }
+}
+
+/// Two offers of one delivery make one capture: a tick takes one, the
+/// store holds one `v5.CaptureTaken` of its key, and no offer waits
+/// (offer-intake, "Two offers of one delivery").
+#[test]
+fn two_offers_of_one_delivery_make_one_capture() {
+    let world = World::new("");
+    world.offer(palette());
+    world.offer(palette());
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([PALETTE]), "{tick}");
+    let takes: Vec<Value> = world
+        .acts()
+        .into_iter()
+        .filter(|(name, _)| name == "v5.CaptureTaken")
+        .map(|(_, args)| args["key"].clone())
+        .collect();
+    assert_eq!(takes, [PALETTE]);
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(status["offers"], json!([]), "{status}");
+}
+
+/// An offer whose raw material the host's bank cannot hold is named in
+/// the tick's errors with why, commits nothing, and status still gives it
+/// as waiting; once the bank can be written, the next tick takes it with
+/// no error (offer-intake, "A bank the host cannot write", "The next tick
+/// takes it").
+#[test]
+fn a_refused_offer_waits_for_the_next_tick() {
+    let world = World::new("");
+    world.offer(palette());
+    let blocked = world.path("home/data/millpond/local/palette");
+    fs::create_dir_all(blocked.parent().unwrap()).unwrap();
+    fs::write(&blocked, "not a folder").unwrap();
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([]), "{tick}");
+    let errors = tick["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1, "{tick}");
+    let error = errors[0].as_str().unwrap();
+    assert!(
+        error.starts_with(&format!("{PALETTE}'s offer: ")),
+        "{error}"
+    );
+    assert!(error.contains("bank"), "{error}");
+    assert_eq!(world.events(), ["v5.CaptureOffered"]);
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(status["offers"][0]["key"], PALETTE, "{status}");
+    fs::remove_file(&blocked).unwrap();
+    let next = world.json(&["tick", "--drive", "local"], "2026-12-15T09:20:00Z", "");
+    assert_eq!(next["offers"], json!([PALETTE]), "{next}");
+    assert_eq!(next["errors"], json!([]), "{next}");
+    assert_eq!(world.events(), ["v5.CaptureOffered", "v5.CaptureTaken"]);
+}
+
+/// A land while the palette's offer waits takes the release alone: the
+/// store holds the release's capture and none of the offer, and status
+/// still gives the offer as waiting (offer-intake, "A land while an offer
+/// waits").
+#[test]
+fn a_land_takes_no_offer() {
+    let world = World::new("");
+    world.offer(palette());
+    let raw = world.path("raw");
+    write_notes(&raw, "sluice", "0.97.0");
+    let line = release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z");
+    let report = world.json(
+        &[
+            "land",
+            "--drive",
+            "local",
+            "--raw-dir",
+            raw.to_str().unwrap(),
+        ],
+        NOW,
+        &line,
+    );
+    let release = "release/github/boomdrivedev/sluice/0.97.0";
+    assert_eq!(report["taken"], json!([release]), "{report}");
+    let keys: Vec<Value> = world
+        .acts()
+        .into_iter()
+        .filter(|(name, _)| name == "v5.CaptureTaken")
+        .map(|(_, args)| args["key"].clone())
+        .collect();
+    assert_eq!(keys, [release]);
+    assert_eq!(
+        world.file_in_store(&format!("inbox/captures/{PALETTE}/capture.rec")),
+        None
+    );
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(status["offers"][0]["key"], PALETTE, "{status}");
 }

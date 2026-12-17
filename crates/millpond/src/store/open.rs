@@ -494,13 +494,13 @@ pub(crate) mod tests {
     }
 
     /// A store opened as every build of millpond opens it speaks the
-    /// versions [`SPOKEN`] lists alone: a commit of a version 1 event and a
-    /// `v2.SendRead` is refused naming the store, the event and version 2,
-    /// and the store holds neither
-    /// (each-tool-offers-only-schema-versions-the-cloud-speaks,
-    /// a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
+    /// versions [`SPOKEN`] lists alone, 1 and 5: a commit of a version 1
+    /// event and a `v2.SendRead` is refused naming the store, the event and
+    /// version 2, and the store holds neither
+    /// (each-tool-offers-only-schema-versions-the-cloud-speaks).
     #[test]
     fn a_commit_of_an_unspoken_version_commits_nothing() {
+        assert_eq!(spoken().versions, [1, 5]);
         kit::run(Setup::default(), |kit| async move {
             let store = open(
                 kit.state(),

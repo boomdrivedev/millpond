@@ -261,3 +261,45 @@ fn a_land_takes_no_offer() {
     let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
     assert_eq!(status["offers"][0]["key"], PALETTE, "{status}");
 }
+
+/// A capture of `key` from `source`, its own signal the member's ask, with
+/// no raw material, as a caller lands one.
+fn capture_line(key: &str, source: &str) -> String {
+    json!({"capture": {
+        "key": key,
+        "source": source,
+        "event_at": "2026-12-15T09:00:00Z",
+        "excerpt": {
+            "text": "Globex asked whether exports can run nightly",
+            "kind": "ask",
+            "asserted_by": "member-7f3a",
+            "assertion": "member-7f3a asks this.",
+            "subjects": [source],
+            "argues_with": [],
+            "position": "words",
+        },
+    }})
+    .to_string()
+}
+
+/// A line keyed by the palette's offer, landed before the offer reaches
+/// the store, answers the offer: status gives no offer as waiting and
+/// lists no event as passed over, and a tick takes no offer and commits
+/// nothing (drive-store, "A take before its offer").
+#[test]
+fn a_take_before_its_offer_answers_it() {
+    let world = World::new("");
+    let report = world.json(
+        &["land", "--drive", "local"],
+        NOW,
+        &capture_line(PALETTE, "palette"),
+    );
+    assert_eq!(report["taken"], json!([PALETTE]), "{report}");
+    world.offer(palette());
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(status["offers"], json!([]), "{status}");
+    assert_eq!(status["passed_over"], json!([]), "{status}");
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([]), "{tick}");
+    assert_eq!(world.events(), ["v5.CaptureTaken", "v5.CaptureOffered"]);
+}

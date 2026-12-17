@@ -191,6 +191,20 @@ the take that answered it: the key taken, the host that took it and
 when. That take can come before the offer, when a caller lands a line
 under the key first. An offer waits while its row names no take.
 
+`millpond items` gives each capture marked as a new intent under
+`new_intents`, the oldest first. Each entry is one intent for curation
+to propose, with the capture's unmoved signals. `mcp`'s offer, marked,
+gives this entry:
+
+```json
+{"capture": "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13", "source": "mcp", "event_at": "2026-12-15T09:05:00Z", "signals": [{"signal": "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13#1", "asserted_by": "member-7f3a", "excerpt": "Globex wants orders exported as CSV"}]}
+```
+
+The mark is the capture's fact, never its words. A capture whose
+signals all stand moved is no new intent, such as one that a keeper's
+rule joined into its item. The mark starts no work: a tick closes,
+sends and launches nothing for it, and `millpond items` writes nothing.
+
 ## Reading
 
 A release is its own excerpt: its notes are the excerpt, and its signal

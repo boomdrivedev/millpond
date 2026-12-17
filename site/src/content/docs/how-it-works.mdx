@@ -158,6 +158,33 @@ position:
 {"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, the cloud does not speak version 2 of the store's schema; LiveStore took none of its events"]}
 ```
 
+## Words a member offers
+
+A member offers words to the drive's inbox from the drive's palette, or
+from their agent through Boomdrive's MCP server. Boomdrive's cloud
+writes each offer into millpond's store for the drive, keyed by its
+delivery. Each tick, on every host that ticks the drive, takes each
+offer that waits, the oldest first.
+
+An offer becomes one capture, keyed `<surface>/<delivery>`, whose source
+is its surface, `palette` or `mcp`. Its own signal is the member's words
+whole, of the kind `ask`, asserted by the member. The palette's offer
+forms this line:
+
+```json
+{"capture": {"key": "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85", "source": "palette", "event_at": "2026-12-15T09:00:00Z", "raw": ["offer.json"], "excerpt": {"text": "Globex asked whether exports can run nightly", "kind": "ask", "asserted_by": "member-7f3a", "assertion": "member-7f3a asks this in the palette.", "subjects": ["palette"], "argues_with": [], "position": "words"}, "facts": {"new_intent": false}}}
+```
+
+The capture states the fact `new_intent`: `true` where the member
+marked the words as a new intent, and `false` where they did not.
+Curation reads it, and so can a rule of the keeper's policy. The raw
+bank of the host that took the offer keeps it as the store holds it,
+`offer.json`. A delivery makes one capture, however often a tick reads
+its offer. Each offer is one write of its own, so an offer that a host
+fails to take, such as one its bank refuses, stops no other. The tick
+names it in its errors, and it waits for the next tick.
+`millpond status` gives each offer that waits, and takes none.
+
 ## Reading
 
 A release is its own excerpt: its notes are the excerpt, and its signal

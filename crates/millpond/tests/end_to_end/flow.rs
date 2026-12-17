@@ -58,6 +58,14 @@ fn a_release_lands_once_and_its_rule_gathers_it() {
     );
     let moves = world.file_in_store("inbox/moves/moves.rec").unwrap();
     assert!(moves.contains("by: rule:family"), "{moves}");
+    // The take is the store's one event beside the settings, a
+    // `v5.CaptureTaken`, and its capture's record is `weir-capture/2`
+    // (drive-store, "A capture's event").
+    assert_eq!(world.events(), ["v1.SettingsSet", "v5.CaptureTaken"]);
+    let capture = world
+        .file_in_store("inbox/captures/release/github/boomdrivedev/sluice/0.97.0/capture.rec")
+        .unwrap();
+    assert!(capture.starts_with("format: weir-capture/2\n"), "{capture}");
     let banked = world.path(
         "home/data/millpond/local/release/github/boomdrivedev/sluice/0.97.0/release/github/boomdrivedev/sluice/0.97.0/notes.md",
     );

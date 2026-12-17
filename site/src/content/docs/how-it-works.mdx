@@ -186,10 +186,13 @@ names it in its errors, and it waits for the next tick.
 `millpond status` gives each offer that waits, and takes none.
 
 The store keeps each offer in its table `offers`. Each key,
-`<surface>/<delivery>`, has one row, the first offer's. The row names
-the take that answered it: the key taken, the host that took it and
-when. That take can come before the offer, when a caller lands a line
-under the key first. An offer waits while its row names no take.
+`<surface>/<delivery>`, has one row, the first offer's. Only the write
+that holds a capture of the key answers the row: a take, or an import
+of the key. The row then names the key, the host that wrote it and
+when. That write can come before the offer, when a caller lands or
+imports a line under the key first. A write that the read passes over
+answers no row. So an offer waits while the inbox holds no capture of
+its key, and its words are never lost.
 
 `millpond items` gives each capture marked as a new intent under
 `new_intents`, the oldest first. Each entry is one intent for curation

@@ -11,13 +11,24 @@
 //! The capture states the fact [`FACT`], `true` or `false`, as the offer
 //! marks it, never read from the words
 //! (intent-marks-a-capture-as-a-new-intent).
+//!
+//! An offer waits while the inbox holds no capture under its key, so the
+//! take's own `v5.CaptureTaken` answers it (9, 10). Only a tick takes an
+//! offer, on any host that ticks the drive, after the adapters' runs and
+//! before the landings, Boom's sends and the policy's closes
+//! (the-service-manager-ticks-millpond). Each offer is one write of its
+//! own, formed at the head with the keeper's policy there read in it, as
+//! the intake takes any capture (27, 104, 127), so one that weir refuses
+//! stops no other, and waits for the next tick (8).
 
 use std::path::Path;
 
 use serde_json::json;
+use weir_capture::{CameIn, Key};
 
 use crate::notes::Line;
 use crate::store::read::Offered;
+use crate::take::Taker;
 
 /// The raw file of an offer's capture, in its own raw place.
 pub const RAW: &str = "offer.json";
@@ -75,6 +86,49 @@ pub fn form(offer: &Offered, raw: &Path) -> Result<Line, String> {
     })
 }
 
+/// Takes each offer of the drive's store that waits, the oldest first,
+/// the store held once for them all and no other tool run while it is
+/// held: each formed in a raw place of its own under a temporary folder
+/// and taken alone through the store, by the intake, as one write of its
+/// own. It gives the key of each offer taken, and names each that weir
+/// refuses in `errors`, as `<key>'s offer: <why>`, going on to the next;
+/// a refused offer commits nothing and still waits.
+pub fn take_waiting(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<String>, String> {
+    let held = taker.stores.hold(&taker.inbox.drive)?;
+    let head = held.read()?;
+    let waiting: Vec<&Offered> = head.waiting();
+    let mut taken = Vec::new();
+    if waiting.is_empty() {
+        held.shut();
+        return Ok(taken);
+    }
+    let raw = match tempfile::tempdir() {
+        Ok(raw) => raw,
+        Err(error) => {
+            for offer in waiting {
+                errors.push(format!("{}'s offer: {error}", offer.key));
+            }
+            held.shut();
+            return Ok(taken);
+        }
+    };
+    for offer in waiting {
+        let refused = |why: String| format!("{}'s offer: {why}", offer.key);
+        let report = form(offer, raw.path()).and_then(|line| {
+            taker.take_lines_in(&held, &[&line.line], Some(&line.raw), CameIn::Intake)
+        });
+        match report {
+            Ok(report) => match report.refused.first() {
+                Some(refusal) => errors.push(refused(refusal.reason.clone())),
+                None => taken.extend(report.taken.iter().map(Key::to_string)),
+            },
+            Err(why) => errors.push(refused(why)),
+        }
+    }
+    held.shut();
+    Ok(taken)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -83,8 +137,12 @@ mod tests {
     use weir_capture::{read_line, Nature, Offer};
 
     use super::*;
+    use crate::events::Event;
+    use crate::host::Inbox;
+    use crate::store::drive::local;
     use crate::store::fixture::{mcp_offer, palette_offer, MCP, PALETTE as PALETTE_KEY};
     use crate::store::read::lay;
+    use crate::store::Scratch;
 
     /// The offer the event `event` makes, as the read keeps it.
     fn offered(event: (String, Value)) -> Offered {
@@ -177,5 +235,263 @@ mod tests {
             "member-7f3a asks this through the MCP server."
         );
         assert_eq!(excerpt.subjects, ["mcp"]);
+    }
+
+    /// The drive `local`'s inbox in `scratch`, its bank the scratch
+    /// folder's `bank`.
+    fn inbox(scratch: &Scratch) -> Inbox {
+        Inbox {
+            drive: local(),
+            bank: scratch.dir.path().join("bank"),
+            state: scratch.dir.path().join("adapters"),
+        }
+    }
+
+    /// Commits each of `events` to the drive `local`'s store in `scratch`,
+    /// one commit each.
+    fn commit(scratch: &Scratch, events: &[(String, Value)]) {
+        let held = scratch.stores.hold(&local()).unwrap();
+        for (name, args) in events {
+            held.commit(Event::read(name, args.clone()).unwrap())
+                .unwrap();
+        }
+        held.shut();
+    }
+
+    /// The offers that wait taken on deneb, with the errors they gave.
+    fn take(scratch: &Scratch) -> (Vec<String>, Vec<String>) {
+        let inbox = inbox(scratch);
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        let mut errors = Vec::new();
+        let taken = take_waiting(&taker, &mut errors).unwrap();
+        (taken, errors)
+    }
+
+    /// Each event of the drive `local`'s store, by its name, with its
+    /// arguments.
+    fn acts(scratch: &Scratch) -> Vec<(String, Value)> {
+        let held = scratch.stores.hold(&local()).unwrap();
+        let acts = held.acts().unwrap();
+        held.shut();
+        acts.into_iter()
+            .map(|(_, name, args)| (name, args))
+            .collect()
+    }
+
+    /// The text the store lays at `place`.
+    fn laid(scratch: &Scratch, place: &str) -> String {
+        let read = scratch.stores.read(&local()).unwrap();
+        read.inbox.files().get(place).cloned().unwrap_or_default()
+    }
+
+    /// The record of the capture under `key`.
+    fn capture_rec(scratch: &Scratch, key: &str) -> String {
+        laid(scratch, &format!("inbox/captures/{key}/capture.rec"))
+    }
+
+    /// The keys of the offers that wait.
+    fn waiting(scratch: &Scratch) -> Vec<String> {
+        let read = scratch.stores.read(&local()).unwrap();
+        read.waiting()
+            .into_iter()
+            .map(|offer| offer.key.clone())
+            .collect()
+    }
+
+    /// Two offers of one delivery, then `mcp`'s, are taken as one capture
+    /// of each key, in the store's order, and a second take finds none
+    /// waiting and commits nothing (offer-intake, "Two offers taken in the
+    /// store's order", "Two offers of one delivery", "A later tick").
+    #[test]
+    fn each_offer_that_waits_is_taken_once() {
+        let scratch = Scratch::new();
+        commit(&scratch, &[palette_offer(), palette_offer(), mcp_offer()]);
+        let (taken, errors) = take(&scratch);
+        assert_eq!(taken, [PALETTE_KEY, MCP]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let names = [
+            "v5.CaptureOffered",
+            "v5.CaptureOffered",
+            "v5.CaptureOffered",
+            "v5.CaptureTaken",
+            "v5.CaptureTaken",
+        ];
+        assert_eq!(scratch.events(), names);
+        assert!(waiting(&scratch).is_empty(), "{:?}", waiting(&scratch));
+        let (again, errors) = take(&scratch);
+        assert!(again.is_empty(), "{again:?}");
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(scratch.events(), names);
+    }
+
+    /// The palette's offer is taken as one `v5.CaptureTaken` of its key by
+    /// deneb, with no adapter, join, wait or answer, its capture of the
+    /// source `palette` at the offer's time, come in through the intake on
+    /// deneb, with no title or link, and its one signal unmoved (offer-intake,
+    /// "The take's event", "The capture's record", "The palette's words").
+    #[test]
+    fn the_take_is_one_event_of_the_host_with_no_adapter() {
+        let scratch = Scratch::new();
+        commit(&scratch, &[palette_offer()]);
+        take(&scratch);
+        let acts = acts(&scratch);
+        let [(offered, _), (name, args)] = acts.as_slice() else {
+            panic!("two events: {acts:?}");
+        };
+        assert_eq!(offered, "v5.CaptureOffered");
+        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(args["key"], PALETTE_KEY);
+        assert_eq!(args["host"], "deneb");
+        for field in ["adapter", "join", "wait", "answers"] {
+            assert_eq!(args[field], Value::Null, "{field}: {args}");
+        }
+        let record = capture_rec(&scratch, PALETTE_KEY);
+        for line in [
+            "source: palette\n",
+            "event_at: 2026-12-15T09:00:00Z\n",
+            "came_in: intake\n",
+            "machine: deneb\n",
+        ] {
+            assert!(record.contains(line), "{line:?} in {record}");
+        }
+        assert!(!record.contains("\ntitle:"), "{record}");
+        assert!(!record.contains("\nurl:"), "{record}");
+        let read = scratch.stores.read(&local()).unwrap();
+        let unmoved: Vec<String> = read
+            .inbox
+            .unmoved()
+            .iter()
+            .map(|unmoved| unmoved.signal.signal.to_string())
+            .collect();
+        assert_eq!(unmoved, [format!("{PALETTE_KEY}#1")]);
+        let signals = laid(
+            &scratch,
+            &format!("inbox/captures/{PALETTE_KEY}/signals.rec"),
+        );
+        for line in [
+            "kind: ask\n",
+            "asserted_by: member-7f3a\n",
+            "assertion: member-7f3a asks this in the palette.\n",
+            "position: words\n",
+        ] {
+            assert!(signals.contains(line), "{line:?} in {signals}");
+        }
+    }
+
+    /// `mcp`'s offer, marked, states `new_intent` true, and the palette's,
+    /// not marked, states it false (offer-intake, "An offer marked as a new
+    /// intent", "An offer not marked").
+    #[test]
+    fn an_offer_marked_as_a_new_intent_states_the_fact() {
+        let scratch = Scratch::new();
+        commit(&scratch, &[palette_offer(), mcp_offer()]);
+        take(&scratch);
+        let mcp = capture_rec(&scratch, MCP);
+        assert!(mcp.contains("fact: new_intent true\n"), "{mcp}");
+        let palette = capture_rec(&scratch, PALETTE_KEY);
+        assert!(palette.contains("fact: new_intent false\n"), "{palette}");
+    }
+
+    /// The palette's offer is banked on the host that took it, whole, as
+    /// `offer.json` under its key, and the capture's pointer names the host
+    /// (offer-intake, "The offer banked").
+    #[test]
+    fn the_offer_is_banked_as_offer_json() {
+        let scratch = Scratch::new();
+        commit(&scratch, &[palette_offer()]);
+        take(&scratch);
+        let banked = scratch.dir.path().join("bank").join(PALETTE_KEY).join(RAW);
+        let text = fs::read_to_string(&banked).unwrap();
+        let material: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(material, palette_offer().1);
+        let record = capture_rec(&scratch, PALETTE_KEY);
+        let pointer = format!("pointer: deneb:{}\n", banked.parent().unwrap().display());
+        assert!(record.contains(&pointer), "{pointer:?} in {record}");
+        let (_, args) = &acts(&scratch)[1];
+        assert!(!args.to_string().contains("\"delivery\""), "{args}");
+    }
+
+    /// A rule that matches the source `palette` gathers the palette's
+    /// capture: its take names the join of its own signal into the rule's
+    /// item, and the inbox's moves record the move by the rule
+    /// (offer-intake, "A rule gathers an offer's capture").
+    #[test]
+    fn a_rule_gathers_an_offers_capture() {
+        let scratch = Scratch::new();
+        let settings = r#"[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "palette-asks"
+when = { fact = "source", is = "palette" }
+kind = "design"
+repository = "~/Code/millpond"
+priority = "normal"
+window = "*/10 * * * *"
+"#;
+        let set = Event::SettingsSet(crate::events::v1::SettingsSet {
+            at: crate::events::v1::At("2026-12-15T08:00:00Z".into()),
+            host: crate::events::v1::Host("deneb".into()),
+            text: settings.into(),
+        });
+        let held = scratch.stores.hold(&local()).unwrap();
+        held.commit(set).unwrap();
+        held.shut();
+        commit(&scratch, &[palette_offer()]);
+        let (taken, errors) = take(&scratch);
+        assert_eq!(taken, [PALETTE_KEY]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let acts = acts(&scratch);
+        let (name, args) = acts.last().unwrap();
+        assert_eq!(name, "v5.CaptureTaken");
+        let join = &args["join"];
+        assert_eq!(join["signal"], format!("{PALETTE_KEY}#1"));
+        assert_eq!(join["rule"], "palette-asks");
+        let item = join["item"].as_str().unwrap();
+        assert!(item.starts_with("palette-asks-"), "{item}");
+        let moves = laid(&scratch, "inbox/moves/moves.rec");
+        assert!(
+            moves.contains(&format!("signal: {PALETTE_KEY}#1\n")),
+            "{moves}"
+        );
+        assert!(moves.contains("rule:palette-asks"), "{moves}");
+        let read = scratch.stores.read(&local()).unwrap();
+        assert_eq!(read.inbox.item_signals(item).len(), 1);
+    }
+
+    /// An offer whose raw material the bank cannot hold is named in the
+    /// errors with why, commits nothing and still waits, and the next offer
+    /// is taken (offer-intake, "A bank the host cannot write").
+    #[test]
+    fn a_refused_offer_waits_and_the_next_is_taken() {
+        let scratch = Scratch::new();
+        let bank = scratch.dir.path().join("bank");
+        fs::create_dir_all(&bank).unwrap();
+        fs::write(bank.join("palette"), "not a folder").unwrap();
+        commit(&scratch, &[palette_offer(), mcp_offer()]);
+        let (taken, errors) = take(&scratch);
+        assert_eq!(taken, [MCP]);
+        let [error] = errors.as_slice() else {
+            panic!("one error: {errors:?}");
+        };
+        assert!(
+            error.starts_with(&format!("{PALETTE_KEY}'s offer: ")),
+            "{error}"
+        );
+        assert!(error.contains("bank"), "{error}");
+        assert_eq!(
+            scratch.events(),
+            ["v5.CaptureOffered", "v5.CaptureOffered", "v5.CaptureTaken"]
+        );
+        assert_eq!(waiting(&scratch), [PALETTE_KEY]);
+        assert_eq!(acts(&scratch)[2].1["key"], MCP);
     }
 }

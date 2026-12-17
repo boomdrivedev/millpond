@@ -5,7 +5,11 @@
 //! Boom's read lays no record: it moves millpond's position in Boom's
 //! sends, the greatest entry of a `SendRead` the read did not pass over,
 //! which no file or state of a host holds
-//! (a-reader-keeps-its-own-position).
+//! (a-reader-keeps-its-own-position). A take is a `v5.CaptureTaken`; a
+//! `v1.CaptureTaken` is passed over as an event millpond does not read,
+//! and a `weir-capture/1` record another event lays is refused by weir's
+//! read, naming its place
+//! (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -166,7 +170,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     at: text(args, "at"),
                 });
             }
-            "v1.CaptureTaken" | "v5.CaptureTaken" => {
+            "v5.CaptureTaken" => {
                 let key = text(args, "key");
                 if laid.holds(&key) {
                     let over = passed(key, "its key is held".into());
@@ -353,7 +357,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v1.CaptureTaken".into(),
+                    "v5.CaptureTaken".into(),
                     "vega".into(),
                     "its key is held".into()
                 )]
@@ -391,7 +395,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v1.CaptureTaken".into(),
+                    "v5.CaptureTaken".into(),
                     "vega".into(),
                     format!("its item {ITEM} is closed")
                 )]
@@ -414,7 +418,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v1.CaptureTaken".into(),
+                    "v5.CaptureTaken".into(),
                     "vega".into(),
                     "the item's record is laid already".into()
                 )]
@@ -536,10 +540,10 @@ mod tests {
         kit::run(Setup::default(), |kit| async move {
             let place = format!("inbox/captures/{KEY}/capture.rec");
             let event = (
-                "v1.CaptureTaken".to_string(),
+                "v5.CaptureTaken".to_string(),
                 json!({
                     "key": KEY, "host": "deneb", "at": "2026-11-19T10:03:00Z",
-                    "adapter": null, "join": null,
+                    "adapter": null, "join": null, "wait": null, "answers": null,
                     "records": [{"place": place, "text": "key: no format\n"}],
                 }),
             );
@@ -549,6 +553,73 @@ mod tests {
             assert!(refused.contains(&place), "{refused}");
             let again = open::acts(&store).unwrap();
             assert_eq!(again.len(), 1);
+        });
+    }
+
+    /// sluice `version`'s capture record as `weir-capture/1` wrote it.
+    fn weir_capture_1(version: &str) -> String {
+        format!(
+            "format: weir-capture/1\nkey: release/github/boomdrivedev/sluice/{version}\nsource: release\nevent_at: 2026-11-18T09:58:00Z\ntitle: sluice {version}\ncame_in: intake\nmachine: deneb\ntaken_at: 2026-11-18T10:03:00Z\nunread: yes\n"
+        )
+    }
+
+    /// A store that holds a take of version 1 and then one of version 5
+    /// lays the capture of version 5 alone, and lists the take of version 1
+    /// as passed over, an event millpond does not read (drive-store, "A
+    /// store that holds a take of version 1";
+    /// until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
+    #[test]
+    fn a_take_of_version_1_is_passed_over() {
+        kit::run(Setup::default(), |kit| async move {
+            let old = "release/github/boomdrivedev/sluice/0.96.0";
+            let v1 = (
+                "v1.CaptureTaken".to_string(),
+                json!({
+                    "key": old, "host": "deneb", "at": "2026-11-18T10:03:00Z",
+                    "adapter": null, "join": null,
+                    "records": [{
+                        "place": format!("inbox/captures/{old}/capture.rec"),
+                        "text": weir_capture_1("0.96.0"),
+                    }],
+                }),
+            );
+            let v5 = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&v1, &v5]).await;
+            let read = read(&store).unwrap();
+            let held: Vec<String> = read.inbox.keys().map(|key| key.to_string()).collect();
+            assert_eq!(held, [KEY]);
+            assert_eq!(
+                passed(&read),
+                [(
+                    "v1.CaptureTaken".into(),
+                    "deneb".into(),
+                    "millpond reads no such event".into()
+                )]
+            );
+            assert_eq!(read.passed_over[0].seq, 1);
+        });
+    }
+
+    /// An import whose `capture.rec` names `weir-capture/1` is refused by
+    /// weir's read, and the read refuses naming the record's place and its
+    /// format (drive-store, "An import of a record of weir-capture/1").
+    #[test]
+    fn an_import_of_a_weir_capture_1_record_is_refused() {
+        kit::run(Setup::default(), |kit| async move {
+            let place = format!("inbox/captures/{KEY}/capture.rec");
+            let import = (
+                "v1.CapturesImported".to_string(),
+                json!({
+                    "keys": [KEY], "host": "deneb", "at": "2026-11-19T10:03:00Z",
+                    "records": [{"place": place, "text": weir_capture_1("0.97.0")}],
+                }),
+            );
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&import]).await;
+            let refused = read(&store).expect_err("the read took a weir-capture/1 record");
+            assert!(refused.contains(&place), "{refused}");
+            assert!(refused.contains("weir-capture/1"), "{refused}");
         });
     }
 
@@ -616,7 +687,7 @@ mod tests {
                 passed(&read),
                 [
                     (
-                        "v1.CaptureTaken".into(),
+                        "v5.CaptureTaken".into(),
                         "vega".into(),
                         "its key is held".into()
                     ),
@@ -685,7 +756,7 @@ mod tests {
             let held: BTreeSet<String> = read.inbox.keys().map(|key| key.to_string()).collect();
             prop_assert_eq!(held, keys);
             let close_at = acts.iter().position(|(_, name, _)| name == "v1.ItemClosed").unwrap();
-            let first_take = |key: &str| acts.iter().position(|(_, name, args)| name == "v1.CaptureTaken" && args["key"] == key).unwrap();
+            let first_take = |key: &str| acts.iter().position(|(_, name, args)| name == "v5.CaptureTaken" && args["key"] == key).unwrap();
             for signal in read.inbox.item_signals(ITEM) {
                 prop_assert!(first_take(signal.key.as_str()) < close_at, "{} joined after the close", signal);
             }

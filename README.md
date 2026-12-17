@@ -43,6 +43,8 @@ runs teams and calls millpond as it calls sluice, and Boomdrive is
 built later on the same crates and reads the same inboxes. millpond
 takes each offer of a member's words from the drive's palette or from
 the cloud's MCP server, as the cloud writes it into the drive's store.
+It gives curation each capture that a member marked as a new intent as
+one intent to propose.
 
 ## A drive's inbox
 

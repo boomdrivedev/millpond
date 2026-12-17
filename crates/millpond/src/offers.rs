@@ -141,13 +141,28 @@ mod tests {
     use crate::host::Inbox;
     use crate::store::drive::local;
     use crate::store::fixture::{mcp_offer, palette_offer, MCP, PALETTE as PALETTE_KEY};
-    use crate::store::read::lay;
     use crate::store::Scratch;
 
-    /// The offer the event `event` makes, as the read keeps it.
+    /// The offer the event `event` makes, formed from its fields as the
+    /// store's `offers` table holds them: the first of the store, which no
+    /// take answers.
     fn offered(event: (String, Value)) -> Offered {
-        let (name, args) = event;
-        lay(&[(1, name, args)]).unwrap().offers.remove(0)
+        let (_, args) = event;
+        let text = |field: &str| args[field].as_str().unwrap_or_default().to_string();
+        Offered {
+            seq: 1,
+            key: format!("{}/{}", text("surface"), text("delivery")),
+            delivery: text("delivery"),
+            member: text("member"),
+            surface: text("surface"),
+            client: args["client"].as_str().map(str::to_string),
+            words: text("words"),
+            new_intent: args["new_intent"].as_bool().unwrap(),
+            at: text("at"),
+            taken_as: None,
+            taken_by: None,
+            taken_at: None,
+        }
     }
 
     /// The capture of `line`, as weir reads it.

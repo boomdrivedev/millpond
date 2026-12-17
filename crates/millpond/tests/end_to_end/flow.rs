@@ -58,6 +58,14 @@ fn a_release_lands_once_and_its_rule_gathers_it() {
     );
     let moves = world.file_in_store("inbox/moves/moves.rec").unwrap();
     assert!(moves.contains("by: rule:family"), "{moves}");
+    // The take is the store's one event beside the settings, a
+    // `v5.CaptureTaken`, and its capture's record is `weir-capture/2`
+    // (drive-store, "A capture's event").
+    assert_eq!(world.events(), ["v1.SettingsSet", "v5.CaptureTaken"]);
+    let capture = world
+        .file_in_store("inbox/captures/release/github/boomdrivedev/sluice/0.97.0/capture.rec")
+        .unwrap();
+    assert!(capture.starts_with("format: weir-capture/2\n"), "{capture}");
     let banked = world.path(
         "home/data/millpond/local/release/github/boomdrivedev/sluice/0.97.0/release/github/boomdrivedev/sluice/0.97.0/notes.md",
     );
@@ -142,6 +150,64 @@ fn the_first_tick_after_the_window_launches_the_rules_kind() {
         .map(|item| item["item"].as_str().unwrap())
         .collect();
     assert_eq!(names, [ITEM, "family-20261119T102000Z"]);
+}
+
+/// A closed item of a rule that names a kind and no repository is not
+/// sent: the tick asks flume nothing for it and records no send, and the
+/// item stays closed with no send (rule-sends, "An item of a rule whose
+/// kind names no repository is not sent").
+#[test]
+fn an_item_of_a_rule_naming_no_repository_is_not_sent() {
+    let world = World::new("");
+    world.set_settings(&format!(
+        r#"[policy]
+host = "{}"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "acme-patches"
+when = {{ fact = "identity", contains = "pkg:github/boomdrivedev/" }}
+kind = "update"
+priority = "normal"
+window = "*/10 * * * *"
+"#,
+        crate::common::HOST
+    ));
+    let raw = world.path("raw");
+    write_notes(&raw, "sluice", "0.97.0");
+    let mut line: Value = serde_json::from_str(&release_line(
+        "sluice",
+        "0.97.0",
+        "0.95.1",
+        "2026-11-19T09:58:00Z",
+    ))
+    .unwrap();
+    line["capture"]["facts"]["offered_to"] = serde_json::json!(["acme/web"]);
+    world.json(
+        &["land", "--raw-dir", raw.to_str().unwrap()],
+        LANDED_AT,
+        &line.to_string(),
+    );
+    let item = "acme-patches-20261119T101000Z";
+    let tick = world.json(&["tick"], "2026-11-19T10:10:30Z", "");
+    assert_eq!(tick["errors"], serde_json::json!([]), "{tick}");
+    assert_eq!(tick["closed"], serde_json::json!([item]), "{tick}");
+    assert_eq!(tick["sent"], serde_json::json!([]), "{tick}");
+    assert!(world.out("flume/calls").is_none());
+    let events = world.events();
+    assert!(
+        !events.iter().any(|name| name.ends_with(".ItemSent")),
+        "{events:?}"
+    );
+    let items = world.json(&["items", "--json"], "2026-11-19T10:11:00Z", "");
+    let listed = &items["items"][0];
+    assert_eq!(listed["item"], item, "{items}");
+    assert_eq!(listed["rule"], "acme-patches");
+    assert!(listed["closed_at"].is_string(), "{items}");
+    assert_eq!(listed["state"], "proposed");
+    assert_eq!(listed["sends"], serde_json::json!([]));
 }
 
 #[test]

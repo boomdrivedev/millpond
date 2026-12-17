@@ -41,7 +41,8 @@ toml.workspace = true
 [dev-dependencies]
 weir-pack.workspace = true
 # weir's check, which holds the generated events to what weir's generator
-# writes from the schema, so the gate needs no `weir` binary and no Node.
+# writes from the pinned published schemas, so the gate needs no `weir`
+# binary and no Node.
 weir-schema.workspace = true
 insta.workspace = true
 proptest.workspace = true

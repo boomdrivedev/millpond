@@ -17,7 +17,7 @@ use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place, Write};
 
 use super::read::{self, appends, Read};
-use crate::events::{v1, v2, Event};
+use crate::events::{v1, v2, v5, Event};
 
 /// How long a command waits for the host's copy to have no event waiting
 /// on the cloud before it shuts the store.
@@ -26,8 +26,9 @@ pub const PUSH_WAIT: Duration = Duration::from_secs(30);
 /// How long the wait for the push sleeps between its looks at the sync.
 const LOOK: Duration = Duration::from_millis(250);
 
-/// The move by which a capture's rule joined its own signal to the rule's
-/// item.
+/// The move by which a capture's rule joined a signal to the rule's item:
+/// the capture's own, `<key>#1`, or, for a capture that answers a wait, the
+/// signal that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Join {
     pub signal: String,
@@ -35,15 +36,36 @@ pub struct Join {
     pub rule: String,
 }
 
+/// The rule's wait that a take handed in place of its move: the signal
+/// that waits, the rule, and the instant its match holds at, in RFC 3339
+/// in UTC (a-rules-soak-waits-as-a-row-in-millpond).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wait {
+    pub signal: String,
+    pub rule: String,
+    pub until: String,
+}
+
+/// One place's records, in weir's text, as an event carries them: each
+/// event puts them in its own version's records type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub place: String,
+    pub text: String,
+}
+
 /// The act an event records, with what it names: each but its host, its
 /// time and its records.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
-    /// A capture taken by a run of `adapter`, or by the intake.
+    /// A capture taken by a run of `adapter`, or by the intake, with its
+    /// rule's join and the rule's wait the take handed, each where it has
+    /// one.
     Take {
         key: String,
         adapter: Option<String>,
         join: Option<Join>,
+        wait: Option<Wait>,
     },
     /// Captures imported by weir's import.
     Import { keys: Vec<String> },
@@ -75,7 +97,7 @@ pub struct Formed {
 /// records added after the head's text where weir appends there, which
 /// weir's check holds to begin with it, without the blank line before
 /// them, and the place's whole text elsewhere.
-pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<v1::RecordsItem>, String> {
+pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<Record>, String> {
     write
         .files
         .iter()
@@ -89,7 +111,7 @@ pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<v1::RecordsItem>, St
             } else {
                 text.as_str()
             };
-            Ok(v1::RecordsItem {
+            Ok(Record {
                 place: path.clone(),
                 text: text.to_string(),
             })
@@ -98,61 +120,100 @@ pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<v1::RecordsItem>, St
 }
 
 /// The event that records `act`, made by `host` at `at`, carrying
-/// `records`.
-pub fn event(act: Act, host: &str, at: &str, records: Vec<v1::RecordsItem>) -> Event {
-    let (host, at, records) = (
-        v1::Host(host.to_string()),
-        v1::At(at.to_string()),
-        v1::Records(records),
-    );
+/// `records`, each in its version's records type: a take is a
+/// `v5.CaptureTaken`, whose capture's record is `weir-capture/2` and whose
+/// `answers` is null, since millpond takes no capture that answers a wait,
+/// and millpond writes no `v1.CaptureTaken`
+/// (a-rules-soak-waits-as-a-row-in-millpond).
+pub fn event(act: Act, host: &str, at: &str, records: Vec<Record>) -> Event {
+    let v1 = |records: Vec<Record>| {
+        (
+            v1::Host(host.to_string()),
+            v1::At(at.to_string()),
+            v1::Records(
+                records
+                    .into_iter()
+                    .map(|Record { place, text }| v1::RecordsItem { place, text })
+                    .collect(),
+            ),
+        )
+    };
     match act {
-        Act::Take { key, adapter, join } => Event::CaptureTaken(v1::CaptureTaken {
+        Act::Take {
+            key,
             adapter,
-            at,
-            host,
-            join: join.map(|join| v1::CaptureTakenJoin {
-                item: v1::Item(join.item),
-                rule: v1::Rule(join.rule),
+            join,
+            wait,
+        } => Event::V5CaptureTaken(v5::CaptureTaken {
+            adapter,
+            answers: None,
+            at: v5::At(at.to_string()),
+            host: v5::Host(host.to_string()),
+            join: join.map(|join| v5::CaptureTakenJoin {
+                item: v5::Item(join.item),
+                rule: v5::Rule(join.rule),
                 signal: join.signal,
             }),
-            key: v1::Key(key),
-            records,
+            key: v5::Key(key),
+            records: v5::Records(
+                records
+                    .into_iter()
+                    .map(|Record { place, text }| v5::RecordsItem { place, text })
+                    .collect(),
+            ),
+            wait: wait.map(|wait| v5::CaptureTakenWait {
+                rule: v5::Rule(wait.rule),
+                signal: wait.signal,
+                until: wait.until,
+            }),
         }),
-        Act::Import { keys } => Event::CapturesImported(v1::CapturesImported {
-            at,
-            host,
-            keys: keys.into_iter().map(v1::Key).collect(),
-            records,
-        }),
-        Act::Close { item, rule } => Event::ItemClosed(v1::ItemClosed {
-            at,
-            host,
-            item: v1::Item(item),
-            records,
-            rule: v1::Rule(rule),
-        }),
-        Act::Send { item, send, target } => Event::ItemSent(v1::ItemSent {
-            at,
-            host,
-            item: v1::Item(item),
-            records,
-            send: v1::Send(send),
-            target,
-        }),
+        Act::Import { keys } => {
+            let (host, at, records) = v1(records);
+            Event::CapturesImported(v1::CapturesImported {
+                at,
+                host,
+                keys: keys.into_iter().map(v1::Key).collect(),
+                records,
+            })
+        }
+        Act::Close { item, rule } => {
+            let (host, at, records) = v1(records);
+            Event::ItemClosed(v1::ItemClosed {
+                at,
+                host,
+                item: v1::Item(item),
+                records,
+                rule: v1::Rule(rule),
+            })
+        }
+        Act::Send { item, send, target } => {
+            let (host, at, records) = v1(records);
+            Event::ItemSent(v1::ItemSent {
+                at,
+                host,
+                item: v1::Item(item),
+                records,
+                send: v1::Send(send),
+                target,
+            })
+        }
         Act::Land {
             item,
             send,
             branch,
             revision,
-        } => Event::SendLanded(v1::SendLanded {
-            at,
-            branch,
-            host,
-            item: v1::Item(item),
-            records,
-            revision,
-            send: v1::Send(send),
-        }),
+        } => {
+            let (host, at, records) = v1(records);
+            Event::SendLanded(v1::SendLanded {
+                at,
+                branch,
+                host,
+                item: v1::Item(item),
+                records,
+                revision,
+                send: v1::Send(send),
+            })
+        }
     }
 }
 
@@ -269,14 +330,14 @@ mod tests {
         }
     }
 
-    /// The drive `local`'s store of the kit's state folder, speaking
-    /// versions 1 and 2, so a test commits a send's read.
+    /// The drive `local`'s store of the kit's state folder, speaking each
+    /// version of the schema, so a test commits a send's read.
     async fn opened(kit: &Kit) -> OpenStore {
         open::open(
             kit.state(),
             &local(),
             None,
-            crate::store::SPEAKS_1_AND_2,
+            crate::store::SPEAKS_EVERY_VERSION,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )
@@ -309,7 +370,7 @@ mod tests {
             let taken = fixture::taken("sluice", "0.97.0", None);
             fixture::take(&store, "deneb", &taken).await;
             let (name, records) = last_records(&store);
-            assert_eq!(name, "v1.CaptureTaken");
+            assert_eq!(name, "v5.CaptureTaken");
             let places: Vec<&str> = records.iter().map(|(place, _)| place.as_str()).collect();
             assert_eq!(
                 places,
@@ -394,7 +455,7 @@ mod tests {
                 .into_iter()
                 .map(|(_, name, _)| name)
                 .collect();
-            assert_eq!(names, ["v1.CaptureTaken", "v2.SendRead"]);
+            assert_eq!(names, ["v5.CaptureTaken", "v2.SendRead"]);
             let (_, _, args) = acts(&store).unwrap().pop().unwrap();
             assert_eq!(args["entry"], 42);
             assert_eq!(args["keys"], serde_json::json!([KEY]));

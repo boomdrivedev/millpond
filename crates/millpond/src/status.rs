@@ -78,7 +78,8 @@ pub fn answer(
 }
 
 /// The store's sync as its health answers it: no backend; or the cloud's
-/// origin and the host it syncs as, whether it is connected, the count of
+/// origin and the host or the principal it syncs as, whether it is
+/// connected, the count of
 /// events waiting on the host's copy, the last error with its time, the
 /// cloud's refusal of its token, and the cloud's refusal of a push.
 pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
@@ -87,6 +88,7 @@ pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
     };
     let (origin, host) = match backend {
         Backend::Cloud { origin, host } => (Some(origin.to_string()), Some(host.clone())),
+        Backend::Given { origin, principal } => (Some(origin.to_string()), Some(principal.clone())),
         Backend::None => (None, None),
     };
     let time = |at: &time::OffsetDateTime| at.format(&Rfc3339).unwrap_or_default();
@@ -168,7 +170,7 @@ mod tests {
 
     #[test]
     fn status_gives_the_position_in_booms_sends() {
-        let scratch = Scratch::speaking(crate::store::SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(crate::store::SPEAKS_EVERY_VERSION);
         let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
         assert_eq!(answer["notes"], json!({"position": 0, "last": null}));
         let read = crate::store::write::SendRead {
@@ -208,7 +210,7 @@ mod tests {
             answer["passed_over"],
             json!([{
                 "seq": 2,
-                "event": "v1.CaptureTaken",
+                "event": "v5.CaptureTaken",
                 "host": "vega",
                 "names": KEY,
                 "why": "its key is held",

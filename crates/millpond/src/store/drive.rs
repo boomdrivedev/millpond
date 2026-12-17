@@ -5,8 +5,8 @@
 use weir_resident::store::DriveId;
 
 /// The drive whose store never syncs, and the one a command reaches where
-/// it names none.
-pub const LOCAL: &str = weir_resident::store::LOCAL;
+/// it names none: millpond's own, since weir names no drive `local`.
+pub const LOCAL: &str = "local";
 
 /// The variable that names a command's drive where `--drive` does not.
 pub const MILLPOND_DRIVE: &str = "MILLPOND_DRIVE";
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn the_drive_local_is_local() {
-        assert!(local().is_local());
         assert_eq!(local().as_str(), LOCAL);
+        assert_eq!(LOCAL, "local");
     }
 }

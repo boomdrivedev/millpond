@@ -4,7 +4,9 @@
 //! keyed `<surface>/<delivery>`
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
 //! the-service-manager-ticks-millpond). The offers are the two examples of
-//! the pinned `v5/CaptureOffered.schema.json`.
+//! the pinned `v5/CaptureOffered.schema.json`, and two more of the
+//! palette's for the new intents that `millpond items` gives
+//! (intent-marks-a-capture-as-a-new-intent).
 
 use std::fs;
 
@@ -302,4 +304,175 @@ fn a_take_before_its_offer_answers_it() {
     let tick = world.json(&["tick", "--drive", "local"], NOW, "");
     assert_eq!(tick["offers"], json!([]), "{tick}");
     assert_eq!(world.events(), ["v5.CaptureTaken", "v5.CaptureOffered"]);
+}
+
+/// The palette's offer of `dlv-5c1e9a3f7b2d4e6a8c0f1b3d5e7a9c24`, marked as
+/// a new intent, at 08:30.
+fn marked() -> Value {
+    json!({
+        "delivery": "dlv-5c1e9a3f7b2d4e6a8c0f1b3d5e7a9c24",
+        "member": "member-7f3a",
+        "surface": "palette",
+        "client": null,
+        "words": "Exports run nightly for every customer",
+        "new_intent": true,
+        "at": "2026-12-15T08:30:00Z",
+    })
+}
+
+/// The palette's offer of `dlv-9d4f2b6a8c1e3f5a7b9d0c2e4f6a8b31`, not
+/// marked, whose words name an intent, at 09:10.
+fn named() -> Value {
+    json!({
+        "delivery": "dlv-9d4f2b6a8c1e3f5a7b9d0c2e4f6a8b31",
+        "member": "member-7f3a",
+        "surface": "palette",
+        "client": null,
+        "words": "/intent Exports run nightly",
+        "new_intent": false,
+        "at": "2026-12-15T09:10:00Z",
+    })
+}
+
+/// The key of the palette's marked offer.
+const MARKED: &str = "palette/dlv-5c1e9a3f7b2d4e6a8c0f1b3d5e7a9c24";
+
+/// The captures that `items`' `new_intents` names, in its order.
+fn new_intents(items: &Value) -> Vec<&str> {
+    items["new_intents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["capture"].as_str().unwrap())
+        .collect()
+}
+
+/// A tick with no policy takes `mcp`'s offer, marked, as one
+/// `v5.CaptureTaken` of its key, closes and sends no item, and runs no
+/// flume. `millpond items` then gives the capture as one new intent, with
+/// its source, its event time and its one signal, and commits nothing
+/// (new-intents, "A marked offer taken", "A tick takes a marked offer with
+/// no policy", "Items asked").
+#[test]
+fn a_marked_offer_is_one_new_intent() {
+    let world = World::new("");
+    world.offer(mcp());
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([MCP]), "{tick}");
+    assert_eq!(tick["closed"], json!([]), "{tick}");
+    assert_eq!(tick["sent"], json!([]), "{tick}");
+    assert!(!world.path("out/flume").exists(), "the tick ran flume");
+    let acts = world.acts();
+    let [(offered, _), (taken, args)] = acts.as_slice() else {
+        panic!("two events: {acts:?}");
+    };
+    assert_eq!(offered, "v5.CaptureOffered");
+    assert_eq!(taken, "v5.CaptureTaken");
+    assert_eq!(args["key"], MCP);
+    let items = world.json(&["items", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(
+        items["new_intents"],
+        json!([{
+            "capture": MCP,
+            "source": "mcp",
+            "event_at": "2026-12-15T09:05:00Z",
+            "signals": [{
+                "signal": format!("{MCP}#1"),
+                "asserted_by": "member-7f3a",
+                "excerpt": "Globex wants orders exported as CSV",
+            }],
+        }]),
+        "{items}"
+    );
+    assert_eq!(world.acts(), acts, "items committed an event");
+}
+
+/// A tick takes `mcp`'s offer and three of the palette's, of which one is
+/// marked. `millpond items` gives the two marked captures by their event
+/// times, the palette's at 08:30 before `mcp`'s at 09:05, and neither of
+/// the palette's offers not marked, one of whose words name an intent.
+/// Status's `unmoved` counts those two under `palette`, beside the marked
+/// one (new-intents, "Two marked offers", "An offer not marked", "Words
+/// that name an intent"; 42).
+#[test]
+fn items_gives_each_marked_offer_oldest_first() {
+    let world = World::new("");
+    for offer in [mcp(), palette(), named(), marked()] {
+        world.offer(offer);
+    }
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["errors"], json!([]), "{tick}");
+    assert_eq!(tick["offers"].as_array().unwrap().len(), 4, "{tick}");
+    let items = world.json(&["items", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(new_intents(&items), [MARKED, MCP], "{items}");
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(
+        status["unmoved"],
+        json!({
+            "mcp": {"count": 1, "oldest": "2026-12-15T09:05:00Z"},
+            "palette": {"count": 3, "oldest": "2026-12-15T08:30:00Z"},
+        }),
+        "{status}"
+    );
+}
+
+/// The settings of the rule `marked`, which matches the stated fact
+/// `new_intent` that is `true` and launches `kind` in `repository` at
+/// normal priority over a ten-minute window, as `family_settings` writes
+/// the family's rule.
+fn marked_settings(kind: &str, repository: &std::path::Path) -> String {
+    format!(
+        r#"[policy]
+host = "{HOST}"
+
+[priorities]
+low = 10
+normal = 20
+elevated = 30
+high = 40
+urgent = 50
+
+[[rules]]
+name = "marked"
+when = {{ fact = "new_intent", is = true }}
+kind = "{kind}"
+repository = "{}"
+priority = "normal"
+window = "*/10 * * * *"
+"#,
+        repository.display()
+    )
+}
+
+/// A keeper's rule that matches the mark joins `mcp`'s marked capture's
+/// signal into the rule's item at the take: `items` lists that item with
+/// that signal, and gives no new intent (new-intents, "A keeper's rule
+/// that matches the mark"; 35, 129).
+#[test]
+fn a_rule_that_matches_the_mark_leaves_no_new_intent() {
+    let world = World::new("");
+    world.set_settings(&marked_settings(
+        "boomdrive-update",
+        &world.path("target-repo"),
+    ));
+    world.offer(mcp());
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([MCP]), "{tick}");
+    assert_eq!(tick["errors"], json!([]), "{tick}");
+    let acts = world.acts();
+    let (name, args) = acts.last().unwrap();
+    assert_eq!(name, "v5.CaptureTaken");
+    let join = &args["join"];
+    assert_eq!(join["signal"], format!("{MCP}#1"), "{args}");
+    assert_eq!(join["rule"], "marked", "{args}");
+    let item = join["item"].as_str().unwrap();
+    assert!(item.starts_with("marked-"), "{item}");
+    let items = world.json(&["items", "--drive", "local", "--json"], NOW, "");
+    let listed = items["items"].as_array().unwrap();
+    let [listed] = listed.as_slice() else {
+        panic!("one item: {items}");
+    };
+    assert_eq!(listed["item"], item, "{items}");
+    assert_eq!(listed["signals"], json!([format!("{MCP}#1")]), "{items}");
+    assert_eq!(items["new_intents"], json!([]), "{items}");
 }

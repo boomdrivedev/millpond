@@ -1,6 +1,8 @@
 //! A scratch world for the binary: a host's configuration and folders of
 //! its own, the drive `local`'s store among them, a fake flume, a fake
-//! sluice and a fake boom, and a clock fixed by `MILLPOND_NOW`.
+//! sluice and a fake boom, and a clock fixed by `MILLPOND_NOW`. An offer
+//! of a member's words, which the cloud writes and millpond never does, is
+//! committed to the store by the world itself.
 
 #![allow(dead_code)]
 
@@ -9,6 +11,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use millpond::events::Event;
 use millpond::store::drive::local;
 use millpond::store::open::{Accounts, Stores};
 use serde_json::Value;
@@ -267,6 +270,18 @@ fi
             let read = stores.read(&local()).unwrap();
             read.inbox.files().get(path).cloned()
         })
+    }
+
+    /// Commits one `v5.CaptureOffered` of `args` to the drive `local`'s
+    /// store, as the cloud writes it for the member: a store with no
+    /// principal checks no maker.
+    pub fn offer(&self, args: Value) {
+        self.with_stores(|stores| {
+            let held = stores.hold(&local()).unwrap();
+            held.commit(Event::read("v5.CaptureOffered", args).unwrap())
+                .unwrap();
+            held.shut();
+        });
     }
 
     /// The names of the drive `local`'s events, in the store's order.

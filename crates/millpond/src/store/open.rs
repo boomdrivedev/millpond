@@ -26,7 +26,7 @@ use weir_resident::sync::{Attached, AttachedTokens};
 
 use super::drive::LOCAL;
 use super::{MAKERS, SPOKEN};
-use crate::events::{self, v1, v2};
+use crate::events::{self, v1, v2, v3, v4, v5};
 use crate::host::xdg;
 
 /// The store's name: a drive's store is `millpond_<drive>`.
@@ -212,6 +212,11 @@ pub fn schema() -> SchemaBuilder {
         .materialize::<v1::SendLanded, _>(|e, c| act("v1.SendLanded", &e, c))
         .materialize::<v1::SettingsSet, _>(|e, c| act("v1.SettingsSet", &e, c))
         .materialize::<v2::SendRead, _>(|e, c| act("v2.SendRead", &e, c))
+        .materialize::<v3::CaptureRead, _>(|e, c| act("v3.CaptureRead", &e, c))
+        .materialize::<v3::CursorMoved, _>(|e, c| act("v3.CursorMoved", &e, c))
+        .materialize::<v4::ItemHanded, _>(|e, c| act("v4.ItemHanded", &e, c))
+        .materialize::<v5::CaptureOffered, _>(|e, c| act("v5.CaptureOffered", &e, c))
+        .materialize::<v5::CaptureTaken, _>(|e, c| act("v5.CaptureTaken", &e, c))
 }
 
 /// The build that fills each store's tables on this host: the revision
@@ -388,11 +393,13 @@ pub(crate) mod tests {
     }
 
     /// The first example of the schema's file of the event `name`,
-    /// `v<N>.<Name>`, read as the event.
+    /// `v<N>.<Name>`, in the pinned published copy, read as the event. It
+    /// reads the copy, so it fails outside the devenv shell.
     pub(crate) fn example(name: &str) -> EventInput {
         let (version, event) = name.split_once('.').unwrap();
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("../../schema/{version}/{event}.schema.json"));
+        let path = crate::store::check::schema()
+            .unwrap_or_else(|why| panic!("{why}"))
+            .join(format!("{version}/{event}.schema.json"));
         let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         Event::read(name, file["examples"][0].clone())
             .unwrap()

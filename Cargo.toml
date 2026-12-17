@@ -26,12 +26,12 @@ weir-pack = { git = "https://github.com/boomdrivedev/weir", rev = "7f6a346758ada
 # millpond's store for each drive, opened through weir's one way for a tool
 # to open its store for a drive
 # (a-tool-opens-its-store-for-a-drive-through-weir-resident), and the check
-# that the store's committed Rust is what weir's generator writes from
-# `schema/`, with no weir binary and no Node.
+# that the store's committed Rust is what weir's generator writes from the
+# published schemas the devenv shell pins, with no weir binary and no Node.
 weir-resident = { git = "https://github.com/boomdrivedev/weir", rev = "7f6a346758adae3d8d240290686a8fac5033e883" }
 weir-schema = { git = "https://github.com/boomdrivedev/weir", rev = "7f6a346758adae3d8d240290686a8fac5033e883" }
 # weir's one check of an event against the file of its version, which the
-# Rust that weir writes from `schema/` calls.
+# Rust that weir writes from the store's schema calls.
 weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "7f6a346758adae3d8d240290686a8fac5033e883" }
 # A host's attachment to the cloud: the accounts' host.toml, which names
 # the drives whose stores sync, and the host's key the sync's tokens are

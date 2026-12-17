@@ -1,6 +1,8 @@
 //! millpond's store for each drive, `millpond_<drive>`: the events of its
-//! schema, `schema/` of the repository, as weir's generator writes them in
-//! Rust (each-stores-events-have-one-schema-and-one-generator).
+//! schema, `stores/millpond/` of the published schemas the devenv shell
+//! pins, as weir's generator writes them in Rust
+//! (each-stores-events-have-one-schema-and-one-generator,
+//! a-tool-builds-each-schema-only-from-its-pinned-set).
 
 pub mod drive;
 #[cfg(test)]
@@ -111,10 +113,11 @@ mod spoken {
 #[path = "../../examples/schema-generated/check.rs"]
 mod check;
 
-/// The generated events are what weir's generator writes from the schema,
-/// decided by the one check `millpond:schema-generated` runs in the gate,
-/// which this test takes from the example's own file
-/// (each-stores-events-have-one-schema-and-one-generator).
+/// The generated events are what weir's generator writes from the pinned
+/// published copy, decided by the one check `millpond:schema-generated`
+/// runs in the gate, which this test takes from the example's own file
+/// (each-stores-events-have-one-schema-and-one-generator). It reads the
+/// copy, so it fails outside the devenv shell.
 #[cfg(test)]
 mod generated {
     use std::path::Path;
@@ -122,7 +125,8 @@ mod generated {
     use super::check;
 
     fn differences(rust: &Path) -> Vec<String> {
-        check::differences(&check::schema(), rust).unwrap_or_else(|why| panic!("{why}"))
+        let schema = check::schema().unwrap_or_else(|why| panic!("{why}"));
+        check::differences(&schema, rust).unwrap_or_else(|why| panic!("{why}"))
     }
 
     #[test]
@@ -133,8 +137,9 @@ mod generated {
         // A copy with one byte of version 1's file changed is named, by
         // that file alone.
         let copy = tempfile::TempDir::new().unwrap();
-        for name in ["mod.rs", "v1.rs", "v2.rs"] {
-            std::fs::copy(generated.join(name), copy.path().join(name)).unwrap();
+        for entry in std::fs::read_dir(&generated).unwrap() {
+            let path = entry.unwrap().path();
+            std::fs::copy(&path, copy.path().join(path.file_name().unwrap())).unwrap();
         }
         let mut bytes = std::fs::read(copy.path().join("v1.rs")).unwrap();
         let last = bytes.len() - 1;

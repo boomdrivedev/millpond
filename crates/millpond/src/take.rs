@@ -115,9 +115,8 @@ impl Taker<'_> {
         )
     }
 
-    /// Takes `lines` through the drive's store and this host's bank, the
-    /// keys the head holds before the take held, the policy of the
-    /// settings at that head read in each capture's write where it stands.
+    /// Takes `lines` through the drive's store, held for the take alone,
+    /// as [`Taker::take_lines_in`] takes them.
     pub fn take_lines(
         &self,
         lines: &[String],
@@ -125,6 +124,22 @@ impl Taker<'_> {
         came_in: CameIn,
     ) -> Result<Report, String> {
         let held = self.stores.hold(&self.inbox.drive)?;
+        let report = self.take_lines_in(&held, lines, raw_dir, came_in);
+        held.shut();
+        report
+    }
+
+    /// Takes `lines` through the drive's store `held`, which the caller
+    /// holds and shuts, and this host's bank, the keys the head holds
+    /// before the take held, the policy of the settings at that head read
+    /// in each capture's write where it stands.
+    pub fn take_lines_in<L: AsRef<str>>(
+        &self,
+        held: &Held,
+        lines: &[L],
+        raw_dir: Option<&Path>,
+        came_in: CameIn,
+    ) -> Result<Report, String> {
         let head = held.read()?;
         let settings = Settings::read(head.settings.as_ref().map(|r| r.text.as_str()))?;
         let adapter = match &came_in {
@@ -132,7 +147,7 @@ impl Taker<'_> {
             _ => None,
         };
         let mut inbox = StoreInbox {
-            held: &held,
+            held,
             keys: head.inbox.keys().cloned().collect(),
             machine: self.machine,
             adapter,
@@ -142,9 +157,7 @@ impl Taker<'_> {
         };
         let limit = self.limit.unwrap_or(settings.limit);
         let how = take_with(&settings, self.machine, limit, came_in)?;
-        let report = take(lines, raw_dir, &how, &mut inbox, &mut bank);
-        held.shut();
-        Ok(report)
+        Ok(take(lines, raw_dir, &how, &mut inbox, &mut bank))
     }
 
     /// The import of `lines` as one event, formed and checked at the head:

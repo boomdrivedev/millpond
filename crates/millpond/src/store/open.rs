@@ -412,6 +412,7 @@ pub(crate) mod tests {
                 .map(|id| weir_attach::Drive {
                     id: (*id).to_string(),
                     name: None,
+                    stores: vec![STORE.to_string()],
                 })
                 .collect(),
             tools: Default::default(),

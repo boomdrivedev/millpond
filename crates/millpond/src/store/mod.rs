@@ -12,31 +12,32 @@ pub mod open;
 pub mod read;
 pub mod write;
 
-/// The versions of millpond's store that the cloud speaks, each one of
-/// [`crate::events::VERSIONS`], listed apart from the versions the schema holds:
-/// a version the tree holds is listed here only once boomdrive-cloud's pin
-/// of the store on main marks it spoken, so millpond commits no event the
-/// cloud would refuse
-/// (each-tool-offers-only-schema-versions-the-cloud-speaks,
-/// a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
-/// Version 2, a send of Boom's read, is in the schema and its Rust, and
-/// weir refuses its event, so no store moves millpond's position in Boom's
-/// sends, until the cloud marks it and it is listed here.
-pub const SPOKEN: &[u32] = &[1];
+/// The versions of millpond's store that millpond speaks, each one of
+/// [`crate::events::VERSIONS`] that the pinned published copy's
+/// `marks.json` marks stable, listed apart from the versions the copy
+/// holds, so millpond commits no event the cloud would refuse
+/// (each-tool-offers-only-schema-versions-the-cloud-speaks). Version 2, a
+/// send of Boom's read, is in the copy and its Rust, and weir refuses its
+/// event, so no store moves millpond's position in Boom's sends, until the
+/// note intake's own change lists it. Versions 3 and 4 hold events millpond
+/// does not write.
+pub const SPOKEN: &[u32] = &[1, 5];
 
 /// Each event that names its maker, `v<N>.<Name>`, with the field that
-/// names it: none, since a host makes every event of millpond's and no
-/// event names a member.
-pub const MAKERS: &[(&str, &str)] = &[];
+/// names it, as the cloud's definition names them: `v5.CaptureOffered`,
+/// whose `member` names its maker. millpond never commits it; a host
+/// makes every event that millpond commits.
+pub const MAKERS: &[(&str, &str)] = &[("v5.CaptureOffered", "member")];
 
-/// A store that speaks versions 1 and 2, each a unit test commits,
-/// whatever [`SPOKEN`] lists.
+/// A store that speaks each version of [`crate::events::VERSIONS`], so a
+/// unit test commits any event's example, whatever [`SPOKEN`] lists.
 #[cfg(test)]
-pub(crate) const SPEAKS_1_AND_2: weir_resident::check::Spoken = weir_resident::check::Spoken {
-    versions: &[1, 2],
-    check: crate::events::check,
-    makers: MAKERS,
-};
+pub(crate) const SPEAKS_EVERY_VERSION: weir_resident::check::Spoken =
+    weir_resident::check::Spoken {
+        versions: crate::events::VERSIONS,
+        check: crate::events::check,
+        makers: MAKERS,
+    };
 
 /// A scratch state folder and runtime for a unit test of the crate's
 /// synchronous code over a store, which blocks on the runtime from the
@@ -93,18 +94,30 @@ mod spoken {
     use super::*;
     use crate::events;
 
+    /// Each version [`SPOKEN`] lists is one the pinned copy holds, and its
+    /// `marks.json` marks it stable
+    /// (each-tool-offers-only-schema-versions-the-cloud-speaks). It reads
+    /// the copy, so it fails outside the devenv shell.
     #[test]
     fn each_spoken_version_is_one_the_schema_holds() {
-        assert_eq!(events::VERSIONS, [1, 2]);
-        assert_eq!(SPOKEN, [1]);
+        assert_eq!(events::VERSIONS, [1, 2, 3, 4, 5]);
+        assert_eq!(SPOKEN, [1, 5]);
+        let schema = super::check::schema().unwrap_or_else(|why| panic!("{why}"));
+        let marks: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(schema.join("marks.json")).unwrap()).unwrap();
         for spoken in SPOKEN {
             assert!(
                 events::VERSIONS.contains(spoken),
                 "version {spoken} is spoken but the schema holds {:?}",
                 events::VERSIONS
             );
+            let mark = marks
+                .iter()
+                .find(|mark| mark["version"] == *spoken)
+                .unwrap_or_else(|| panic!("marks.json marks no version {spoken}"));
+            assert_eq!(mark["mark"], "stable", "version {spoken}: {mark}");
         }
-        assert!(MAKERS.is_empty());
+        assert_eq!(MAKERS, [("v5.CaptureOffered", "member")]);
     }
 }
 

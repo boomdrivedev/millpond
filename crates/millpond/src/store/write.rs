@@ -269,14 +269,14 @@ mod tests {
         }
     }
 
-    /// The drive `local`'s store of the kit's state folder, speaking
-    /// versions 1 and 2, so a test commits a send's read.
+    /// The drive `local`'s store of the kit's state folder, speaking each
+    /// version of the schema, so a test commits a send's read.
     async fn opened(kit: &Kit) -> OpenStore {
         open::open(
             kit.state(),
             &local(),
             None,
-            crate::store::SPEAKS_1_AND_2,
+            crate::store::SPEAKS_EVERY_VERSION,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )

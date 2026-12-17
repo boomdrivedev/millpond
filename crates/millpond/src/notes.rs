@@ -556,7 +556,7 @@ mod tests {
     use super::*;
     use crate::bank::FolderBank;
     use crate::store::drive::local;
-    use crate::store::{Scratch, SPEAKS_1_AND_2};
+    use crate::store::{Scratch, SPEAKS_EVERY_VERSION};
 
     /// The design's answer: one send of the entry 42 by chuck, its one note
     /// on paragraph 2 of `capture-design@5d1e09a2b3c4`, which no
@@ -752,7 +752,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_of_two_notes_is_one_commit() {
-        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
         set_settings(&scratch, NOTES);
         let send = send_of(
             42,
@@ -800,7 +800,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_of_notes_all_left_moves_the_position() {
-        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
         let send = send_of(
             57,
             vec![
@@ -819,7 +819,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_at_the_position_writes_nothing() {
-        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         take_into(&scratch, &send).unwrap().unwrap();
         assert_eq!(scratch.events(), ["v1.CaptureTaken", "v2.SendRead"]);
@@ -831,7 +831,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_with_a_refused_note_commits_nothing() {
-        let scratch = Scratch::speaking(SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
         let mut refused = note("0b1c2d3e4f5a", "capture-plan", None);
         refused.words = String::new();
         let send = send_of(

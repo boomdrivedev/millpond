@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn status_gives_the_position_in_booms_sends() {
-        let scratch = Scratch::speaking(crate::store::SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(crate::store::SPEAKS_EVERY_VERSION);
         let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
         assert_eq!(answer["notes"], json!({"position": 0, "last": null}));
         let read = crate::store::write::SendRead {

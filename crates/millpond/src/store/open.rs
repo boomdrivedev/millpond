@@ -371,10 +371,10 @@ pub(crate) mod tests {
     use super::*;
     use crate::events::Event;
     use crate::store::drive::{local, LOCAL};
-    use crate::store::SPEAKS_1_AND_2;
+    use crate::store::SPEAKS_EVERY_VERSION;
 
-    /// The drive's store of the kit's state folder, speaking versions 1 and
-    /// 2, so a test commits each event of the schema.
+    /// The drive's store of the kit's state folder, speaking each version
+    /// of the schema, so a test commits any of its events.
     pub(crate) async fn opened(
         kit: &Kit,
         drive: &DriveId,
@@ -384,7 +384,7 @@ pub(crate) mod tests {
             kit.state(),
             drive,
             attached,
-            SPEAKS_1_AND_2,
+            SPEAKS_EVERY_VERSION,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )

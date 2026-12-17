@@ -166,7 +166,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     at: text(args, "at"),
                 });
             }
-            "v1.CaptureTaken" => {
+            "v1.CaptureTaken" | "v5.CaptureTaken" => {
                 let key = text(args, "key");
                 if laid.holds(&key) {
                     let over = passed(key, "its key is held".into());

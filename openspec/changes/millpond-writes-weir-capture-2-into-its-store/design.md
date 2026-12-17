@@ -23,6 +23,12 @@ The test targets did not build, since the library did not. weir's pack,
 which `tests/end_to_end/pack.rs` runs, now writes `weir-capture/2` in
 each case.
 
+weir's take at `7f6a3467` keeps no rule's wait in the inbox's layout:
+`InboxAt::take` refuses a `Taken` handed with a rule's wait, naming
+`wait`. It refuses a capture that answers a wait, naming `wait_signal`,
+and a rule's move of any signal but the capture's own `<key>#1`. weir's
+`src/tests/rules.rs` holds it to each refusal.
+
 `boomdrivedev/schemas` holds `stores/millpond/` with versions 1 to 5 and
 `marks.json`. `c2cb046e` first holds version 5 and marks it beta.
 `ac3cdcf1`, which production speaks, marks versions 1 to 5 stable. Its
@@ -38,6 +44,8 @@ through `WEIR_PUBLISHED_SCHEMAS`.
 
 - Each take is one `v5.CaptureTaken`, formed from what weir's take
   hands, with no field formed by millpond's own rule.
+- A rule's wait is millpond's own row, which the take's event names in
+  the one write of the capture and its own signal.
 - No code of millpond's reads `v1.CaptureTaken` or `weir-capture/1`.
 - Each other behavior of millpond stays as its specs give it, through
   weir's move.
@@ -45,6 +53,7 @@ through `WEIR_PUBLISHED_SCHEMAS`.
 **Non-Goals:**
 
 - Using the wait that the event holds. See proposal.md, Out of scope.
+- Taking a capture that answers a wait (decision 4).
 - Taking weir's data folder for millpond's stores (decision 6).
 
 ## Decisions
@@ -100,16 +109,33 @@ Listing it turns on the reading of Boom's sends, which is the note
 intake's own change. The unit tests' store speaks each version that
 `events::VERSIONS` holds, so a test commits any event's example.
 
-### 4. The take's event is formed from weir's take
+### 4. The take's event is formed from weir's take, and the wait is millpond's row
 
 `take::act` makes the act of a take from what weir's `Taken` hands:
 
 - `join`: where the rule's move is a join, the move's own signal, its
-  item and its rule. The signal is the capture's own `<key>#1`, or, for
-  a capture that answers a wait, the signal that waits. millpond no
-  longer forms `<key>#1` itself.
+  item and its rule. millpond forms no `<key>#1` itself.
 - `wait`: weir's `rule_wait`, its signal, its rule and its `until`.
-- `answers`: the capture's `wait`, its rule and its signal.
+- `answers`: null.
+
+weir's take keeps no rule's wait in the inbox's layout, and millpond
+keeps the wait as its own row
+(`a-rules-soak-waits-as-a-row-in-millpond@e248caaace2b`). So
+`take::write_of` hands weir's take the capture with its `rule_wait`
+taken off, and the store's inbox, the inbox of Boom's sends and the
+store's fixtures each take through it. A soak not yet passed lands the
+capture and its own signal with no move, and the one write that carries
+them is the `v5.CaptureTaken` that names the wait
+(`a-capture-its-own-signal-and-a-rules-move-land-in-one-write@52c1b4ad9c93`).
+boomdrive-design ruled this on 2026-12-17.
+
+A capture that answers a wait is not this change's work. Moving the
+signal that a capture answers is weir's take's, and millpond does not
+stand in for it (`a-rule-two-tools-apply-has-one-owner@9141538ac2c2`).
+Two units are queued for it, in order:
+`weirs-take-moves-the-signal-a-capture-answers` in weir, then
+`a-capture-that-answers-a-soak-is-read-by-its-rule-alone` in millpond.
+An offer that answers a wait reaches weir's take, which refuses it.
 
 `store::write` commits that act as `v5.CaptureTaken`. Each version's
 generated Rust has its own records type, so `records` yields each
@@ -183,6 +209,10 @@ each store's place in a change about a record's format.
 
 ## Risks / Trade-offs
 
+- [A signal that waits on a rule counts among the unmoved in status] →
+  The count that leaves it out is the row change's (proposal.md, Out of
+  scope). The event names each wait, so that change reads them from the
+  store.
 - [The test targets break in ways the probe build could not show] →
   The tasks fix the library first, then each test target in turn, and
   each task names the test that shows it fixed.

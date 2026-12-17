@@ -134,10 +134,7 @@ pub fn act(taken: &Taken) -> Act {
 /// Takes `taken` into `store` as `host`'s act, through the store's write.
 pub async fn take(store: &OpenStore, host: &str, taken: &Taken) {
     write::write(store, host, &taken.capture.taken_at, |head| {
-        let write = head
-            .inbox
-            .take(taken)
-            .map_err(|refused| refused.to_string())?;
+        let write = crate::take::write_of(&head.inbox, taken)?;
         Ok((
             Some(Formed {
                 act: act(taken),
@@ -231,7 +228,7 @@ impl Host {
         let taken = taken_on(self.name, name, version, policy, at);
         let taken_at = taken.capture.taken_at.clone();
         self.act(&taken_at, act(&taken), |head| {
-            head.take(&taken).map_err(|refused| refused.to_string())
+            crate::take::write_of(head, &taken)
         })
     }
 

@@ -4,9 +4,7 @@
 
 A closed item of a rule that names a place kind and no repository SHALL
 not be sent: the tick SHALL ask flume nothing for it and record no send,
-and the item SHALL stay closed with no send, until millpond sends such
-an item to each repository its releases are offered to
-(`a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases`).
+and the item SHALL stay closed with no send.
 
 #### Scenario: A rule of kind update that names no repository
 

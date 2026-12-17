@@ -109,14 +109,14 @@ the store SHALL hold nothing of that commit
 
 ## ADDED Requirements
 
-### Requirement: A capture is taken as version 5 with its wait and its answer
+### Requirement: A capture is taken as version 5 with its wait
 
-Each take SHALL be committed as one `v5.CaptureTaken`: its key, the host,
-when, the adapter that offered it or none for the intake, its rule's
-join, the rule's wait that the take handed, the wait that the capture
-answers, and its records, the capture's record `weir-capture/2`. Each of
-the join, the wait and the answer SHALL be null where the take holds
-none. millpond SHALL write no `v1.CaptureTaken` (13, 127;
+Each take SHALL be one `v5.CaptureTaken`, in the one write of the
+capture and its own signal: its key, host, time and adapter, its rule's
+join, the rule's wait that the take handed, and its records, the
+capture's record `weir-capture/2`. The join and the wait SHALL be null
+where the take holds none, and `answers` SHALL be null. millpond SHALL
+write no `v1.CaptureTaken` (13, 127;
 `a-rules-soak-waits-as-a-row-in-millpond`).
 
 #### Scenario: A take with no rule
@@ -131,13 +131,8 @@ none. millpond SHALL write no `v1.CaptureTaken` (13, 127;
 
 #### Scenario: A take whose rule waits
 
-- **WHEN** the rule `point-releases` waits on `release/npm/zod/3.23.10#1` until `2026-12-15T09:00:00Z`
-- **THEN** the capture's `v5.CaptureTaken` names that wait, its `join` and `answers` are null, and its records hold no move
-
-#### Scenario: A take that answers a wait
-
-- **WHEN** the capture `release/npm/zod/3.23.10/point-releases/20261214T090000Z` answers the wait of `point-releases` on `release/npm/zod/3.23.10#1`, and the rule's match now holds
-- **THEN** its `v5.CaptureTaken` answers that rule and that signal, joins `release/npm/zod/3.23.10#1` into the rule's item, and its `capture.rec` names `wait_rule` and `wait_signal`
+- **WHEN** the rule `point-releases` waits on `release/npm/zod/3.23.10#1`, holding at `2026-12-15T09:00:00Z`
+- **THEN** one write commits the capture's `v5.CaptureTaken`, which names that wait and carries the capture's record and its own signal and no move, and its `join` and `answers` are null
 
 ### Requirement: The read lays no capture of an earlier version or format
 

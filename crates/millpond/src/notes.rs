@@ -402,10 +402,7 @@ impl TakeInbox for SendInbox<'_> {
         if self.laid.holds(&taken.capture.key) {
             return Ok(Wrote::Held);
         }
-        let write = self
-            .laid
-            .take(taken)
-            .map_err(|refused| Refusal(refused.to_string()))?;
+        let write = crate::take::write_of(&self.laid, taken).map_err(Refusal)?;
         let next = self
             .laid
             .check(&write)

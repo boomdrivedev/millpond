@@ -78,7 +78,8 @@ pub fn answer(
 }
 
 /// The store's sync as its health answers it: no backend; or the cloud's
-/// origin and the host it syncs as, whether it is connected, the count of
+/// origin and the host or the principal it syncs as, whether it is
+/// connected, the count of
 /// events waiting on the host's copy, the last error with its time, the
 /// cloud's refusal of its token, and the cloud's refusal of a push.
 pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
@@ -87,6 +88,7 @@ pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
     };
     let (origin, host) = match backend {
         Backend::Cloud { origin, host } => (Some(origin.to_string()), Some(host.clone())),
+        Backend::Given { origin, principal } => (Some(origin.to_string()), Some(principal.clone())),
         Backend::None => (None, None),
     };
     let time = |at: &time::OffsetDateTime| at.format(&Rfc3339).unwrap_or_default();

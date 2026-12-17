@@ -254,7 +254,10 @@ fn close_due(
 /// first, the store let go while flume launches, then the send formed
 /// again at the head and recorded as one event, so no send is recorded
 /// before its place holds the brief. An item of a person's turn stays
-/// proposed, for a person to send.
+/// proposed, for a person to send, and an item of a rule whose kind names
+/// no repository is passed over, until millpond sends it to each
+/// repository its releases are offered to
+/// (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases).
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
@@ -280,7 +283,11 @@ fn send_closed(
         let Some(rule) = keeper.rule(rule_name) else {
             continue;
         };
-        let RuleOutcome::Launch { kind, repository } = &rule.outcome else {
+        let RuleOutcome::Launch {
+            kind,
+            repository: Some(repository),
+        } = &rule.outcome
+        else {
             continue;
         };
         let Some(priority) = rule

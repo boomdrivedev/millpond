@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use livestore_schema::query_builder::OnConflict;
-use livestore_schema::{Column, MaterializeContext, MaterializeError, Schema, SqlStatement, Table};
+use livestore_schema::{
+    Column, MaterializeContext, MaterializeError, Schema, SchemaBuilder, SqlStatement, Table,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::runtime::Handle;
@@ -19,9 +21,10 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{CallLabels, HostKey, KeyError, KeyName, KeyStore};
 use weir_resident::check::Spoken;
-use weir_resident::store::{DriveId, OpenError, OpenStore, Opening, STORES};
+use weir_resident::store::{Build, DriveId, Folders, OpenError, OpenStore, Opening, STORES};
 use weir_resident::sync::{Attached, AttachedTokens};
 
+use super::drive::LOCAL;
 use super::{MAKERS, SPOKEN};
 use crate::events::{self, v1, v2};
 use crate::host::xdg;
@@ -124,7 +127,7 @@ impl Accounts {
     /// the order of their folders' names, that reads and names it; none
     /// for the drive `local`, or where none names it.
     pub fn naming(&self, drive: &DriveId) -> Option<PathBuf> {
-        if drive.is_local() {
+        if drive.as_str() == LOCAL {
             return None;
         }
         let mut folders: Vec<PathBuf> = std::fs::read_dir(&self.folder)
@@ -192,10 +195,11 @@ fn act<E: Serialize>(
         .map_err(|e| MaterializeError::Other(e.to_string()))
 }
 
-/// The store's LiveStore schema: its one table, `acts`, and the
-/// materializer of each event, which writes the event's row
-/// (tables-are-livestores-wherever-they-are-read).
-pub fn schema() -> Arc<Schema> {
+/// The store's LiveStore schema, not yet built: its one table, `acts`,
+/// and the materializer of each event, which writes the event's row
+/// (tables-are-livestores-wherever-they-are-read). weir adds the table
+/// that names the build at each opening, and builds it.
+pub fn schema() -> SchemaBuilder {
     Schema::builder()
         .table(ACTS.clone())
         .materialize::<v1::CaptureTaken, _>(|e, c| act("v1.CaptureTaken", &e, c))
@@ -205,13 +209,34 @@ pub fn schema() -> Arc<Schema> {
         .materialize::<v1::SendLanded, _>(|e, c| act("v1.SendLanded", &e, c))
         .materialize::<v1::SettingsSet, _>(|e, c| act("v1.SettingsSet", &e, c))
         .materialize::<v2::SendRead, _>(|e, c| act("v2.SendRead", &e, c))
-        .build()
+}
+
+/// The build that fills each store's tables on this host: the revision
+/// and the build that `build.rs` names for `millpond --version`, so a
+/// host's first opening after a release builds its tables again from the
+/// store's own log
+/// (every-copy-of-a-stores-tables-names-the-build-that-filled-them,
+/// a-build-names-its-revision-and-takes-nothing-from-outside-its-tree).
+pub fn build() -> Build {
+    Build::new(env!("MILLPOND_REVISION"), env!("MILLPOND_BUILD"))
+}
+
+/// The folders millpond gives weir at each opening: its state folder
+/// `state` as both its data folder and its state folder, so each store
+/// lies in `stores/` of the state folder whatever its backend.
+/// `a-history-that-only-its-host-holds-lives-in-the-data-folder` binds
+/// flume, sluice, timber and weir, and not millpond.
+pub fn folders(state: &Path) -> Folders {
+    Folders {
+        data: state.to_path_buf(),
+        state: state.to_path_buf(),
+    }
 }
 
 /// Opens the drive's store, `stores/millpond_<drive>/` of `state`, through
 /// weir-resident on the current runtime, speaking `spoken` with
-/// [`schema`], attached through `attached` where a `host.toml` names the
-/// drive, and with no backend otherwise. Its end runs on `tasks`, when
+/// [`schema`] and [`build`], attached through `attached` where a
+/// `host.toml` names the drive, and with no backend otherwise. Its end runs on `tasks`, when
 /// `stop` is cancelled or the store is shut.
 pub async fn open(
     state: &Path,
@@ -221,7 +246,14 @@ pub async fn open(
     tasks: &TaskTracker,
     stop: CancellationToken,
 ) -> Result<OpenStore, OpenError> {
-    let mut opening = Opening::new(state, STORE, drive.as_str(), schema(), spoken);
+    let mut opening = Opening::new(
+        &folders(state),
+        STORE,
+        drive.as_str(),
+        schema(),
+        spoken,
+        build(),
+    );
     opening.attached = attached;
     weir_resident::store::open(opening, tasks, stop).await
 }

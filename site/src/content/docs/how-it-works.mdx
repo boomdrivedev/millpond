@@ -185,6 +185,12 @@ fails to take, such as one its bank refuses, stops no other. The tick
 names it in its errors, and it waits for the next tick.
 `millpond status` gives each offer that waits, and takes none.
 
+The store keeps each offer in its table `offers`. Each key,
+`<surface>/<delivery>`, has one row, the first offer's. The row names
+the take that answered it: the key taken, the host that took it and
+when. That take can come before the offer, when a caller lands a line
+under the key first. An offer waits while its row names no take.
+
 ## Reading
 
 A release is its own excerpt: its notes are the excerpt, and its signal

@@ -284,6 +284,19 @@ fi
         });
     }
 
+    /// Each event of the drive `local`'s store, in the store's order, by
+    /// its name, with its arguments.
+    pub fn acts(&self) -> Vec<(String, Value)> {
+        self.with_stores(|stores| {
+            let held = stores.hold(&local()).unwrap();
+            let acts = held.acts().unwrap();
+            held.shut();
+            acts.into_iter()
+                .map(|(_, name, args)| (name, args))
+                .collect()
+        })
+    }
+
     /// The names of the drive `local`'s events, in the store's order.
     pub fn events(&self) -> Vec<String> {
         self.with_stores(|stores| {

@@ -330,7 +330,7 @@ fn a_level_with_no_number_refuses_the_policy() {
     assert_eq!(status["unmoved"]["release"]["count"], 1);
     assert_eq!(
         world.json(&["items"], LANDED_AT, ""),
-        serde_json::json!({"drive": "local", "items": []})
+        serde_json::json!({"drive": "local", "items": [], "new_intents": []})
     );
 }
 
@@ -388,7 +388,7 @@ fn a_landed_release_reads_back_in_items_and_status() {
     assert!(store.is_dir(), "{}", store.display());
     assert_eq!(
         world.json(&["items", "--json"], LANDED_AT, ""),
-        serde_json::json!({"drive": "local", "items": []})
+        serde_json::json!({"drive": "local", "items": [], "new_intents": []})
     );
     let status = world.json(&["status", "--json"], LANDED_AT, "");
     assert_eq!(status["drive"], "local");

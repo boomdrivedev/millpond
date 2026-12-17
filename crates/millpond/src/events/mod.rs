@@ -1,9 +1,12 @@
-// Written by `weir schema gen` from versions 1 and 2 of the store's schema. Do not edit it by hand.
+// Written by `weir schema gen` from versions 1, 2, 3, 4 and 5 of the store's schema. Do not edit it by hand.
 #![allow(dead_code, missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 pub mod v1;
 pub mod v2;
+pub mod v3;
+pub mod v4;
+pub mod v5;
 /// The number of each version of the schema, in order.
-pub const VERSIONS: &[u32] = &[1, 2];
+pub const VERSIONS: &[u32] = &[1, 2, 3, 4, 5];
 /// The name `v<N>.<Name>` of each event or body, by version and
 /// then by name.
 pub const NAMES: &[&str] = &[
@@ -14,9 +17,20 @@ pub const NAMES: &[&str] = &[
     "v1.SendLanded",
     "v1.SettingsSet",
     "v2.SendRead",
+    "v3.CaptureRead",
+    "v3.CursorMoved",
+    "v4.ItemHanded",
+    "v5.CaptureOffered",
+    "v5.CaptureTaken",
 ];
 /// The text of each version's files.
-const SCHEMA: &[::weir_instance::Version<'static>] = &[v1::SCHEMA, v2::SCHEMA];
+const SCHEMA: &[::weir_instance::Version<'static>] = &[
+    v1::SCHEMA,
+    v2::SCHEMA,
+    v3::SCHEMA,
+    v4::SCHEMA,
+    v5::SCHEMA,
+];
 /// Holds `args` to the file of `name`, `v<N>.<Name>`, as weir's one
 /// check does: every limit and format of the file, with the
 /// version's own shared definitions, fetching nothing.
@@ -37,6 +51,11 @@ pub enum Event {
     SendLanded(v1::SendLanded),
     SettingsSet(v1::SettingsSet),
     SendRead(v2::SendRead),
+    CaptureRead(v3::CaptureRead),
+    CursorMoved(v3::CursorMoved),
+    ItemHanded(v4::ItemHanded),
+    CaptureOffered(v5::CaptureOffered),
+    V5CaptureTaken(v5::CaptureTaken),
 }
 impl ::std::convert::From<v1::CaptureTaken> for Event {
     fn from(event: v1::CaptureTaken) -> Self {
@@ -73,6 +92,31 @@ impl ::std::convert::From<v2::SendRead> for Event {
         Event::SendRead(event)
     }
 }
+impl ::std::convert::From<v3::CaptureRead> for Event {
+    fn from(event: v3::CaptureRead) -> Self {
+        Event::CaptureRead(event)
+    }
+}
+impl ::std::convert::From<v3::CursorMoved> for Event {
+    fn from(event: v3::CursorMoved) -> Self {
+        Event::CursorMoved(event)
+    }
+}
+impl ::std::convert::From<v4::ItemHanded> for Event {
+    fn from(event: v4::ItemHanded) -> Self {
+        Event::ItemHanded(event)
+    }
+}
+impl ::std::convert::From<v5::CaptureOffered> for Event {
+    fn from(event: v5::CaptureOffered) -> Self {
+        Event::CaptureOffered(event)
+    }
+}
+impl ::std::convert::From<v5::CaptureTaken> for Event {
+    fn from(event: v5::CaptureTaken) -> Self {
+        Event::V5CaptureTaken(event)
+    }
+}
 impl Event {
     /// The name `v<N>.<Name>` of each event, by version and then by
     /// name.
@@ -87,6 +131,11 @@ impl Event {
             Event::SendLanded(_) => "v1.SendLanded",
             Event::SettingsSet(_) => "v1.SettingsSet",
             Event::SendRead(_) => "v2.SendRead",
+            Event::CaptureRead(_) => "v3.CaptureRead",
+            Event::CursorMoved(_) => "v3.CursorMoved",
+            Event::ItemHanded(_) => "v4.ItemHanded",
+            Event::CaptureOffered(_) => "v5.CaptureOffered",
+            Event::V5CaptureTaken(_) => "v5.CaptureTaken",
         }
     }
     /// The number of the event's version.
@@ -99,6 +148,11 @@ impl Event {
             Event::SendLanded(_) => 1,
             Event::SettingsSet(_) => 1,
             Event::SendRead(_) => 2,
+            Event::CaptureRead(_) => 3,
+            Event::CursorMoved(_) => 3,
+            Event::ItemHanded(_) => 4,
+            Event::CaptureOffered(_) => 5,
+            Event::V5CaptureTaken(_) => 5,
         }
     }
     /// The event's arguments, the JSON its type writes: null where
@@ -112,6 +166,11 @@ impl Event {
             Event::SendLanded(event) => ::serde_json::to_value(event),
             Event::SettingsSet(event) => ::serde_json::to_value(event),
             Event::SendRead(event) => ::serde_json::to_value(event),
+            Event::CaptureRead(event) => ::serde_json::to_value(event),
+            Event::CursorMoved(event) => ::serde_json::to_value(event),
+            Event::ItemHanded(event) => ::serde_json::to_value(event),
+            Event::CaptureOffered(event) => ::serde_json::to_value(event),
+            Event::V5CaptureTaken(event) => ::serde_json::to_value(event),
         };
         written.unwrap_or(::serde_json::Value::Null)
     }
@@ -162,6 +221,31 @@ impl Event {
             "v2.SendRead" => {
                 ::serde_json::from_value(args).map(Event::SendRead).map_err(|_| unread())
             }
+            "v3.CaptureRead" => {
+                ::serde_json::from_value(args)
+                    .map(Event::CaptureRead)
+                    .map_err(|_| unread())
+            }
+            "v3.CursorMoved" => {
+                ::serde_json::from_value(args)
+                    .map(Event::CursorMoved)
+                    .map_err(|_| unread())
+            }
+            "v4.ItemHanded" => {
+                ::serde_json::from_value(args)
+                    .map(Event::ItemHanded)
+                    .map_err(|_| unread())
+            }
+            "v5.CaptureOffered" => {
+                ::serde_json::from_value(args)
+                    .map(Event::CaptureOffered)
+                    .map_err(|_| unread())
+            }
+            "v5.CaptureTaken" => {
+                ::serde_json::from_value(args)
+                    .map(Event::V5CaptureTaken)
+                    .map_err(|_| unread())
+            }
             _ => {
                 Err(::weir_instance::Refused::Unknown {
                     name: name.to_string(),
@@ -198,6 +282,21 @@ impl Event {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
                 Event::SendRead(event) => {
+                    ::livestore_schema::EventInput::from(event.clone())
+                }
+                Event::CaptureRead(event) => {
+                    ::livestore_schema::EventInput::from(event.clone())
+                }
+                Event::CursorMoved(event) => {
+                    ::livestore_schema::EventInput::from(event.clone())
+                }
+                Event::ItemHanded(event) => {
+                    ::livestore_schema::EventInput::from(event.clone())
+                }
+                Event::CaptureOffered(event) => {
+                    ::livestore_schema::EventInput::from(event.clone())
+                }
+                Event::V5CaptureTaken(event) => {
                     ::livestore_schema::EventInput::from(event.clone())
                 }
             },

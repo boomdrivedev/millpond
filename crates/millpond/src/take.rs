@@ -13,7 +13,7 @@ use weir_capture::{
     read_import_line, take, CameIn, Inbox as TakeInbox, Key, Refusal, Refused, Report, RuleOutcome,
     Take, Taken, Wrote,
 };
-use weir_signals::ImportedCapture;
+use weir_signals::{ImportedCapture, InboxAt, Write};
 
 use crate::bank::FolderBank;
 use crate::clock;
@@ -21,7 +21,7 @@ use crate::host::Inbox;
 use crate::settings::Settings;
 use crate::store::hold::Held;
 use crate::store::open::Stores;
-use crate::store::write::{Act, Formed, Join};
+use crate::store::write::{Act, Formed, Join, Wait};
 
 /// The inbox take writes through: each capture one event of the drive's
 /// store, formed and checked at the head, so the store's inbox holds at
@@ -45,33 +45,53 @@ impl TakeInbox for StoreInbox<'_> {
                 if head.inbox.holds(&taken.capture.key) {
                     return Ok((None, Wrote::Held));
                 }
-                let write = head
-                    .inbox
-                    .take(taken)
-                    .map_err(|refused| refused.to_string())?;
+                let write = write_of(&head.inbox, taken)?;
                 Ok((Some(Formed { act, write }), Wrote::Taken))
             })
             .map_err(Refusal)
     }
 }
 
-/// The act of taking `taken`, by a run of `adapter` or by the intake: its
-/// key, and the join its rule's move makes, where it makes one.
+/// The write of `taken` at `head`: weir's take of the capture with its
+/// rule's wait taken off. weir's take keeps no rule's wait in the inbox's
+/// layout, and millpond keeps the wait as its own row, in the take's event
+/// (a-rules-soak-waits-as-a-row-in-millpond), so the capture, its own
+/// signal and the wait land in one write
+/// (a-capture-its-own-signal-and-a-rules-move-land-in-one-write).
+pub fn write_of(head: &InboxAt, taken: &Taken) -> Result<Write, String> {
+    let laid = Taken {
+        rule_wait: None,
+        ..taken.clone()
+    };
+    head.take(&laid).map_err(|refused| refused.to_string())
+}
+
+/// The act of taking `taken`, by a run of `adapter` or by the intake, each
+/// part as weir's take hands it and none formed by millpond: its key; the
+/// join its rule's move makes, of the move's own signal, where it makes
+/// one; and the rule's wait, where a rule waits in place of its move
+/// (a-rules-soak-waits-as-a-row-in-millpond).
 pub fn act(taken: &Taken, adapter: Option<String>) -> Act {
     let join = taken.rule_move.as_ref().and_then(|rule_move| {
         let RuleOutcome::Join { item, .. } = &rule_move.outcome else {
             return None;
         };
         Some(Join {
-            signal: format!("{}#1", taken.capture.key),
+            signal: rule_move.signal.to_string(),
             item: item.clone(),
             rule: rule_move.rule.clone(),
         })
+    });
+    let wait = taken.rule_wait.as_ref().map(|wait| Wait {
+        signal: wait.signal.to_string(),
+        rule: wait.rule.clone(),
+        until: wait.until.clone(),
     });
     Act::Take {
         key: taken.capture.key.to_string(),
         adapter,
         join,
+        wait,
     }
 }
 
@@ -95,9 +115,8 @@ impl Taker<'_> {
         )
     }
 
-    /// Takes `lines` through the drive's store and this host's bank, the
-    /// keys the head holds before the take held, the policy of the
-    /// settings at that head read in each capture's write where it stands.
+    /// Takes `lines` through the drive's store, held for the take alone,
+    /// as [`Taker::take_lines_in`] takes them.
     pub fn take_lines(
         &self,
         lines: &[String],
@@ -105,6 +124,22 @@ impl Taker<'_> {
         came_in: CameIn,
     ) -> Result<Report, String> {
         let held = self.stores.hold(&self.inbox.drive)?;
+        let report = self.take_lines_in(&held, lines, raw_dir, came_in);
+        held.shut();
+        report
+    }
+
+    /// Takes `lines` through the drive's store `held`, which the caller
+    /// holds and shuts, and this host's bank, the keys the head holds
+    /// before the take held, the policy of the settings at that head read
+    /// in each capture's write where it stands.
+    pub fn take_lines_in<L: AsRef<str>>(
+        &self,
+        held: &Held,
+        lines: &[L],
+        raw_dir: Option<&Path>,
+        came_in: CameIn,
+    ) -> Result<Report, String> {
         let head = held.read()?;
         let settings = Settings::read(head.settings.as_ref().map(|r| r.text.as_str()))?;
         let adapter = match &came_in {
@@ -112,7 +147,7 @@ impl Taker<'_> {
             _ => None,
         };
         let mut inbox = StoreInbox {
-            held: &held,
+            held,
             keys: head.inbox.keys().cloned().collect(),
             machine: self.machine,
             adapter,
@@ -122,9 +157,7 @@ impl Taker<'_> {
         };
         let limit = self.limit.unwrap_or(settings.limit);
         let how = take_with(&settings, self.machine, limit, came_in)?;
-        let report = take(lines, raw_dir, &how, &mut inbox, &mut bank);
-        held.shut();
-        Ok(report)
+        Ok(take(lines, raw_dir, &how, &mut inbox, &mut bank))
     }
 
     /// The import of `lines` as one event, formed and checked at the head:
@@ -204,10 +237,118 @@ pub(crate) fn take_with(
 
 #[cfg(test)]
 mod tests {
+    use jiff::tz::TimeZone;
+    use serde_json::{json, Value};
+    use time::format_description::well_known::Rfc3339;
+    use time::OffsetDateTime;
+    use weir_policy::{People, Policy};
+
     use super::*;
     use crate::store::drive::local;
-    use crate::store::fixture::{line, KEY};
+    use crate::store::fixture::{line, FAMILY, ITEM, KEY};
     use crate::store::Scratch;
+
+    /// The rule of keeper-policy's scenarios: a patch is updated once the
+    /// installation `production` has run it for a day.
+    const POINT_RELEASES: &str = r#"
+[[rules]]
+name = "point-releases"
+when = { all = [
+  { fact = "level", in = ["patch"] },
+  { installation = "production", soak_time = "1d" },
+] }
+kind = "update"
+repository = "acme/web"
+priority = "low"
+"#;
+
+    /// The key of zod 3.23.10's release, on which `point-releases` waits.
+    const ZOD: &str = "release/npm/zod/3.23.10";
+
+    /// zod 3.23.10's release, a patch, whose offer states the soak of
+    /// `production` since 09:00 on 2026-12-14.
+    fn zod() -> String {
+        json!({"capture": {
+            "key": ZOD,
+            "source": "release",
+            "event_at": "2026-12-14T08:30:00Z",
+            "title": "zod 3.23.10",
+            "url": "https://www.npmjs.com/package/zod/v/3.23.10",
+            "soaks": {"production": "2026-12-14T09:00:00Z"},
+            "excerpt": {
+                "text": "## zod v3.23.10\n\n- Fix a regression in z.union\n",
+                "kind": "ask",
+                "asserted_by": "colinhacks/zod",
+                "assertion": "zod 3.23.10 is released.",
+                "subjects": ["release", "zod"],
+                "argues_with": ["package.json"],
+                "position": "release notes",
+            },
+            "facts": {"identity": "pkg:npm/zod", "level": "patch", "version": "3.23.10"},
+        }})
+        .to_string()
+    }
+
+    /// Takes `lines` into the drive `local`'s store of `scratch` as weir's
+    /// take on deneb hands them at `at`, by `came_in`, with the policy
+    /// `policy` where one is given, through the store's own inbox.
+    fn take_at(
+        scratch: &Scratch,
+        lines: &[String],
+        at: &str,
+        came_in: CameIn,
+        policy: Option<&str>,
+    ) -> Report {
+        let held = scratch.stores.hold(&local()).unwrap();
+        let head = held.read().unwrap();
+        let adapter = match &came_in {
+            CameIn::Run(name) => Some(name.clone()),
+            _ => None,
+        };
+        let mut inbox = StoreInbox {
+            held: &held,
+            keys: head.inbox.keys().cloned().collect(),
+            machine: "deneb",
+            adapter,
+        };
+        let mut bank = FolderBank {
+            root: scratch.dir.path().join("bank"),
+        };
+        let at = OffsetDateTime::parse(at, &Rfc3339).unwrap();
+        let mut how = Take::new("deneb", at, 8192, came_in).unwrap();
+        if let Some(text) = policy {
+            how = how.with_policy(
+                Policy::read(text).unwrap(),
+                People::read(text).unwrap(),
+                TimeZone::UTC,
+            );
+        }
+        let report = take(lines, None, &how, &mut inbox, &mut bank);
+        held.shut();
+        assert!(report.refused.is_empty(), "{report:?}");
+        report
+    }
+
+    /// Each event of the drive `local`'s store of `scratch`, by its name,
+    /// with its arguments.
+    fn acts(scratch: &Scratch) -> Vec<(String, Value)> {
+        let held = scratch.stores.hold(&local()).unwrap();
+        let acts = held.acts().unwrap();
+        held.shut();
+        acts.into_iter()
+            .map(|(_, name, args)| (name, args))
+            .collect()
+    }
+
+    /// The text the event `args` carries for the place `place`.
+    fn records_at<'a>(args: &'a Value, place: &str) -> Option<&'a str> {
+        args["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|record| record["place"] == place)
+            .and_then(|record| record["text"].as_str())
+    }
 
     fn taker<'a>(scratch: &'a Scratch, inbox: &'a Inbox) -> Taker<'a> {
         Taker {
@@ -235,9 +376,117 @@ mod tests {
         let first = taker.take_lines(&lines, None, CameIn::Intake).unwrap();
         assert_eq!(first.taken.len(), 1, "{first:?}");
         assert_eq!(first.taken[0].as_str(), KEY);
-        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
+        assert_eq!(scratch.events(), ["v5.CaptureTaken"]);
         let read = scratch.stores.read(&local()).unwrap();
         assert!(read.inbox.holds(&Key::parse(KEY).unwrap()));
+    }
+
+    /// A take with no policy is one `v5.CaptureTaken` with no adapter and
+    /// no join, wait or answer, its capture's record `weir-capture/2`, and
+    /// the store holds no `v1.CaptureTaken`
+    /// (a-rules-soak-waits-as-a-row-in-millpond).
+    #[test]
+    fn a_take_with_no_rule_is_version_5_with_no_join_wait_or_answer() {
+        let scratch = Scratch::new();
+        take_at(
+            &scratch,
+            &[line("sluice", "0.97.0")],
+            "2026-11-19T10:03:00Z",
+            CameIn::Intake,
+            None,
+        );
+        let acts = acts(&scratch);
+        let [(name, args)] = acts.as_slice() else {
+            panic!("one event: {acts:?}");
+        };
+        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(args["key"], KEY);
+        assert_eq!(args["host"], "deneb");
+        assert_eq!(args["adapter"], Value::Null);
+        assert_eq!(args["join"], Value::Null);
+        assert_eq!(args["wait"], Value::Null);
+        assert_eq!(args["answers"], Value::Null);
+        let capture = records_at(args, &format!("inbox/captures/{KEY}/capture.rec")).unwrap();
+        assert!(capture.starts_with("format: weir-capture/2\n"), "{capture}");
+    }
+
+    /// A run's take that the family's rule joins names the adapter and the
+    /// join of the capture's own signal into the rule's item, with no wait
+    /// and no answer.
+    #[test]
+    fn a_take_whose_rule_joins_names_its_own_signal() {
+        let scratch = Scratch::new();
+        take_at(
+            &scratch,
+            &[line("sluice", "0.97.0")],
+            "2026-11-19T10:03:00Z",
+            CameIn::Run("releases".into()),
+            Some(FAMILY),
+        );
+        let acts = acts(&scratch);
+        let (name, args) = &acts[0];
+        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(args["adapter"], "releases");
+        assert_eq!(
+            args["join"],
+            json!({"signal": format!("{KEY}#1"), "item": ITEM, "rule": "family"})
+        );
+        assert_eq!(args["wait"], Value::Null);
+        assert_eq!(args["answers"], Value::Null);
+    }
+
+    /// A patch taken before production's soak has passed lands with no
+    /// move: one write, one `v5.CaptureTaken`, carries the capture, its own
+    /// signal and the rule's wait of that signal on `point-releases`,
+    /// holding at the soak's end; the event names no join and no answer,
+    /// the inbox holds the capture and its signal, its moves record no move
+    /// of that signal, and no item lists it (keeper-policy, "A point
+    /// release before its soak has passed";
+    /// a-rules-soak-waits-as-a-row-in-millpond,
+    /// a-capture-its-own-signal-and-a-rules-move-land-in-one-write).
+    #[test]
+    fn a_take_whose_rule_waits_names_its_wait_and_no_move() {
+        let scratch = Scratch::new();
+        let report = take_at(
+            &scratch,
+            &[zod()],
+            "2026-12-14T09:05:00Z",
+            CameIn::Intake,
+            Some(POINT_RELEASES),
+        );
+        assert_eq!(report.taken, [Key::parse(ZOD).unwrap()], "{report:?}");
+        let acts = acts(&scratch);
+        let [(name, args)] = acts.as_slice() else {
+            panic!("one event: {acts:?}");
+        };
+        assert_eq!(name, "v5.CaptureTaken");
+        let capture = records_at(args, &format!("inbox/captures/{ZOD}/capture.rec")).unwrap();
+        assert!(capture.starts_with("format: weir-capture/2\n"), "{capture}");
+        let signals = records_at(args, &format!("inbox/captures/{ZOD}/signals.rec")).unwrap();
+        assert!(signals.contains(&format!("signal: {ZOD}#1\n")), "{signals}");
+        assert_eq!(
+            args["wait"],
+            json!({
+                "signal": format!("{ZOD}#1"),
+                "rule": "point-releases",
+                "until": "2026-12-15T09:00:00Z",
+            })
+        );
+        assert_eq!(args["join"], Value::Null);
+        assert_eq!(args["answers"], Value::Null);
+        assert_eq!(records_at(args, "inbox/moves/moves.rec"), None, "{args}");
+        let read = scratch.stores.read(&local()).unwrap();
+        assert!(read.inbox.holds(&Key::parse(ZOD).unwrap()));
+        let moves = read.inbox.files().get("inbox/moves/moves.rec");
+        assert!(
+            moves.is_none_or(|moves| !moves.contains(&format!("signal: {ZOD}#1\n"))),
+            "{moves:?}"
+        );
+        assert!(
+            crate::items::names(&read.inbox).is_empty(),
+            "{:?}",
+            crate::items::names(&read.inbox)
+        );
     }
 
     #[test]
@@ -250,7 +499,7 @@ mod tests {
         let again = taker.take_lines(&lines, None, CameIn::Intake).unwrap();
         assert!(again.taken.is_empty(), "{again:?}");
         assert_eq!(again.held, 1);
-        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
+        assert_eq!(scratch.events(), ["v5.CaptureTaken"]);
     }
 
     #[test]

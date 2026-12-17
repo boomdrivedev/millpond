@@ -2,7 +2,10 @@
 //! stands on this host. It reads the drive's store once and asks nothing
 //! of an adapter, flume, sluice or boom, commits nothing and never waits on
 //! the cloud. millpond's position in Boom's sends is read from the store
-//! alone (a-reader-keeps-its-own-position).
+//! alone (a-reader-keeps-its-own-position). It gives each offer of a
+//! member's words that waits, and takes none: only a tick takes an offer
+//! (words-the-control-plane-takes-are-offered-to-the-inbox,
+//! the-service-manager-ticks-millpond).
 
 use serde_json::{json, Value};
 use time::format_description::well_known::Rfc3339;
@@ -30,7 +33,9 @@ pub fn status(stores: &Stores, inbox: &Inbox, machine: &str) -> Result<Value, St
 /// drive and its store, the sync, each adapter of the settings that names
 /// this host with its cursor and last status, the policy or why it is
 /// refused, the unmoved signals by source, millpond's position in Boom's
-/// sends with the last send read, and each event the read passed over.
+/// sends with the last send read, each offer that waits, the oldest first,
+/// with its key, its member, its surface, whether it marks a new intent
+/// and its time, and each event the read passed over.
 pub fn answer(
     inbox: &Inbox,
     machine: &str,
@@ -73,12 +78,31 @@ pub fn answer(
         "policy": policy,
         "unmoved": items::unmoved(&read.inbox),
         "notes": read.notes,
+        "offers": offers(read),
         "passed_over": read.passed_over,
     })
 }
 
+/// Each offer that waits in `read`, the oldest first: its key, its member,
+/// its surface, its mark and its time.
+fn offers(read: &Read) -> Vec<Value> {
+    read.waiting()
+        .into_iter()
+        .map(|offer| {
+            json!({
+                "key": offer.key,
+                "member": offer.member,
+                "surface": offer.surface,
+                "new_intent": offer.new_intent,
+                "at": offer.at,
+            })
+        })
+        .collect()
+}
+
 /// The store's sync as its health answers it: no backend; or the cloud's
-/// origin and the host it syncs as, whether it is connected, the count of
+/// origin and the host or the principal it syncs as, whether it is
+/// connected, the count of
 /// events waiting on the host's copy, the last error with its time, the
 /// cloud's refusal of its token, and the cloud's refusal of a push.
 pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
@@ -87,6 +111,7 @@ pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
     };
     let (origin, host) = match backend {
         Backend::Cloud { origin, host } => (Some(origin.to_string()), Some(host.clone())),
+        Backend::Given { origin, principal } => (Some(origin.to_string()), Some(principal.clone())),
         Backend::None => (None, None),
     };
     let time = |at: &time::OffsetDateTime| at.format(&Rfc3339).unwrap_or_default();
@@ -116,7 +141,7 @@ mod tests {
     use super::*;
     use crate::events::Event;
     use crate::store::drive::local;
-    use crate::store::fixture::{Host, KEY};
+    use crate::store::fixture::{mcp_offer, palette_offer, Host, KEY, MCP, PALETTE};
     use crate::store::Scratch;
 
     fn inbox(scratch: &Scratch) -> Inbox {
@@ -168,7 +193,7 @@ mod tests {
 
     #[test]
     fn status_gives_the_position_in_booms_sends() {
-        let scratch = Scratch::speaking(crate::store::SPEAKS_1_AND_2);
+        let scratch = Scratch::speaking(crate::store::SPEAKS_EVERY_VERSION);
         let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
         assert_eq!(answer["notes"], json!({"position": 0, "last": null}));
         let read = crate::store::write::SendRead {
@@ -208,11 +233,48 @@ mod tests {
             answer["passed_over"],
             json!([{
                 "seq": 2,
-                "event": "v1.CaptureTaken",
+                "event": "v5.CaptureTaken",
                 "host": "vega",
                 "names": KEY,
                 "why": "its key is held",
             }])
         );
+    }
+
+    /// Status gives each offer that waits, the oldest first, with its key,
+    /// its member, its surface, its mark and its time, and takes none
+    /// (command-line, "An offer that waits").
+    #[test]
+    fn status_gives_each_offer_that_waits() {
+        let scratch = Scratch::new();
+        let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
+        assert_eq!(answer["offers"], json!([]));
+        let held = scratch.stores.hold(&local()).unwrap();
+        for (name, args) in [palette_offer(), mcp_offer()] {
+            held.commit(Event::read(&name, args).unwrap()).unwrap();
+        }
+        held.shut();
+        let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
+        assert_eq!(
+            answer["offers"],
+            json!([
+                {
+                    "key": PALETTE,
+                    "member": "member-7f3a",
+                    "surface": "palette",
+                    "new_intent": false,
+                    "at": "2026-12-15T09:00:00Z",
+                },
+                {
+                    "key": MCP,
+                    "member": "member-7f3a",
+                    "surface": "mcp",
+                    "new_intent": true,
+                    "at": "2026-12-15T09:05:00Z",
+                },
+            ])
+        );
+        assert_eq!(answer["passed_over"], json!([]));
+        assert_eq!(scratch.events(), ["v5.CaptureOffered", "v5.CaptureOffered"]);
     }
 }

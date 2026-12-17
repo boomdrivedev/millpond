@@ -2,6 +2,7 @@
   pkgs,
   lib,
   config,
+  inputs,
   ...
 }:
 
@@ -183,6 +184,14 @@ in
   ];
 
   env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
+
+  # The folder of the published schemas at the commit devenv.yaml pins,
+  # read only in the Nix store, as weir's shell reads its own: the store's
+  # events are its stores/millpond/, from which weir's generator writes
+  # src/events/ (a-tool-builds-each-schema-only-from-its-pinned-set). The
+  # pinned commit is the set that production speaks, whose marks.json
+  # marks stable each version that millpond writes.
+  env.MILLPOND_PUBLISHED_SCHEMAS = "${inputs.schemas}";
 
   # The commit hooks' config (.pre-commit-config.yaml) is linked at the top of
   # the worktree, as devenv's files task links it on `devenv shell`: the

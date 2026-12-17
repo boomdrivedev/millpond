@@ -1,6 +1,8 @@
 //! millpond's store for each drive, `millpond_<drive>`: the events of its
-//! schema, `schema/` of the repository, as weir's generator writes them in
-//! Rust (each-stores-events-have-one-schema-and-one-generator).
+//! schema, `stores/millpond/` of the published schemas the devenv shell
+//! pins, as weir's generator writes them in Rust
+//! (each-stores-events-have-one-schema-and-one-generator,
+//! a-tool-builds-each-schema-only-from-its-pinned-set).
 
 pub mod drive;
 #[cfg(test)]
@@ -10,31 +12,32 @@ pub mod open;
 pub mod read;
 pub mod write;
 
-/// The versions of millpond's store that the cloud speaks, each one of
-/// [`crate::events::VERSIONS`], listed apart from the versions the schema holds:
-/// a version the tree holds is listed here only once boomdrive-cloud's pin
-/// of the store on main marks it spoken, so millpond commits no event the
-/// cloud would refuse
-/// (each-tool-offers-only-schema-versions-the-cloud-speaks,
-/// a-tools-store-schema-is-spoken-once-the-clouds-pin-on-main-marks-it).
-/// Version 2, a send of Boom's read, is in the schema and its Rust, and
-/// weir refuses its event, so no store moves millpond's position in Boom's
-/// sends, until the cloud marks it and it is listed here.
-pub const SPOKEN: &[u32] = &[1];
+/// The versions of millpond's store that millpond speaks, each one of
+/// [`crate::events::VERSIONS`] that the pinned published copy's
+/// `marks.json` marks stable, listed apart from the versions the copy
+/// holds, so millpond commits no event the cloud would refuse
+/// (each-tool-offers-only-schema-versions-the-cloud-speaks). Version 2, a
+/// send of Boom's read, is in the copy and its Rust, and weir refuses its
+/// event, so no store moves millpond's position in Boom's sends; listing it
+/// is the note intake's own change. Versions 3 and 4 hold events millpond
+/// does not write.
+pub const SPOKEN: &[u32] = &[1, 5];
 
 /// Each event that names its maker, `v<N>.<Name>`, with the field that
-/// names it: none, since a host makes every event of millpond's and no
-/// event names a member.
-pub const MAKERS: &[(&str, &str)] = &[];
+/// names it, as the cloud's definition names them: `v5.CaptureOffered`,
+/// whose `member` names its maker. millpond never commits it; a host
+/// makes every event that millpond commits.
+pub const MAKERS: &[(&str, &str)] = &[("v5.CaptureOffered", "member")];
 
-/// A store that speaks versions 1 and 2, each a unit test commits,
-/// whatever [`SPOKEN`] lists.
+/// A store that speaks each version of [`crate::events::VERSIONS`], so a
+/// unit test commits any event's example, whatever [`SPOKEN`] lists.
 #[cfg(test)]
-pub(crate) const SPEAKS_1_AND_2: weir_resident::check::Spoken = weir_resident::check::Spoken {
-    versions: &[1, 2],
-    check: crate::events::check,
-    makers: MAKERS,
-};
+pub(crate) const SPEAKS_EVERY_VERSION: weir_resident::check::Spoken =
+    weir_resident::check::Spoken {
+        versions: crate::events::VERSIONS,
+        check: crate::events::check,
+        makers: MAKERS,
+    };
 
 /// A scratch state folder and runtime for a unit test of the crate's
 /// synchronous code over a store, which blocks on the runtime from the
@@ -91,18 +94,30 @@ mod spoken {
     use super::*;
     use crate::events;
 
+    /// Each version [`SPOKEN`] lists is one the pinned copy holds, and its
+    /// `marks.json` marks it stable
+    /// (each-tool-offers-only-schema-versions-the-cloud-speaks). It reads
+    /// the copy, so it fails outside the devenv shell.
     #[test]
     fn each_spoken_version_is_one_the_schema_holds() {
-        assert_eq!(events::VERSIONS, [1, 2]);
-        assert_eq!(SPOKEN, [1]);
+        assert_eq!(events::VERSIONS, [1, 2, 3, 4, 5]);
+        assert_eq!(SPOKEN, [1, 5]);
+        let schema = super::check::schema().unwrap_or_else(|why| panic!("{why}"));
+        let marks: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(schema.join("marks.json")).unwrap()).unwrap();
         for spoken in SPOKEN {
             assert!(
                 events::VERSIONS.contains(spoken),
                 "version {spoken} is spoken but the schema holds {:?}",
                 events::VERSIONS
             );
+            let mark = marks
+                .iter()
+                .find(|mark| mark["version"] == *spoken)
+                .unwrap_or_else(|| panic!("marks.json marks no version {spoken}"));
+            assert_eq!(mark["mark"], "stable", "version {spoken}: {mark}");
         }
-        assert!(MAKERS.is_empty());
+        assert_eq!(MAKERS, [("v5.CaptureOffered", "member")]);
     }
 }
 
@@ -111,10 +126,11 @@ mod spoken {
 #[path = "../../examples/schema-generated/check.rs"]
 mod check;
 
-/// The generated events are what weir's generator writes from the schema,
-/// decided by the one check `millpond:schema-generated` runs in the gate,
-/// which this test takes from the example's own file
-/// (each-stores-events-have-one-schema-and-one-generator).
+/// The generated events are what weir's generator writes from the pinned
+/// published copy, decided by the one check `millpond:schema-generated`
+/// runs in the gate, which this test takes from the example's own file
+/// (each-stores-events-have-one-schema-and-one-generator). It reads the
+/// copy, so it fails outside the devenv shell.
 #[cfg(test)]
 mod generated {
     use std::path::Path;
@@ -122,7 +138,8 @@ mod generated {
     use super::check;
 
     fn differences(rust: &Path) -> Vec<String> {
-        check::differences(&check::schema(), rust).unwrap_or_else(|why| panic!("{why}"))
+        let schema = check::schema().unwrap_or_else(|why| panic!("{why}"));
+        check::differences(&schema, rust).unwrap_or_else(|why| panic!("{why}"))
     }
 
     #[test]
@@ -133,8 +150,9 @@ mod generated {
         // A copy with one byte of version 1's file changed is named, by
         // that file alone.
         let copy = tempfile::TempDir::new().unwrap();
-        for name in ["mod.rs", "v1.rs", "v2.rs"] {
-            std::fs::copy(generated.join(name), copy.path().join(name)).unwrap();
+        for entry in std::fs::read_dir(&generated).unwrap() {
+            let path = entry.unwrap().path();
+            std::fs::copy(&path, copy.path().join(path.file_name().unwrap())).unwrap();
         }
         let mut bytes = std::fs::read(copy.path().join("v1.rs")).unwrap();
         let last = bytes.len() - 1;

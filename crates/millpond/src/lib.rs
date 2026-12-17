@@ -15,14 +15,16 @@
 
 pub mod bank;
 pub mod clock;
-// The Rust that `weir schema gen schema --rust crates/millpond/src/events`
-// writes from the store's schema. millpond:schema-generated checks it
+// The Rust that `weir schema gen "$MILLPOND_PUBLISHED_SCHEMAS/stores/millpond"
+// --rust crates/millpond/src/events` writes from the store's schema, the
+// published copy the devenv shell pins. millpond:schema-generated checks it
 // byte for byte, so neither rustfmt nor a person edits it.
 #[rustfmt::skip]
 pub mod events;
 pub mod host;
 pub mod items;
 pub mod notes;
+pub mod offers;
 pub mod run;
 pub mod send;
 pub mod settings;

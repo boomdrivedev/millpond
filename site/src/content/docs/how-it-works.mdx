@@ -59,8 +59,10 @@ Three readers follow that pointer:
 A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
 in `stores/` of millpond's state folder. Each act on the inbox is one
 event of the store: a capture taken, an import, an item's close, its
-send and the send's landing. A tick's read of a send of Boom's is one
-commit of its own. A command names its drive with `--drive`, else
+send and the send's landing. A capture taken is one event that carries
+its record as `weir-capture/2` and its own signal, with its rule's join,
+or the rule's wait where a soak has not passed. A tick's read of a send
+of Boom's is one commit of its own. A command names its drive with `--drive`, else
 `MILLPOND_DRIVE`, else `local`:
 
 ```sh
@@ -69,7 +71,8 @@ millpond status --drive family --json
 ```
 
 The store syncs through the cloud while an account's `host.toml` names
-the drive, and the drive `local` stays on its host. `millpond status`
+the drive and lists millpond's store among the drive's stores, and the
+drive `local` stays on its host. `millpond status`
 names the drive, its store and its sync, and each event its read passed
 over because the inbox before it already held what the event records.
 
@@ -154,6 +157,56 @@ position:
 ```json
 {"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, the cloud does not speak version 2 of the store's schema; LiveStore took none of its events"]}
 ```
+
+## Words a member offers
+
+A member offers words to the drive's inbox from the drive's palette, or
+from their agent through Boomdrive's MCP server. Boomdrive's cloud
+writes each offer into millpond's store for the drive, keyed by its
+delivery. Each tick, on every host that ticks the drive, takes each
+offer that waits, the oldest first.
+
+An offer becomes one capture, keyed `<surface>/<delivery>`, whose source
+is its surface, `palette` or `mcp`. Its own signal is the member's words
+whole, of the kind `ask`, asserted by the member. The palette's offer
+forms this line:
+
+```json
+{"capture": {"key": "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85", "source": "palette", "event_at": "2026-12-15T09:00:00Z", "raw": ["offer.json"], "excerpt": {"text": "Globex asked whether exports can run nightly", "kind": "ask", "asserted_by": "member-7f3a", "assertion": "member-7f3a asks this in the palette.", "subjects": ["palette"], "argues_with": [], "position": "words"}, "facts": {"new_intent": false}}}
+```
+
+The capture states the fact `new_intent`: `true` where the member
+marked the words as a new intent, and `false` where they did not.
+Curation reads it, and so can a rule of the keeper's policy. The raw
+bank of the host that took the offer keeps it as the store holds it,
+`offer.json`. A delivery makes one capture, however often a tick reads
+its offer. Each offer is one write of its own, so an offer that a host
+fails to take, such as one its bank refuses, stops no other. The tick
+names it in its errors, and it waits for the next tick.
+`millpond status` gives each offer that waits, and takes none.
+
+The store keeps each offer in its table `offers`. Each key,
+`<surface>/<delivery>`, has one row, the first offer's. Only the write
+that holds a capture of the key answers the row: a take, or an import
+of the key. The row then names the key, the host that wrote it and
+when. That write can come before the offer, when a caller lands or
+imports a line under the key first. A write that the read passes over
+answers no row. So an offer waits while the inbox holds no capture of
+its key, and its words are never lost.
+
+`millpond items` gives each capture marked as a new intent under
+`new_intents`, the oldest first. Each entry is one intent for curation
+to propose, with the capture's unmoved signals. `mcp`'s offer, marked,
+gives this entry:
+
+```json
+{"capture": "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13", "source": "mcp", "event_at": "2026-12-15T09:05:00Z", "signals": [{"signal": "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13#1", "asserted_by": "member-7f3a", "excerpt": "Globex wants orders exported as CSV"}]}
+```
+
+The mark is the capture's fact, never its words. A capture whose
+signals all stand moved is no new intent, such as one that a keeper's
+rule joined into its item. The mark starts no work: a tick closes,
+sends and launches nothing for it, and `millpond items` writes nothing.
 
 ## Reading
 

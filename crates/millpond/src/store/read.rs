@@ -13,8 +13,9 @@
 //! An offer of a member's words, a `v5.CaptureOffered`, lays no record and
 //! is passed over by none: the read takes each offer from the store's
 //! `offers` table, one row for each key, `<surface>/<delivery>`, in the
-//! order of its sequence, and an offer waits while its row names no take,
-//! the first take of its key answering it
+//! order of its sequence, and an offer waits while its row names no
+//! capture of its key: only the write that holds that capture, a take or
+//! an import that this read lays, answers the row
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
 //! tables-are-livestores-wherever-they-are-read).
 
@@ -66,9 +67,10 @@ pub struct Position {
 
 /// An offer of a member's words, a `v5.CaptureOffered`, as the store's
 /// `offers` table holds it: its sequence in the store, its key,
-/// `<surface>/<delivery>`, each field of the event, and the take that
-/// answered it, its key, host and time, each none while no take answers
-/// it.
+/// `<surface>/<delivery>`, each field of the event, and the write that
+/// holds the capture of its key, a take or an import, by that key, its
+/// host and its time, each none while the inbox holds no capture of the
+/// key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Offered {
     pub seq: u64,
@@ -114,8 +116,8 @@ pub struct Read {
 }
 
 impl Read {
-    /// Each offer that waits: each whose row names no take, in the order
-    /// of its sequence, one for each key (9, 10).
+    /// Each offer that waits: each whose row names no capture of its key,
+    /// in the order of its sequence, one for each key (9, 10).
     pub fn waiting(&self) -> Vec<&Offered> {
         self.offers
             .iter()
@@ -892,6 +894,51 @@ mod tests {
             );
             assert_eq!(read.passed_over[0].names, PALETTE);
             assert_eq!(read.passed_over[0].seq, 3);
+        });
+    }
+
+    /// The palette's offer, then deneb's import of its key: the inbox holds
+    /// the imported capture, the offer's row names deneb's import, and no
+    /// offer waits (drive-store, "An offer whose key an import holds"; 10).
+    #[test]
+    fn an_offer_an_import_holds_does_not_wait() {
+        kit::run(Setup::default(), |kit| async move {
+            let offer = palette_offer();
+            let import = Host::new("deneb").import(PALETTE, "2026-12-15T09:10:00Z");
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&offer, &import]).await;
+            let read = read(&store).unwrap();
+            assert!(read.inbox.holds(&Key::parse(PALETTE).unwrap()));
+            assert_eq!(read.offers.len(), 1);
+            assert_eq!(read.offers[0].taken_by.as_deref(), Some("deneb"));
+            assert!(waiting(&read).is_empty(), "{:?}", waiting(&read));
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+        });
+    }
+
+    /// deneb's take of sluice 0.97.0, the palette's offer, then vega's
+    /// import of sluice 0.97.0 and the palette's key: the read passes the
+    /// import over, its key 0.97.0 held, the inbox holds no capture of the
+    /// palette's key, and its offer waits (drive-store, "An import that the
+    /// read passes over").
+    #[test]
+    fn an_offer_a_passed_over_import_names_waits() {
+        kit::run(Setup::default(), |kit| async move {
+            let take = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            let import = Host::new("vega").import_keys(&[KEY, PALETTE], "2026-12-15T09:10:00Z");
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&take, &palette_offer(), &import]).await;
+            let read = read(&store).unwrap();
+            assert!(!read.inbox.holds(&Key::parse(PALETTE).unwrap()));
+            assert_eq!(waiting(&read), [PALETTE]);
+            assert_eq!(
+                passed(&read),
+                [(
+                    "v1.CapturesImported".into(),
+                    "vega".into(),
+                    format!("its key {KEY} is held")
+                )]
+            );
         });
     }
 

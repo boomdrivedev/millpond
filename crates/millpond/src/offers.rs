@@ -12,14 +12,16 @@
 //! marks it, never read from the words
 //! (intent-marks-a-capture-as-a-new-intent).
 //!
-//! An offer waits while the inbox holds no capture under its key, so the
-//! take's own `v5.CaptureTaken` answers it (9, 10). Only a tick takes an
+//! An offer waits while the inbox holds no capture under its key: only the
+//! write that holds that capture, the take's own `v5.CaptureTaken` or an
+//! import of the key, answers it (9, 10). Only a tick takes an
 //! offer, on any host that ticks the drive, after the adapters' runs and
 //! before the landings, Boom's sends and the policy's closes
 //! (the-service-manager-ticks-millpond). Each offer is one write of its
 //! own, formed at the head with the keeper's policy there read in it, as
 //! the intake takes any capture (27, 104, 127), so one that weir refuses
-//! stops no other, and waits for the next tick (8).
+//! stops no other, is named with why in the tick's errors, and waits for
+//! the next tick (8).
 
 use std::path::Path;
 
@@ -140,7 +142,7 @@ mod tests {
     use crate::events::Event;
     use crate::host::Inbox;
     use crate::store::drive::local;
-    use crate::store::fixture::{mcp_offer, palette_offer, MCP, PALETTE as PALETTE_KEY};
+    use crate::store::fixture::{mcp_offer, palette_offer, Host, KEY, MCP, PALETTE as PALETTE_KEY};
     use crate::store::Scratch;
 
     /// The offer the event `event` makes, formed from its fields as the
@@ -480,6 +482,44 @@ window = "*/10 * * * *"
         assert!(moves.contains("rule:palette-asks"), "{moves}");
         let read = scratch.stores.read(&local()).unwrap();
         assert_eq!(read.inbox.item_signals(item).len(), 1);
+    }
+
+    /// The palette's offer, then deneb's import of its key: no offer waits,
+    /// and a take takes none and commits nothing (offer-intake, "A delivery
+    /// makes one capture"; drive-store, "An offer whose key an import
+    /// holds"; 9, 10).
+    #[test]
+    fn an_offer_an_import_holds_is_not_taken() {
+        let scratch = Scratch::new();
+        let import = Host::new("deneb").import(PALETTE_KEY, "2026-12-15T09:10:00Z");
+        commit(&scratch, &[palette_offer(), import]);
+        let (taken, errors) = take(&scratch);
+        assert!(taken.is_empty(), "{taken:?}");
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(
+            scratch.events(),
+            ["v5.CaptureOffered", "v1.CapturesImported"]
+        );
+        assert!(waiting(&scratch).is_empty(), "{:?}", waiting(&scratch));
+    }
+
+    /// deneb's take of sluice 0.97.0, the palette's offer, then vega's
+    /// import of sluice 0.97.0 and the palette's key, which the read passes
+    /// over: the offer still waits, and a take takes it as the inbox's one
+    /// capture of its key (drive-store, "An import that the read passes
+    /// over").
+    #[test]
+    fn an_offer_a_passed_over_import_names_is_taken() {
+        let scratch = Scratch::new();
+        let release = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+        let import = Host::new("vega").import_keys(&[KEY, PALETTE_KEY], "2026-12-15T09:10:00Z");
+        commit(&scratch, &[release, palette_offer(), import]);
+        assert_eq!(waiting(&scratch), [PALETTE_KEY]);
+        let (taken, errors) = take(&scratch);
+        assert_eq!(taken, [PALETTE_KEY]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(waiting(&scratch).is_empty(), "{:?}", waiting(&scratch));
+        assert!(capture_rec(&scratch, PALETTE_KEY).contains("source: palette\n"));
     }
 
     /// An offer whose raw material the bank cannot hold is named in the

@@ -306,6 +306,42 @@ fn a_take_before_its_offer_answers_it() {
     assert_eq!(world.events(), ["v5.CaptureTaken", "v5.CaptureOffered"]);
 }
 
+/// An import line of a capture of `key`, of the source `palette`, with no
+/// signal and no move, as weir's import reads one.
+fn import_line(key: &str) -> String {
+    json!({"import": {
+        "capture": {"key": key, "source": "palette", "event_at": "2026-12-15T09:00:00Z"},
+        "came_in": "import:partition-x",
+        "signals": [],
+        "moves": [],
+    }})
+    .to_string()
+}
+
+/// The palette's offer waits until an import of its key, through the
+/// binary, holds its capture: status then gives no offer as waiting and
+/// lists no event as passed over, and a tick takes no offer and commits
+/// nothing (drive-store, "An offer whose key an import holds"; 9, 10).
+#[test]
+fn an_import_of_its_key_answers_an_offer() {
+    let world = World::new("");
+    world.offer(palette());
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(status["offers"][0]["key"], PALETTE, "{status}");
+    world.json(
+        &["land", "--drive", "local", "--import"],
+        NOW,
+        &import_line(PALETTE),
+    );
+    let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
+    assert_eq!(status["offers"], json!([]), "{status}");
+    assert_eq!(status["passed_over"], json!([]), "{status}");
+    let tick = world.json(&["tick", "--drive", "local"], NOW, "");
+    assert_eq!(tick["offers"], json!([]), "{tick}");
+    assert_eq!(tick["errors"], json!([]), "{tick}");
+    assert_eq!(world.events(), ["v5.CaptureOffered", "v1.CapturesImported"]);
+}
+
 /// The palette's offer of `dlv-5c1e9a3f7b2d4e6a8c0f1b3d5e7a9c24`, marked as
 /// a new intent, at 08:30.
 fn marked() -> Value {

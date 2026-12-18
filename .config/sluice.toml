@@ -1,5 +1,5 @@
 # sluice gates every merge into a bolt and onto main: the checks moon tags
-# check-static, in millpond's devenv shell. main and the bolts live on
+# check-static and check-fast, in millpond's devenv shell. main and the bolts live on
 # GitHub: every round fetches them from origin and forms on what it holds,
 # and a landing is a leased push as the host's [forge] app. crew makes each
 # bolt there with `sluice branch create`.
@@ -15,16 +15,17 @@ toolchain = ["devenv", "print-dev-env"]
 [signers.sessions]
 ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxTLpPrka3ei69M/ sluice deneb"
 
-# Every branch requires the tasks tagged check-static alone, each
-# project's format, lint and typecheck, for the projects a candidate
-# affects: no test, and no cargo, nix or site build, runs in any gate of a
-# boomdrive kit. The user, 2026-12-03, through afterthought-design and
-# boomdrive-design: "We still want Crew, Flume, and Sluice running but we
-# do not want the slow tests running anywhere." Every task keeps its
-# layer's tag, check-fast, for agents and people to run by hand
-# (.moon/workspace.yml).
+# Every branch requires the tasks tagged check-static, each project's
+# format, lint and typecheck, and those tagged check-fast, the tree's fast
+# checks, the crate's tests and the site's build, for the projects a
+# candidate affects. The fast layer is in the gate: the person,
+# 2026-12-18: "Agents shouldn't be running by hand. They need to be part
+# of the merge sluice gate and then they could run by hand using `sluice
+# exec`". So an agent runs the gate's layers before a submit with `sluice
+# exec`. No slow tier is in any gate of a boomdrive kit: the user,
+# 2026-12-03: "we do not want the slow tests running anywhere".
 [branches."bolt/*"]
-required = ["#check-static"]
+required = ["#check-static", "#check-fast"]
 trust = ["sessions"]
 parallel = 4
 batch = false
@@ -33,7 +34,7 @@ timeout = "10m"
 remote = "origin"
 
 [branches.main]
-required = ["#check-static"]
+required = ["#check-static", "#check-fast"]
 trust = ["sessions"]
 parallel = 2
 batch = false

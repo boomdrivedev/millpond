@@ -1,0 +1,24 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-names-events-from-its-generated-events",
+  "log": "sluice/log@1",
+  "base": "9dd2cc2c195baf90ddc3d45ac0c1c516a0eca924",
+  "verified": true,
+  "covered_by": {
+    "at": "9dd2cc2c195baf90ddc3d45ac0c1c516a0eca924",
+    "result": "passed",
+    "ran": 2,
+    "replayed": 5
+  },
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "9dd2cc2c195baf90ddc3d45ac0c1c516a0eca924",
+  "made_from": "main",
+  "kept": "2026-12-18T22:33:34Z"
+}

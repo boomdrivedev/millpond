@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 28,
+  "branch": "bolt/millpond-names-events-from-its-generated-events",
+  "head": "dd2a24deed739fc11f1b9591707b45be429ea04d",
+  "from": {
+    "agent": "change/millpond-reads-each-event-by-its-generated-name",
+    "worktree": "change/millpond-reads-each-event-by-its-generated-name",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millpond-reads-each-event-by-its-generated-name",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-18T22:32:37Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "580240f0064c6231b46b51ea47270c20c713cfc8",
+    "on": "46bac75d016d5f76d4b245b30435dd3476569793",
+    "submissions": [
+      28
+    ]
+  },
+  "result": "passed",
+  "landed_as": "9dd2cc2c195baf90ddc3d45ac0c1c516a0eca924",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 44000,
+  "span": "00-95e277e0e5294c4b01f4dedc57414030-3e42ce6be5e603e1-01"
+}

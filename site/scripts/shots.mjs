@@ -4,7 +4,7 @@
 //
 //   bun run build && bun scripts/shots.mjs [out-dir] [--frames-only] [--page <slug>]
 //
-// Serves dist/ itself under the site's base, so nothing else need run.
+// Serves dist/ itself at the site's root, so nothing else need run.
 import { chromium } from 'playwright';
 import { mkdirSync, existsSync, statSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -19,19 +19,17 @@ const framesOnly = args.includes('--frames-only');
 const onlyPage = args.includes('--page') ? args[args.indexOf('--page') + 1] : null;
 mkdirSync(out, { recursive: true });
 
-const BASE = '/millpond';
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json' };
 const server = createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (!p.startsWith(BASE)) return res.writeHead(404).end();
-  p = join(dist, p.slice(BASE.length));
+  p = join(dist, p);
   if (existsSync(p) && statSync(p).isDirectory()) p = join(p, 'index.html');
   if (!existsSync(p)) return res.writeHead(404).end();
   res.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' });
   res.end(readFileSync(p));
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = `http://127.0.0.1:${server.address().port}${BASE}`;
+const origin = `http://127.0.0.1:${server.address().port}`;
 
 const pages = [
   ['start', '/'],

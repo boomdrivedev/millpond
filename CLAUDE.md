@@ -63,14 +63,16 @@ as the decision that changes it.
 Every tool runs through the shell, one command at a time:
 `devenv shell -- <command>`. moon runs the checks, tagged by layer
 (`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`
-alone of every branch, for the projects a candidate affects: no test,
-and no cargo, nix or site build, runs in a gate (the user, 2026-12-03).
-The layer `check-fast` is for agents and people to run by hand:
+and `#check-fast` of every branch, for the projects a candidate affects.
+The person, 2026-12-18: "Agents shouldn't be running by hand. They need
+to be part of the merge sluice gate and then they could run by hand
+using `sluice exec`". No slow tier is in any gate: the user, 2026-12-03,
+"we do not want the slow tests running anywhere".
 
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and typecheck: the root's format (treefmt) and the license of each crate the build resolves (cargo-deny, `deny.toml`); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
-| `check-fast` | the root's format (treefmt), its license check (cargo-deny), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | no gate |
+| `check-fast` | the root's format (treefmt), its license check (cargo-deny), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | every bolt and main |
 
 main and every bolt take changes only through sluice's merge queue,
 which lands a submission once the tasks its branch requires pass on
@@ -78,23 +80,32 @@ the combination; nothing is pushed to either by hand. No file of the
 tree carries a version: git-cliff, in timber's publish, names each
 version, and timber tags the commit main landed, with `cliff.toml` the
 template of the notes and `.config/timber.toml` declaring millpond to
-timber as one component of no output, with the paths that version it,
-the prefix `v` and its bump. The workflow `release`
-(`.github/workflows/release.yml`) runs timber's publish and follow at
-each push to main, by one step of timber's own action. No tag is made or
-pushed by hand.
+timber as a component of no output, with the paths that version it,
+the prefix `v` and its bump, and the site as a component of one
+archive, `site.tar.gz`, with the prefix `site-v`, whose Worker,
+`millpond-site` at https://millpond.boomdrive.dev, follows beta. No tag
+is made or pushed by hand.
 
-Run suites through sluice, so the agents on this host take turns under
-its bound: once your work is committed, `sluice exec main` for the
-gate's checks, and the tasks of each project you changed, the tests
-among them, since no gate runs a test: `sluice exec main -- moon run
-<project>:<task>`. The projects are those `.moon/workspace.yml` lists:
-`millpond` (`crates/millpond`), `site` (`site/`, which
-`.github/workflows/pages.yml` publishes), `models` (`models/`) and
-`root`.
-`devenv shell -- moon run :#check-static` runs what the gate requires,
-and `devenv shell -- check-fast` the fast layer
-(`moon run :#check-fast`). A project's `test` always runs its whole
+`.github/workflows/` holds three files and no other: sluice's pool,
+`sluice.yml` and `sluice-pr.yml`, each a run job of one step of sluice's
+action, which builds the site's archive that main's gate requires on
+the pool's `linux-x64`; and timber's one workflow, `timber.yml`, which
+`timber init actions` writes from the policy and nothing edits but its
+one `registry` line. Its one step, timber's action, publishes and
+follows each push to main, and applies each installation the cloud
+dispatches. A job of any other kind goes to its owner: a check to a
+moon task in the gate, a release or a site to a component of
+`.config/timber.toml` and its installation.
+
+Run the gate's layers through sluice, so the agents on this host take
+turns under its bound: once your work is committed, `sluice exec main`
+for the gate's checks, and `sluice exec main -- moon run
+<project>:<task>` for one task. The projects are those `.moon/workspace.yml` lists:
+`millpond` (`crates/millpond`), `site` (`site/`, timber's component
+`site`), `models` (`models/`) and `root`.
+`devenv shell -- moon run :#check-static` runs the static layer, and
+`devenv shell -- check-fast` the fast layer (`moon run :#check-fast`),
+outside sluice's bound. A project's `test` always runs its whole
 suite and takes no argument after `--`. One test file runs by its
 project's `test-files`, which is never cached, as
 `moon run millpond:test-files -- --test end_to_end flow::`. The site's

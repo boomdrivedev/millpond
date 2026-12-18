@@ -1,5 +1,7 @@
-// millpond's site, built by Astro with Starlight and published to GitHub
-// Pages at https://agentplot.github.io/millpond by .github/workflows/pages.yml.
+// millpond's site, built by Astro with Starlight and served at
+// https://millpond.boomdrive.dev, the custom domain of its Worker, which
+// timber deploys from each version of the component `site`
+// (.config/timber.toml, wrangler.jsonc).
 // The diagrams are drawn at build time by src/diagrams/*.ts and inlined, so
 // they follow the theme toggle and need no script.
 import { defineConfig } from 'astro/config';
@@ -7,8 +9,7 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 
 export default defineConfig({
-  site: 'https://agentplot.github.io',
-  base: '/millpond',
+  site: 'https://millpond.boomdrive.dev',
   integrations: [
     starlight({
       title: 'millpond',

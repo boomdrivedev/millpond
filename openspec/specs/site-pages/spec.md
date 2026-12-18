@@ -1,55 +1,87 @@
 # site-pages Specification
 
 ## Purpose
-How `.github/workflows/pages.yml` builds millpond's site and publishes it to GitHub Pages from a GitHub-hosted runner: with no Nix, reading no page for its words, with the bun that one file of the tree pins, and with the command that the site's own task builds with.
+How millpond's site is built and served: timber's component `site`, whose one archive main's gate builds on sluice's pool with no Nix and with the bun that one file of the tree pins, and whose Worker timber's apply deploys to https://millpond.boomdrive.dev. No workflow of millpond's own builds or deploys it.
 
 ## Requirements
 
-### Requirement: The pages workflow installs no Nix
+### Requirement: The site is a component that timber publishes
 
-`.github/workflows/pages.yml` SHALL build and publish millpond's site with no Nix. No step SHALL install Nix, add devenv, run a command of Nix or enter a devenv shell, and no line of the workflow that is not a comment SHALL hold `nix`, `cachix` or `devenv` (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`).
+`.config/timber.toml` SHALL declare the component `site`, with the one output `site.tar.gz` in the `file` ecosystem, the paths `site/**` and `.prototools`, and the prefix `site-v`, and SHALL name `site:archive` as the task that builds `site.tar.gz` (`a-site-is-a-component-that-timber-publishes-and-applies`).
 
-#### Scenario: The workflow as it lands
+#### Scenario: The component as it lands
 
-- **WHEN** the lines of `.github/workflows/pages.yml` that are not comments are read
-- **THEN** none holds `nix`, `cachix` or `devenv`
+- **WHEN** `.config/timber.toml` is read
+- **THEN** it declares the component `site` with `outputs = ["site.tar.gz"]`, `paths = ["site/**", ".prototools"]` and `prefix = "site-v"`, and `[build.outputs."site.tar.gz"]` names `task = "site:archive"`
 
-### Requirement: The pages workflow reads no page for its words
+#### Scenario: A landing that changes the site alone
 
-`.github/workflows/pages.yml` SHALL hold the jobs `build` and `deploy` alone, and no step SHALL run Vale or any other check of what the site's pages or the README say (`no-task-reads-markdown`). The workflow SHALL run on a push to `main` that touches `site/` or the workflow itself, and on `workflow_dispatch`.
+- **WHEN** a landing on main changes files under `site/` and no path of the component `millpond`
+- **THEN** timber's publish names a version of `site`, tagged `site-v<version>`, and no version of millpond
 
-#### Scenario: The jobs
+#### Scenario: No workflow of the site's own
 
-- **WHEN** `.github/workflows/pages.yml` is read
-- **THEN** its jobs are `build` and `deploy`, and no line that is not a comment holds `vale` or `prose`
+- **WHEN** `.github/workflows/` is read
+- **THEN** no file holds `upload-pages-artifact`, `deploy-pages` or `setup-bun`
 
-#### Scenario: A change to Vale's configuration alone
+### Requirement: timber's apply deploys the site to its Worker
 
-- **WHEN** a push to `main` touches `.vale.ini` or a file under `styles/`, and no file under `site/` and not the workflow
-- **THEN** the workflow does not run
+The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, under the setup `proto`, through timber's `cloudflare_workers` from `site/`, with the credential `cloudflare-sites` (`boomdrives-own-sites-deploy-to-cloudflare-workers-through-timber`). `site/wrangler.jsonc` SHALL name the Worker `millpond-site` and its one custom domain, `millpond.boomdrive.dev`, the site of `site/astro.config.mjs`, at its root (`each-tools-site-is-served-at-its-own-name-under-boomdrive-dev`).
+
+#### Scenario: The installation as it lands
+
+- **WHEN** `.config/timber.toml` and `site/wrangler.jsonc` are read
+- **THEN** `[installations.site.live]` follows `beta` with the target `cloudflare_workers`, the folder `site` and the setup `proto`, and the Worker is `millpond-site` with the route `millpond.boomdrive.dev` as a custom domain
+
+### Requirement: main's gate builds the site's archive on the pool
+
+`.config/sluice.toml` SHALL require `site:archive` of main alone, on the system `linux-x64`, which the pool `forge` alone has a runner for, and main SHALL trust the signer `forge`.
+
+#### Scenario: The gate as it lands
+
+- **WHEN** `.config/sluice.toml` is read
+- **THEN** `[branches.main]` requires `site:archive` beside `#check-static` and `#check-fast` and trusts `sessions` and `forge`, `[branches.main.systems_for]` gives `site:archive` the system `linux-x64`, and no bolt's gate requires `site:archive`
+
+### Requirement: timber's publish takes the pool's build of the archive
+
+`.config/timber.toml` SHALL list the signer `forge`, `.github/workflows/sluice.yml` on main, of the kind `verdict` for `site:archive` alone, and accept a version of the site only with its verdict of `site:archive`. The run job of that workflow SHALL push each build its checks passed to timber's store by `boomdrivedev/timber-action/push@v1`, so the publish takes the archive's cache entry and builds nothing (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`).
+
+#### Scenario: The signer and the push as they land
+
+- **WHEN** `.config/timber.toml` and `.github/workflows/sluice.yml` are read
+- **THEN** the signer `forge` claims `verdict` of `site:archive` alone, `acceptance.require` asks forge's verdict of `site:archive`, and the run job's step after sluice's action uses `boomdrivedev/timber-action/push@v1`
+
+### Requirement: The site's archive installs no Nix and reads no page for its words
+
+The task `site:archive` of `site/moon.yml` SHALL read the bun that `.prototools` pins and no file of the devenv shell, so a runner set up by proto alone builds it, and no step of the pool's workflow SHALL install Nix (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages`). It SHALL run no Vale and no other check of what the site's pages say (`no-task-reads-markdown`).
+
+#### Scenario: The archive's inputs
+
+- **WHEN** the task `archive` of `site/moon.yml` is read
+- **THEN** its inputs name `/.prototools` and none of `/devenv.nix` or `/devenv.lock`, and its script holds no `vale`
 
 ### Requirement: One file names the site's bun
 
-`site/package.json` SHALL name bun's version in its `packageManager`, as `bun@<version>`, and no other file of the tree SHALL name that version of bun. The job `build` SHALL get bun by `oven-sh/setup-bun@v2` with `bun-version-file: site/package.json` and no `bun-version`, and the devenv shell's bun SHALL be the version that `packageManager` names (`tools-at-their-pinned-versions`).
+`.prototools` SHALL name bun's version, and no other file of the tree SHALL name that version of bun. The devenv shell's bun SHALL be the version that `.prototools` names, and a pool set up by proto installs bun from it (`tools-at-their-pinned-versions`).
 
 #### Scenario: The pin as it lands
 
-- **WHEN** the devenv shell runs `bun --version`, and `.github/workflows/pages.yml` is read
-- **THEN** `bun --version` prints the version that `site/package.json`'s `packageManager` names, and the step of `oven-sh/setup-bun@v2` holds `bun-version-file: site/package.json` and no `bun-version`
+- **WHEN** the devenv shell runs `bun --version`
+- **THEN** it prints the version that `.prototools`' `bun` names
 
 #### Scenario: nixpkgs' bun moves
 
-- **WHEN** `devenv.lock` gives a nixpkgs whose bun is a version other than the one that `site/package.json`'s `packageManager` names
+- **WHEN** `devenv.lock` gives a nixpkgs whose bun is a version other than the one that `.prototools` names
 - **THEN** the devenv shell does not start, and its error names both versions
 
-### Requirement: The pages job builds the site as site:build does
+### Requirement: The site's archive builds the site as site:build does
 
-The job `build` SHALL install `site/bun.lock`'s packages with `bun install --frozen-lockfile` in `site/`, then run in `site/` the command of the task `build` of `site/moon.yml`, `bun ./node_modules/astro/bin/astro.mjs build`, with `ASTRO_TELEMETRY_DISABLED` set to `1` as the task sets it, and upload `site/dist`. No step SHALL run `moon` or `bun run`, so Astro runs under the pinned bun and never under the runner's Node.js.
+The task `site:archive` SHALL install `site/bun.lock`'s packages for the build alone with `bun install --frozen-lockfile --production`, run the command of the task `site:build`, `bun ./node_modules/astro/bin/astro.mjs build`, with `ASTRO_TELEMETRY_DISABLED` set to `1`, and pack `site/dist` as `site/archive/site.tar.gz`, whose root is the site's root. Astro runs under the pinned bun, never under a Node.js, and the lockfile's dev dependencies, Wrangler and Playwright, are not installed for it.
 
-#### Scenario: The steps as they land
+#### Scenario: The archive in the shell
 
-- **WHEN** the job `build` of `.github/workflows/pages.yml` is read
-- **THEN** its steps are, in order, `actions/checkout@v5`; `oven-sh/setup-bun@v2`; `run: bun install --frozen-lockfile` in `site`; `run: bun ./node_modules/astro/bin/astro.mjs build` in `site` with `ASTRO_TELEMETRY_DISABLED: '1'`; and `actions/upload-pages-artifact@v3` with `path: site/dist`
+- **WHEN** `moon run site:archive` runs in the devenv shell
+- **THEN** it writes `site/archive/site.tar.gz`, whose entries hold `./index.html` at the root
 
 #### Scenario: The task in the shell
 

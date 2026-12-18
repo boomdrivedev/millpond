@@ -187,11 +187,13 @@ pub static ACTS: LazyLock<Table> = LazyLock::new(|| {
         .column(Column::json("args"))
 });
 
-/// The row of the event `e`, named `name`, at its place in the store's
-/// log: its sequence, its name and its arguments, replacing the row it
-/// finds there, so an event read again leaves one row.
-fn act<E: Serialize>(
-    name: &str,
+/// The row of the event `e` at its place in the store's log: its
+/// sequence, its name and its arguments, replacing the row it finds
+/// there, so an event read again leaves one row. The row's name is the
+/// one that `e`'s type carries, as weir's generator names it from the
+/// pinned copy, so millpond spells no event's name
+/// (a-reader-names-each-event-by-its-stores-generated-definition).
+fn act<E: livestore_schema::Event>(
     e: &E,
     context: &MaterializeContext<'_>,
 ) -> Result<SqlStatement, MaterializeError> {
@@ -199,7 +201,7 @@ fn act<E: Serialize>(
     ACTS.query()
         .insert([
             ("seq", json!(context.event.seq_num.global)),
-            ("name", json!(name)),
+            ("name", json!(E::NAME)),
             ("args", args),
         ])
         .on_conflict(&["seq"], OnConflict::Replace)
@@ -338,7 +340,7 @@ fn offered(
 FROM "held" WHERE "held"."key" = "offers"."key" AND "offers"."key" = ? AND "offers"."taken_as" IS NULL"#,
         [key.into()],
     );
-    Ok(vec![act("v5.CaptureOffered", e, context)?, row, answered])
+    Ok(vec![act(e, context)?, row, answered])
 }
 
 /// The rows of the take `e` at its place in the store's log: its row of
@@ -350,7 +352,7 @@ fn taken(
     context: &MaterializeContext<'_>,
 ) -> Result<Vec<SqlStatement>, MaterializeError> {
     let args = args(e)?;
-    let mut rows = vec![act("v5.CaptureTaken", e, context)?];
+    let mut rows = vec![act(e, context)?];
     let keys = [field(&args, "key")];
     rows.extend(holds(context.event.seq_num.global, &args, &keys));
     Ok(rows)
@@ -365,7 +367,7 @@ fn imported(
     context: &MaterializeContext<'_>,
 ) -> Result<Vec<SqlStatement>, MaterializeError> {
     let args = args(e)?;
-    let mut rows = vec![act("v1.CapturesImported", e, context)?];
+    let mut rows = vec![act(e, context)?];
     let keys: Vec<String> = args["keys"]
         .as_array()
         .into_iter()
@@ -381,25 +383,27 @@ fn imported(
 /// each event by its sequence, `held`, each key whose capture the read
 /// lays, and `offers`, each offer by its key with the write that holds
 /// its capture; and the materializer of each event, which writes the
-/// event's row of `acts`, for a take or an import its rows of `held`,
-/// and for an offer, a take or an import the rows of `offers` they answer
-/// (tables-are-livestores-wherever-they-are-read). weir adds the table
+/// event's row of `acts` under the name its generated type carries, for
+/// a take or an import its rows of `held`, and for an offer, a take or an
+/// import the rows of `offers` they answer
+/// (tables-are-livestores-wherever-they-are-read,
+/// a-reader-names-each-event-by-its-stores-generated-definition). weir adds the table
 /// that names the build at each opening, and builds it.
 pub fn schema() -> SchemaBuilder {
     Schema::builder()
         .table(ACTS.clone())
         .table(HELD.clone())
         .table(OFFERS.clone())
-        .materialize::<v1::CaptureTaken, _>(|e, c| act("v1.CaptureTaken", &e, c))
+        .materialize::<v1::CaptureTaken, _>(|e, c| act(&e, c))
         .materialize::<v1::CapturesImported, _>(|e, c| imported(&e, c))
-        .materialize::<v1::ItemClosed, _>(|e, c| act("v1.ItemClosed", &e, c))
-        .materialize::<v1::ItemSent, _>(|e, c| act("v1.ItemSent", &e, c))
-        .materialize::<v1::SendLanded, _>(|e, c| act("v1.SendLanded", &e, c))
-        .materialize::<v1::SettingsSet, _>(|e, c| act("v1.SettingsSet", &e, c))
-        .materialize::<v2::SendRead, _>(|e, c| act("v2.SendRead", &e, c))
-        .materialize::<v3::CaptureRead, _>(|e, c| act("v3.CaptureRead", &e, c))
-        .materialize::<v3::CursorMoved, _>(|e, c| act("v3.CursorMoved", &e, c))
-        .materialize::<v4::ItemHanded, _>(|e, c| act("v4.ItemHanded", &e, c))
+        .materialize::<v1::ItemClosed, _>(|e, c| act(&e, c))
+        .materialize::<v1::ItemSent, _>(|e, c| act(&e, c))
+        .materialize::<v1::SendLanded, _>(|e, c| act(&e, c))
+        .materialize::<v1::SettingsSet, _>(|e, c| act(&e, c))
+        .materialize::<v2::SendRead, _>(|e, c| act(&e, c))
+        .materialize::<v3::CaptureRead, _>(|e, c| act(&e, c))
+        .materialize::<v3::CursorMoved, _>(|e, c| act(&e, c))
+        .materialize::<v4::ItemHanded, _>(|e, c| act(&e, c))
         .materialize::<v5::CaptureOffered, _>(|e, c| offered(&e, c))
         .materialize::<v5::CaptureTaken, _>(|e, c| taken(&e, c))
 }

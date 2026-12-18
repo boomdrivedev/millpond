@@ -10,6 +10,7 @@
 
 use std::fs;
 
+use livestore_schema::Event as _;
 use serde_json::{json, Value};
 
 use crate::common::{release_line, write_notes, World, HOST};
@@ -185,7 +186,7 @@ fn two_offers_of_one_delivery_make_one_capture() {
     let takes: Vec<Value> = world
         .acts()
         .into_iter()
-        .filter(|(name, _)| name == "v5.CaptureTaken")
+        .filter(|(name, _)| name == millpond::events::v5::CaptureTaken::NAME)
         .map(|(_, args)| args["key"].clone())
         .collect();
     assert_eq!(takes, [PALETTE]);
@@ -252,7 +253,7 @@ fn a_land_takes_no_offer() {
     let keys: Vec<Value> = world
         .acts()
         .into_iter()
-        .filter(|(name, _)| name == "v5.CaptureTaken")
+        .filter(|(name, _)| name == millpond::events::v5::CaptureTaken::NAME)
         .map(|(_, args)| args["key"].clone())
         .collect();
     assert_eq!(keys, [release]);

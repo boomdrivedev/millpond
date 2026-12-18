@@ -4,6 +4,10 @@
 //! (each-stores-events-have-one-schema-and-one-generator,
 //! a-tool-builds-each-schema-only-from-its-pinned-set).
 
+use livestore_schema::Event as _;
+
+use crate::events::v5;
+
 pub mod drive;
 #[cfg(test)]
 pub(crate) mod fixture;
@@ -26,8 +30,10 @@ pub const SPOKEN: &[u32] = &[1, 5];
 /// Each event that names its maker, `v<N>.<Name>`, with the field that
 /// names it, as the cloud's definition names them: `v5.CaptureOffered`,
 /// whose `member` names its maker. millpond never commits it; a host
-/// makes every event that millpond commits.
-pub const MAKERS: &[(&str, &str)] = &[("v5.CaptureOffered", "member")];
+/// makes every event that millpond commits. The event's name is the one
+/// its generated type carries, so a renamed offer fails the build
+/// (a-reader-names-each-event-by-its-stores-generated-definition).
+pub const MAKERS: &[(&str, &str)] = &[(v5::CaptureOffered::NAME, "member")];
 
 /// A store that speaks each version of [`crate::events::VERSIONS`], so a
 /// unit test commits any event's example, whatever [`SPOKEN`] lists.

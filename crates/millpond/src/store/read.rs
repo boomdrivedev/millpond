@@ -1063,8 +1063,8 @@ mod tests {
             let keys: BTreeSet<String> = first.iter().chain(&second).map(|n| format!("release/github/boomdrivedev/tool/1.{n}.0")).collect();
             let held: BTreeSet<String> = read.inbox.keys().map(|key| key.to_string()).collect();
             prop_assert_eq!(held, keys);
-            let close_at = acts.iter().position(|(_, name, _)| name == "v1.ItemClosed").unwrap();
-            let first_take = |key: &str| acts.iter().position(|(_, name, args)| name == "v5.CaptureTaken" && args["key"] == key).unwrap();
+            let close_at = acts.iter().position(|(_, name, _)| name == v1::ItemClosed::NAME).unwrap();
+            let first_take = |key: &str| acts.iter().position(|(_, name, args)| name == v5::CaptureTaken::NAME && args["key"] == key).unwrap();
             for signal in read.inbox.item_signals(ITEM) {
                 prop_assert!(first_take(signal.key.as_str()) < close_at, "{} joined after the close", signal);
             }

@@ -17,16 +17,74 @@
 //! capture of its key: only the write that holds that capture, a take or
 //! an import that this read lays, answers the row
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
-//! tables-are-livestores-wherever-they-are-read).
+//! tables-are-livestores-wherever-they-are-read). The read classes each
+//! event of the store's definition, as weir's generator writes it in
+//! Rust, once, by the name its generated type carries: one it lays, the
+//! offer it takes from the `offers` table, or one that carries nothing
+//! for it, which it passes over; it spells no event's name
+//! (a-reader-names-each-event-by-its-stores-generated-definition).
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use livestore_schema::Event as _;
 use serde::Serialize;
 use serde_json::{json, Value};
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place};
 
 use super::open::{acts, offers};
+use crate::events::{v1, v2, v3, v4, v5};
+
+/// How the read takes an event of the store's definition.
+#[derive(Clone, Copy, Debug)]
+enum Class {
+    /// Records the newest settings.
+    Settings,
+    /// Lays a take's records, unless its key is held.
+    Take,
+    /// Lays an import's records, unless any of its keys is held.
+    Import,
+    /// Lays an item's close, unless the item is closed.
+    Close,
+    /// Lays an item's send, unless the item holds one.
+    Send,
+    /// Lays a send's landing, unless the send holds one.
+    Landing,
+    /// Moves millpond's position in Boom's sends.
+    SendRead,
+    /// Lays nothing: the read takes each offer from the `offers` table.
+    Offer,
+    /// Carries nothing for the read, which passes it over.
+    Unread,
+}
+
+/// Each event of the store's definition, by the name its generated type
+/// carries, with how the read takes it, in the order of
+/// [`crate::events::NAMES`]
+/// (a-reader-names-each-event-by-its-stores-generated-definition).
+const CLASSES: &[(&str, Class)] = &[
+    (v1::CaptureTaken::NAME, Class::Unread),
+    (v1::CapturesImported::NAME, Class::Import),
+    (v1::ItemClosed::NAME, Class::Close),
+    (v1::ItemSent::NAME, Class::Send),
+    (v1::SendLanded::NAME, Class::Landing),
+    (v1::SettingsSet::NAME, Class::Settings),
+    (v2::SendRead::NAME, Class::SendRead),
+    (v3::CaptureRead::NAME, Class::Unread),
+    (v3::CursorMoved::NAME, Class::Unread),
+    (v4::ItemHanded::NAME, Class::Unread),
+    (v5::CaptureOffered::NAME, Class::Offer),
+    (v5::CaptureTaken::NAME, Class::Take),
+];
+
+/// How the read takes the event `name`: its class in [`CLASSES`], and
+/// [`Class::Unread`] where [`CLASSES`] names none.
+fn class(name: &str) -> Class {
+    CLASSES
+        .iter()
+        .find(|(classed, _)| *classed == name)
+        .map_or(Class::Unread, |(_, class)| *class)
+}
 
 /// The newest settings the store records: their text whole, the host that
 /// recorded them and when.
@@ -212,9 +270,13 @@ fn lays(records: &Value, place: &str) -> bool {
 /// before it already settles, each kept with why; the newest settings
 /// recorded; millpond's position in Boom's sends, passing over a send read
 /// at or before the greatest entry read before it; and the whole read by
-/// weir's read, which refuses naming the place and why. An offer lays
-/// nothing and is passed over by none, and the read this gives holds no
-/// offer: [`read`] takes them from the store's `offers` table.
+/// weir's read, which refuses naming the place and why. The read takes
+/// each event by its class in [`CLASSES`], which classes each event of
+/// the generated definition by its generated name, and passes over an
+/// event it does not read, why `millpond reads no such event`
+/// (a-reader-names-each-event-by-its-stores-generated-definition). An
+/// offer lays nothing and is passed over by none, and the read this gives
+/// holds no offer: [`read`] takes them from the store's `offers` table.
 pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let mut laid = Laid::default();
     let mut settings = None;
@@ -222,15 +284,15 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     for (seq, name, args) in acts {
         let records = &args["records"];
         let passed = |names: String, why: String| laid_passed(*seq, name, args, names, why);
-        match name.as_str() {
-            "v1.SettingsSet" => {
+        match class(name) {
+            Class::Settings => {
                 settings = Some(Recorded {
                     text: text(args, "text"),
                     host: text(args, "host"),
                     at: text(args, "at"),
                 });
             }
-            "v5.CaptureTaken" => {
+            Class::Take => {
                 let key = text(args, "key");
                 if laid.holds(&key) {
                     let over = passed(key, "its key is held".into());
@@ -260,7 +322,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 }
                 laid.lay(records, &leave);
             }
-            "v1.CapturesImported" => {
+            Class::Import => {
                 let keys: Vec<String> = args["keys"]
                     .as_array()
                     .into_iter()
@@ -275,7 +337,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 }
                 laid.lay(records, &[]);
             }
-            "v1.ItemClosed" => {
+            Class::Close => {
                 let item = text(args, "item");
                 if laid.closed.contains(&item) {
                     let over = passed(item, "the item is closed".into());
@@ -285,7 +347,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.lay(records, &[]);
                 laid.closed.insert(item);
             }
-            "v1.ItemSent" => {
+            Class::Send => {
                 let item = text(args, "item");
                 let send = args["send"].as_i64().unwrap_or_default();
                 if laid.sent.contains(&item) {
@@ -299,7 +361,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.lay(records, &[]);
                 laid.sent.insert(item);
             }
-            "v1.SendLanded" => {
+            Class::Landing => {
                 let item = text(args, "item");
                 let send = args["send"].as_i64().unwrap_or_default();
                 if laid.landed.contains(&(item.clone(), send)) {
@@ -313,7 +375,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.lay(records, &[]);
                 laid.landed.insert((item, send));
             }
-            "v2.SendRead" => {
+            Class::SendRead => {
                 let entry = args["entry"].as_i64().unwrap_or_default();
                 if notes.last.is_some() && entry <= notes.position {
                     let over = passed(
@@ -332,8 +394,8 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     }),
                 };
             }
-            "v5.CaptureOffered" => {}
-            _ => {
+            Class::Offer => {}
+            Class::Unread => {
                 let over = passed(String::new(), "millpond reads no such event".into());
                 laid.passed_over.push(over);
             }
@@ -387,7 +449,7 @@ mod tests {
     use weir_resident::kit::{self, Setup};
 
     use super::*;
-    use crate::events::Event;
+    use crate::events::{self, Event};
     use crate::store::drive::local;
     use crate::store::fixture::{
         capture_line, mcp_offer, palette_offer, Host, FAMILY, ITEM, KEY, MCP, PALETTE,
@@ -409,6 +471,12 @@ mod tests {
             .iter()
             .map(|over| (over.event.clone(), over.host.clone(), over.why.clone()))
             .collect()
+    }
+
+    #[test]
+    fn each_event_of_the_definition_is_classed_once() {
+        let classed: Vec<&str> = CLASSES.iter().map(|(name, _)| *name).collect();
+        assert_eq!(classed, events::NAMES);
     }
 
     #[test]

@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 10,
+  "branch": "main",
+  "head": "05ed6e1a941f5e6df9a3d46a45bbfaf220f9996f",
+  "from": {
+    "agent": "bolt/millpond-is-licensed",
+    "worktree": "pull/16",
+    "head": "bolt/millpond-is-licensed"
+  },
+  "submitted": "2026-12-12T20:54:15Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "6c49f416ba2d6e90f0cad54dfa34141d00f0e9c2",
+    "on": "63a969fa4c89e99569b582c197ccaa2a08f881bc",
+    "submissions": [
+      10
+    ]
+  },
+  "result": "passed",
+  "landed_as": "35f41e9e2028169645e49caa35a03ae338ce3e31",
+  "subject": "bolt/millpond-is-licensed",
+  "under_test_ms": 72000,
+  "span": "00-6f0db0721cbf70a5b0108754f13f7a68-57e45ee5de30adb2-01"
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 31,
+  "branch": "main",
+  "head": "8b34d7b5c318ea1396087d47c8b2955eb83f5ab0",
+  "from": {
+    "agent": "bolt/millpond-holds-only-the-pool-and-timber-workflows",
+    "worktree": "pull/24",
+    "head": "bolt/millpond-holds-only-the-pool-and-timber-workflows"
+  },
+  "submitted": "2026-12-18T23:19:32Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7271d46c88be1b6dcbfdf4b1904920839248bc76",
+    "on": "5943fab9f23c514ae480960038038b6d570d774d",
+    "submissions": [
+      31
+    ]
+  },
+  "result": "passed",
+  "landed_as": "39a17b47cc074335ab91631a0201a08ea3a7a45a",
+  "subject": "bolt/millpond-holds-only-the-pool-and-timber-workflows",
+  "under_test_ms": 84000,
+  "span": "00-d9fbd8f4b74277e143a994af71410798-573dafb0a67ec424-01"
+}

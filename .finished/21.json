@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 21,
+  "branch": "main",
+  "head": "c0fd4c8687b29acfce33304a05be7a17ca45d597",
+  "from": {
+    "agent": "bolt/millponds-pages-are-built-without-nix",
+    "worktree": "pull/20",
+    "head": "bolt/millponds-pages-are-built-without-nix"
+  },
+  "submitted": "2026-12-16T13:40:09Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "724a7912a238ae06309e56165fd0a212e26c5e5a",
+    "on": "92d83c759527279d64b278c8ad7cc7c0753184f5",
+    "submissions": [
+      21
+    ]
+  },
+  "result": "passed",
+  "landed_as": "233a1d2d8bc4973982f8ccc05d55a0afcde8a23e",
+  "subject": "bolt/millponds-pages-are-built-without-nix",
+  "under_test_ms": 49000,
+  "span": "00-d2a3bd74a545c959ddd29c85d7ad91cc-27809f3ec8ae17c1-01"
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "main",
+  "log": "sluice/log@1",
+  "base": "39a17b47cc074335ab91631a0201a08ea3a7a45a",
+  "verified": false,
+  "window": 2,
+  "next_place": 20,
+  "next_candidate": 18,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "39a17b47cc074335ab91631a0201a08ea3a7a45a",
+  "kept": "2026-12-18T23:21:09Z"
+}

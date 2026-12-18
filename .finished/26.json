@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 26,
+  "branch": "main",
+  "head": "1734e613128b92bc24e4565f625bcf8151328271",
+  "from": {
+    "agent": "bolt/millpond-writes-weir-capture-2",
+    "worktree": "pull/21",
+    "head": "bolt/millpond-writes-weir-capture-2"
+  },
+  "submitted": "2026-12-17T20:39:32Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "e96096300d054030098ace593694afba34bcf0b8",
+    "on": "233a1d2d8bc4973982f8ccc05d55a0afcde8a23e",
+    "submissions": [
+      26
+    ]
+  },
+  "result": "passed",
+  "landed_as": "a2fcea2c4c2108be4ea5cb3e68c13907dff195f3",
+  "subject": "bolt/millpond-writes-weir-capture-2",
+  "under_test_ms": 63000,
+  "span": "00-1c2f45531356bc958e4d11014c8b5957-6ec13b3c3b9d5e64-01"
+}

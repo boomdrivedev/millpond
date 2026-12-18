@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 29,
+  "branch": "main",
+  "head": "9dd2cc2c195baf90ddc3d45ac0c1c516a0eca924",
+  "from": {
+    "agent": "bolt/millpond-names-events-from-its-generated-events",
+    "worktree": "pull/23",
+    "head": "bolt/millpond-names-events-from-its-generated-events"
+  },
+  "submitted": "2026-12-18T22:49:30Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "d04e7c9991d4366da62fb85cc1374b312658291a",
+    "on": "46bac75d016d5f76d4b245b30435dd3476569793",
+    "submissions": [
+      29
+    ]
+  },
+  "result": "passed",
+  "landed_as": "5943fab9f23c514ae480960038038b6d570d774d",
+  "subject": "bolt/millpond-names-events-from-its-generated-events",
+  "under_test_ms": 20000,
+  "span": "00-237d8a310e9a00d3d305c65c4135cd44-65601cf5b2ad7b93-01"
+}

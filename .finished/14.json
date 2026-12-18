@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 14,
+  "branch": "main",
+  "head": "5587727af3e12e37d3cb901e7ec1bb73138fa126",
+  "from": {
+    "agent": "bolt/millpond-is-released-by-timbers-publish",
+    "worktree": "pull/17",
+    "head": "bolt/millpond-is-released-by-timbers-publish"
+  },
+  "submitted": "2026-12-13T19:30:52Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "5184862d33faf1364ae131dffe6b366009c2de16",
+    "on": "35f41e9e2028169645e49caa35a03ae338ce3e31",
+    "submissions": [
+      14
+    ]
+  },
+  "result": "passed",
+  "landed_as": "ce90bc63a63e148792b42b337d5351458926bedd",
+  "subject": "bolt/millpond-is-released-by-timbers-publish",
+  "under_test_ms": 49000,
+  "span": "00-a4f22cc1f82761daf25f4bee284ef70d-f2bfcbfad2f85d36-01"
+}

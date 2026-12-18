@@ -549,10 +549,12 @@ mod tests {
 
     use std::ffi::OsStr;
 
+    use livestore_schema::Event as _;
     use serde_json::json;
 
     use super::*;
     use crate::bank::FolderBank;
+    use crate::events::v5;
     use crate::store::drive::local;
     use crate::store::{Scratch, SPEAKS_EVERY_VERSION};
 
@@ -869,7 +871,7 @@ window = "*/10 * * * *"
         assert!(why.contains("version 2"), "{why}");
         let events = scratch.events();
         assert!(
-            !events.iter().any(|name| name == "v5.CaptureTaken"),
+            !events.iter().any(|name| name == v5::CaptureTaken::NAME),
             "{events:?}"
         );
         assert!(events.is_empty(), "{events:?}");

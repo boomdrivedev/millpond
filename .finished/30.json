@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 30,
+  "branch": "bolt/millpond-holds-only-the-pool-and-timber-workflows",
+  "head": "89021114c2f291304a132b28ce89a046e104347f",
+  "from": {
+    "agent": "chore/millpond-holds-only-the-pool-and-timber-workflows",
+    "worktree": "chore/millpond-holds-only-the-pool-and-timber-workflows",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millpond-holds-only-the-pool-and-timber-workflows",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-18T23:16:34Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "7d0fba59bab9ac8f47decf777728363ea6f57550",
+    "on": "46bac75d016d5f76d4b245b30435dd3476569793",
+    "submissions": [
+      30
+    ]
+  },
+  "result": "passed",
+  "landed_as": "8b34d7b5c318ea1396087d47c8b2955eb83f5ab0",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 42000,
+  "span": "00-54a47fb440e9a72e926cb514867cd4f6-f877e5c626aec239-01"
+}

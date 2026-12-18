@@ -1,0 +1,18 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-holds-only-the-pool-and-timber-workflows",
+  "log": "sluice/log@1",
+  "base": "8b34d7b5c318ea1396087d47c8b2955eb83f5ab0",
+  "verified": false,
+  "window": 4,
+  "next_place": 2,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "8b34d7b5c318ea1396087d47c8b2955eb83f5ab0",
+  "made_from": "main",
+  "kept": "2026-12-18T23:17:29Z"
+}

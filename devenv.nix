@@ -43,11 +43,14 @@ let
       '';
     };
 
-  # The application toolchain .prototools pins (moon), on PATH: what the
-  # shell activates, and what a git hook, which runs outside any shell a
-  # session opened, activates for itself. proto's home is this repository's,
-  # in the git common dir so every worktree shares it, and only this
-  # repository's pins are read.
+  # The application toolchain .prototools pins (moon, Rust and bun), on
+  # PATH: what the shell activates, and what a git hook, which runs outside
+  # any shell a session opened, activates for itself. proto's home is this
+  # repository's, in the git common dir so every worktree shares it, and
+  # only this repository's pins are read. proto's bun puts bun's own folder
+  # of global packages, ~/.bun/bin, on PATH beside the pinned bun, where a
+  # user's global packages, an older moon among them, would shadow the
+  # pinned tools, so the shell drops that folder again, as sluice's does.
   protoHome = ''
     PROTO_HOME="$(${lib.getExe pkgs.git} rev-parse --path-format=absolute --git-common-dir)/proto"
     export PROTO_HOME
@@ -55,6 +58,8 @@ let
   activate = ''
     ${protoHome}
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
+    PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -Fvx "''${BUN_INSTALL:-$HOME/.bun}/bin" | paste -sd: -)"
+    export PATH
   '';
 
   # Vale checks the site's prose (.vale.ini, styles/Millpond). From its own
@@ -146,24 +151,24 @@ let
     pkgs.cargo-deny;
 
   # bun, which builds the site: nixpkgs' build, pinned by devenv.lock and
-  # asserted to be the version that site/package.json's packageManager
-  # names. site/package.json is the one file that names bun's version, and
-  # the pages workflow's setup-bun reads it from there too, so the shell
-  # and the job run one bun. A move of devenv.lock to another bun moves it
-  # (tools-at-their-pinned-versions).
-  bunVersion = lib.removePrefix "bun@" (builtins.fromJSON (builtins.readFile ./site/package.json))
-  .packageManager;
+  # asserted to be the version that .prototools names. .prototools is the
+  # one file that names bun's version, and the pool's proto installs it
+  # from there, so the shell and the pool run one bun. A move of
+  # devenv.lock to another bun moves it (tools-at-their-pinned-versions).
+  bunVersion = (builtins.fromTOML (builtins.readFile ./.prototools)).bun;
   bun =
-    assert lib.assertMsg (pkgs.bun.version == bunVersion)
-      "nixpkgs' bun is ${pkgs.bun.version}, and site/package.json's packageManager names bun@${bunVersion}";
+    assert lib.assertMsg (
+      pkgs.bun.version == bunVersion
+    ) "nixpkgs' bun is ${pkgs.bun.version}, and .prototools names bun ${bunVersion}";
     pkgs.bun;
 in
 {
   # The system tools are this file's, pinned by devenv.lock; moon is
-  # .prototools', with Rust, installed by the millpond:proto:install task on entering
-  # the shell and activated by enterShell. The site's tools are bun, and
-  # Playwright with the one browser it drives, from Nix, for the site's
-  # screenshots (site/scripts/shots.mjs).
+  # .prototools', with Rust and bun, installed by the millpond:proto:install
+  # task on entering the shell and activated by enterShell. The site's tools
+  # are bun, at the version .prototools names, and Playwright with the one
+  # browser it drives, from Nix, for the site's screenshots
+  # (site/scripts/shots.mjs).
   packages = [
     pkgs.git
     pkgs.jq

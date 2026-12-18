@@ -1,14 +1,18 @@
 # The site
 
-millpond's site at https://agentplot.github.io/millpond, an
+millpond's site at https://millpond.boomdrive.dev, an
 [Astro](https://astro.build) site with
-[Starlight](https://starlight.astro.build), published by
-`.github/workflows/pages.yml` on every push to `main` that touches it.
+[Starlight](https://starlight.astro.build). It is timber's component
+`site` (`.config/timber.toml`): main's gate builds its archive,
+`moon run site:archive`, on sluice's pool, timber's publish names a
+version of it at each landing that changes it, and timber's apply
+deploys that version to the Worker `millpond-site` (`wrangler.jsonc`),
+since its installation follows beta.
 
 ```sh
 devenv shell -- site-build     # moon run site:build: dist/, every internal link checked
 devenv shell -- prose          # Vale over the pages and the README
-cd site && bun run dev         # http://localhost:4321/millpond/
+cd site && bun run dev         # http://localhost:4321/
 devenv shell -- site-shots <dir>   # screenshots: every page, both widths, both themes, and diagram frames
 ```
 

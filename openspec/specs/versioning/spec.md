@@ -21,12 +21,12 @@ a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it).
 
 ### Requirement: The tree makes no version and no tag
 
-No script of the tree, and no step of its workflows, SHALL by a command of its own reckon a version, write one into a file, commit, tag, push a tag or make a GitHub release. A version of millpond SHALL be the name that git-cliff gives a landing of main in timber's publish, which the workflow `release` runs through timber's action, and its tag SHALL be timber's, on the commit that main landed.
+No script of the tree, and no step of its workflows, SHALL by a command of its own reckon a version, write one into a file, commit, tag, push a tag or make a GitHub release. A version of millpond SHALL be the name that git-cliff gives a landing of main in timber's publish, which the workflow `timber` runs through timber's action, and its tag SHALL be timber's, on the commit that main landed.
 
 #### Scenario: The workflows
 
 - **WHEN** the tree's workflows and scripts are read
-- **THEN** none runs git-cliff, `git tag`, a push of `refs/tags/` or `gh release`, none names `set-version`, and `.github/workflows/` holds `pages.yml` and `release.yml` alone
+- **THEN** none runs git-cliff, `git tag`, a push of `refs/tags/` or `gh release`, none names `set-version`, and `.github/workflows/` holds `sluice-pr.yml`, `sluice.yml` and `timber.yml` alone
 
 ### Requirement: cliff.toml is the template of millpond's notes
 
@@ -65,14 +65,14 @@ The flake's package SHALL be named `millpond` and SHALL have no `version`. It SH
 - **WHEN** nix evaluates the flake's package from a commit
 - **THEN** its build is given `MILLPOND_REVISION` as that commit, and no variable that names a version
 
-### Requirement: timber's policy declares millpond as one component of no output
+### Requirement: timber's policy declares millpond as a component of no output
 
-`.config/timber.toml` SHALL declare one `[[component]]`, named `millpond`, with no output, no projection and the prefix `v`, and SHALL declare no `[build.outputs]`, so that a version of millpond is a name and a tag on the commit that main landed (`a-version-belongs-to-a-declared-component@599ce9146994`, `a-versions-tag-names-the-commit-that-main-landed@ade12a012b73`).
+`.config/timber.toml` SHALL declare the `[[component]]` named `millpond`, with no output, no projection and the prefix `v`, and its `[build.outputs]` SHALL name no output of millpond's, so that a version of millpond is a name and a tag on the commit that main landed (`a-version-belongs-to-a-declared-component@599ce9146994`, `a-versions-tag-names-the-commit-that-main-landed@ade12a012b73`). Its one other component is the site's (site-pages).
 
 #### Scenario: The component as it lands
 
 - **WHEN** nix reads the tree's `.config/timber.toml` with `builtins.fromTOML`
-- **THEN** it holds one `component`, named `millpond`, with `outputs = []`, `prefix = "v"` and no `projections`, and no `build` table
+- **THEN** it holds two `component` entries, `millpond`, with `outputs = []`, `prefix = "v"` and no `projections`, and `site`, and its `build.outputs` names `site.tar.gz` alone
 
 ### Requirement: The component's paths are what millpond's package is built from
 
@@ -102,25 +102,30 @@ The component's paths SHALL be `.prototools`, `Cargo.lock`, `Cargo.toml`, `crate
 - **WHEN** nix reads the tree's `.config/timber.toml` with `builtins.fromTOML`
 - **THEN** its `version` table gives `features_always_bump_minor = true` and `breaking_always_bump_major = false`
 
-### Requirement: The workflow release publishes each landing through timber's action
+### Requirement: The workflow timber publishes each landing and applies each installation through timber's action
 
-`.github/workflows/release.yml` SHALL run on each push to `main` alone, with one job, `publish`, granted `contents: write`, `id-token: write` and `packages: write`, one run at a time and none cancelled. Its one step SHALL be `boomdrivedev/timber-action@v1`, given `vars.TIMBER_REGISTRY` and `vars.TIMBER_DRIVE`, and no step SHALL run a command (`mains-ci-job-runs-timber-follow-after-its-publish@32704d75221d`).
+`.github/workflows/timber.yml` SHALL be the file that `timber init actions` writes from the policy at main's landed head, and the input `registry: ${{ vars.TIMBER_REGISTRY }}`, which timber-action's current major requires and timber does not write. It SHALL run on each push to `main` and on the cloud's dispatch, its one job's one step `boomdrivedev/timber-action@v1`, running no command (`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`).
 
 #### Scenario: The workflow as it lands
 
-- **WHEN** `.github/workflows/release.yml` is read
-- **THEN** it runs on a push to `main` and on no other event, its own `permissions` are `contents: read`, its one job `publish` is granted `contents: write`, `id-token: write` and `packages: write` in the concurrency group `timber-publish` with `cancel-in-progress: false`, its one step uses `boomdrivedev/timber-action@v1` with `registry: ${{ vars.TIMBER_REGISTRY }}` and `drive: ${{ vars.TIMBER_DRIVE }}`, and no line holds `run:`
+- **WHEN** `.github/workflows/timber.yml` is read
+- **THEN** it runs on a push to `main` and on `workflow_dispatch`, its own `permissions` are `{}`, its one job `timber` is granted `contents: write`, `deployments: write`, `id-token: write` and `packages: write` with `cancel-in-progress: false`, its one step uses `boomdrivedev/timber-action@v1` with `registry: ${{ vars.TIMBER_REGISTRY }}`, `drive: ${{ vars.TIMBER_DRIVE }}` and `credentials: ${{ secrets.TIMBER_CREDENTIALS }}`, and no line holds `run:`
 
-### Requirement: timber's policy lists the workflow release as its signer main
+#### Scenario: timber writes it again
 
-`.config/timber.toml` SHALL list the signer `main` as `https://github.com/boomdrivedev/millpond/.github/workflows/release.yml@refs/heads/main`, of the kinds `provenance` and `promotion`, and its `[acceptance]` SHALL require a `provenance` claim of `main` (`timber-signs-in-a-ci-job-by-its-workflow-identity@e93c0bf8dc9e`).
+- **WHEN** `timber init actions` runs on the tree with the registry line taken out
+- **THEN** it reports the file as timber writes it
+
+### Requirement: timber's policy lists the workflow timber as its signer main
+
+`.config/timber.toml` SHALL list the signer `main` as `https://github.com/boomdrivedev/millpond/.github/workflows/timber.yml@refs/heads/main`, of the kinds `provenance` and `promotion`, and its `[acceptance]` SHALL require a `provenance` claim of `main` (`timber-signs-in-a-ci-job-by-its-workflow-identity@e93c0bf8dc9e`). Its one other signer is `forge`, the pool's, of the site's archive alone (site-pages).
 
 #### Scenario: The signer as it lands
 
 - **WHEN** nix reads the tree's `.config/timber.toml` with `builtins.fromTOML`
-- **THEN** its `signers` table holds `main` alone, with `workflow = "https://github.com/boomdrivedev/millpond/.github/workflows/release.yml@refs/heads/main"` and `kinds = ["provenance", "promotion"]`, and its `acceptance.require` is one entry, of the kind `provenance` and the signers `["main"]`
+- **THEN** its `signers` table holds `main`, with `workflow = "https://github.com/boomdrivedev/millpond/.github/workflows/timber.yml@refs/heads/main"` and `kinds = ["provenance", "promotion"]`, and `forge`, and its `acceptance.require` holds an entry of the kind `provenance` and the signers `["main"]`
 
 #### Scenario: The workflow at the signer's listing
 
 - **WHEN** `git ls-files` lists `.github/workflows/`
-- **THEN** it lists `.github/workflows/release.yml`, the file that the signer `main` lists
+- **THEN** it lists `.github/workflows/timber.yml`, the file that the signer `main` lists

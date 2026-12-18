@@ -1,19 +1,46 @@
-# sluice gates every merge into a bolt and onto main: the checks moon tags
-# check-static and check-fast, in millpond's devenv shell. main and the bolts live on
-# GitHub: every round fetches them from origin and forms on what it holds,
-# and a landing is a leased push as the host's [forge] app. crew makes each
-# bolt there with `sluice branch create`.
+# sluice gates every merge into a bolt and onto main: the checks moon
+# tags check-static and check-fast, in millpond's devenv shell, and on
+# main the site's archive, on the pool. main and the bolts live on GitHub:
+# every round fetches them from origin and forms on what it holds, and a
+# landing is a leased push as the host's [forge] app. crew makes each bolt
+# there with `sluice branch create`.
 [tests]
 runner = "moon"
 toolchain = ["devenv", "print-dev-env"]
 
-# The one signer whose runs the gates count: deneb, where the sessions run
-# and submit, signing as sessions with its own key, as sluice's own policy
-# names it. A policy that takes pull requests on a branch names its signers,
-# so the branch's state is on its remote and the host that keeps main on
-# origin takes its pull requests in.
+# The systems a run says it ran on. deneb is macos-arm64, and its signer
+# claims that alone, so the site's archive is never built on deneb, which
+# has no store to push its cache entry to. linux-x64 is the pool's.
+[systems]
+macos-arm64 = { os = "macos", arch = "aarch64" }
+linux-x64 = { os = "linux", arch = "x86_64" }
+
+# deneb, where the sessions run and submit, signing as sessions with its
+# own key, as sluice's own policy names it, and of macos-arm64 alone. A
+# policy that takes pull requests on a branch names its signers, so the
+# branch's state is on its remote and the host that keeps main on origin
+# takes its pull requests in.
 [signers.sessions]
 ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxTLpPrka3ei69M/ sluice deneb"
+systems = ["macos-arm64"]
+
+# millpond's Actions pool, on GitHub's runners: the workflow
+# .github/workflows/sluice.yml on main signs its runs by its own identity,
+# and each run of a pull request's head that
+# .github/workflows/sluice-pr.yml makes
+# (`sluice-runs-in-a-workflow-by-its-own-action@e0bc9dd12448`). timber's
+# policy accepts a version of the site on its verdict of the site's
+# archive (.config/timber.toml).
+[signers.forge]
+github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
+
+# The pool that builds the site's archive, on GitHub's Linux runner. Its
+# run job pushes the build's cache entry to timber's store
+# (.github/workflows/sluice.yml).
+[pools.forge]
+github = { workflow = ".github/workflows/sluice.yml" }
+signer = "forge"
+runners = { linux-x64 = "ubuntu-24.04" }
 
 # Every branch requires the tasks tagged check-static, each project's
 # format, lint and typecheck, and those tagged check-fast, the tree's fast
@@ -23,7 +50,8 @@ ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxT
 # of the merge sluice gate and then they could run by hand using `sluice
 # exec`". So an agent runs the gate's layers before a submit with `sluice
 # exec`. No slow tier is in any gate of a boomdrive kit: the user,
-# 2026-12-03: "we do not want the slow tests running anywhere".
+# 2026-12-03: "we do not want the slow tests running anywhere". A bolt's
+# gate builds no archive.
 [branches."bolt/*"]
 required = ["#check-static", "#check-fast"]
 trust = ["sessions"]
@@ -33,14 +61,26 @@ flaky = "fail"
 timeout = "10m"
 remote = "origin"
 
+# main counts the runs deneb signs and the pool's. #check-static and
+# #check-fast run on deneb, and the site's archive on the pool's
+# linux-x64, whose verdict timber's publish takes with the cache entry
+# the pool pushed
+# (`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
+# Its timeout leaves the pool's runner the time to install the tools
+# .prototools pins before it builds.
 [branches.main]
-required = ["#check-static", "#check-fast"]
-trust = ["sessions"]
+required = ["#check-static", "#check-fast", "site:archive"]
+systems = ["macos-arm64"]
+trust = ["sessions", "forge"]
 parallel = 2
 batch = false
 flaky = "fail"
-timeout = "10m"
+timeout = "20m"
 remote = "origin"
 
 [branches.main.pull_requests]
 reviews = 0
+
+# The site's archive on linux-x64, which only the pool has a runner for.
+[branches.main.systems_for]
+"site:archive" = ["linux-x64"]

@@ -1,7 +1,11 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
-# The site: its prose, checked by Vale, and its build. Both are in the fast
-# layer. The Pages workflow builds and publishes it on every push to main.
+# The site, timber's component `site` (.config/timber.toml): its prose,
+# checked by Vale, and its build, both in the fast layer, and its archive,
+# which main's gate builds on the pool, so each landing that changes the
+# site has a verdict of its archive, whose cache entry the pool pushes,
+# and timber's publish takes it from there
+# (`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
 language: 'typescript'
 layer: 'application'
 
@@ -11,7 +15,7 @@ tasks:
     inputs: ['src/content/docs/**/*', '/.vale.ini', '/styles/**/*', '/devenv.nix', '/devenv.lock', '/.prototools']
     tags: [check-fast]
   # bun runs Astro's bin, so the build runs under the pinned bun and never
-  # under a Node.js. The pages workflow runs this command, with this env.
+  # under a Node.js.
   build:
     command: 'bun ./node_modules/astro/bin/astro.mjs build'
     env: {ASTRO_TELEMETRY_DISABLED: '1'}
@@ -23,3 +27,20 @@ tasks:
     command: 'bun install --frozen-lockfile'
     inputs: ['package.json', 'bun.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
     options: {cache: false}
+  # The site's one release archive: its packages from bun.lock, the build
+  # with every internal link checked, and dist/ packed as site.tar.gz,
+  # whose root is the site's root. It reads the bun that .prototools pins,
+  # the one tool a pool set up by proto alone needs for it, so it reads no
+  # file of the devenv shell. Packages for its build alone, never Wrangler
+  # or Playwright, which timber's apply and the screenshots install from
+  # the same lockfile. main's gate runs it on linux-x64 on the pool
+  # (.config/sluice.toml).
+  archive:
+    script: |
+      bun install --frozen-lockfile --production
+      bun ./node_modules/astro/bin/astro.mjs build
+      mkdir -p archive
+      tar -czf archive/site.tar.gz -C dist .
+    env: {ASTRO_TELEMETRY_DISABLED: '1'}
+    inputs: ['src/**/*', 'public/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', '/.prototools']
+    outputs: ['archive/site.tar.gz']

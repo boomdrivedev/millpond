@@ -80,19 +80,29 @@ the combination; nothing is pushed to either by hand. No file of the
 tree carries a version: git-cliff, in timber's publish, names each
 version, and timber tags the commit main landed, with `cliff.toml` the
 template of the notes and `.config/timber.toml` declaring millpond to
-timber as one component of no output, with the paths that version it,
-the prefix `v` and its bump. The workflow `release`
-(`.github/workflows/release.yml`) runs timber's publish and follow at
-each push to main, by one step of timber's own action. No tag is made or
-pushed by hand.
+timber as a component of no output, with the paths that version it,
+the prefix `v` and its bump, and the site as a component of one
+archive, `site.tar.gz`, with the prefix `site-v`, whose Worker,
+`millpond-site` at https://millpond.boomdrive.dev, follows beta. No tag
+is made or pushed by hand.
+
+`.github/workflows/` holds three files and no other: sluice's pool,
+`sluice.yml` and `sluice-pr.yml`, each a run job of one step of sluice's
+action, which builds the site's archive that main's gate requires on
+the pool's `linux-x64`; and timber's one workflow, `timber.yml`, which
+`timber init actions` writes from the policy and nothing edits but its
+one `registry` line. Its one step, timber's action, publishes and
+follows each push to main, and applies each installation the cloud
+dispatches. A job of any other kind goes to its owner: a check to a
+moon task in the gate, a release or a site to a component of
+`.config/timber.toml` and its installation.
 
 Run the gate's layers through sluice, so the agents on this host take
 turns under its bound: once your work is committed, `sluice exec main`
 for the gate's checks, and `sluice exec main -- moon run
 <project>:<task>` for one task. The projects are those `.moon/workspace.yml` lists:
-`millpond` (`crates/millpond`), `site` (`site/`, which
-`.github/workflows/pages.yml` publishes), `models` (`models/`) and
-`root`.
+`millpond` (`crates/millpond`), `site` (`site/`, timber's component
+`site`), `models` (`models/`) and `root`.
 `devenv shell -- moon run :#check-static` runs the static layer, and
 `devenv shell -- check-fast` the fast layer (`moon run :#check-fast`),
 outside sluice's bound. A project's `test` always runs its whole

@@ -14,7 +14,7 @@ one item of work goes to one worktree, where
 
 <p align="center"><img src="docs/diagrams/millpond.svg" alt="Three adapters print captures; millpond lands each once by key in the drive's store and banks the raw files on the host; a curation batch joins three signals into an item; the item goes to one worktree and sluice lands it." width="900"></p>
 
-- **The site:** https://agentplot.github.io/millpond
+- **The site:** https://millpond.boomdrive.dev
 - **The design book:** https://agentplot.github.io/blueprints/millpond/
 - **The statement**, millpond's invariants as numbered clauses, comes
   next, as `design/millpond/requirements.md` in agentplot/blueprints.
@@ -105,8 +105,9 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | `docs/diagrams/` | the README's diagram, generated from the site's |
 | `devenv.nix` | the shell: moon through proto, Vale, bun, and Playwright with its Chromium |
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it |
-| `.config/timber.toml` | timber's policy for millpond: one component of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v` and its bump |
-| `.github/workflows/release.yml` | the workflow `release`: at each push to main, timber's publish and follow by one step of `boomdrivedev/timber-action@v1`, signed as the policy's signer `main` |
+| `.config/timber.toml` | timber's policy for millpond: the component `millpond`, of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v`; the component `site`, one archive with the prefix `site-v`; their bump; and the site's Worker, which follows beta |
+| `.config/sluice.toml` | sluice's gate: `#check-static` and `#check-fast` on every branch, and on main the site's archive on the pool |
+| `.github/workflows/` | sluice's pool, `sluice.yml` and `sluice-pr.yml`, by sluice's action, and timber's one workflow, `timber.yml`, which `timber init actions` writes: at each push to main timber's publish and follow, and each apply the cloud dispatches, by one step of `boomdrivedev/timber-action@v1` |
 | `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |
 
 ```sh

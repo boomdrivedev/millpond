@@ -54,7 +54,17 @@ runners = { linux-x64 = "ubuntu-24.04" }
 # gate builds no archive.
 [branches."bolt/*"]
 required = ["#check-static", "#check-fast"]
-trust = ["sessions"]
+# A bolt's checks pass on macos-arm64, which only deneb runs and the pool
+# has no runner for, so #check-static and #check-fast never go to the
+# pool's linux-x64, whose job has no lint tools and installs no Nix
+# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@13f8d66e317d`).
+systems = ["macos-arm64"]
+# A bolt counts the runs deneb signs and the pool's, as main does, so a
+# linux-x64 task a bolt's systems_for sends to the pool counts. A replay
+# counts only when such a run recorded a pass for its key
+# (`a-run-counts-only-through-a-signer-the-gate-trusts@40b9459a228e`,
+# `a-replay-counts-only-through-a-trusted-pass-for-its-key@36c75975cce1`).
+trust = ["sessions", "forge"]
 parallel = 4
 batch = false
 flaky = "fail"

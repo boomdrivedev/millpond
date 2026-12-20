@@ -1,7 +1,7 @@
 # site-pages Specification
 
 ## Purpose
-How millpond's site is built and served: timber's component `site`, whose one archive main's gate builds on sluice's pool with no Nix and with the bun that one file of the tree pins, and whose Worker timber's apply deploys to https://millpond.boomdrive.dev. No workflow of millpond's own builds or deploys it.
+How millpond's site is built and served: timber's component `site`, whose one archive the gates of main and of each bolt build on sluice's pool with no Nix and with the bun that one file of the tree pins, and whose Worker timber's apply deploys to https://millpond.boomdrive.dev. No workflow of millpond's own builds or deploys it.
 
 ## Requirements
 
@@ -33,14 +33,23 @@ The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, u
 - **WHEN** `.config/timber.toml` and `site/wrangler.jsonc` are read
 - **THEN** `[installations.site.live]` follows `beta` with the target `cloudflare_workers`, the folder `site` and the setup `proto`, and the Worker is `millpond-site` with the route `millpond.boomdrive.dev` as a custom domain
 
-### Requirement: main's gate builds the site's archive on the pool
+### Requirement: Every gate builds the site's archive on the pool
 
-`.config/sluice.toml` SHALL require `site:archive` of main alone, on the system `linux-x64`, which the pool `forge` alone has a runner for, and main SHALL trust the signer `forge`.
+`.config/sluice.toml` SHALL require `site:archive` of main and of every bolt, so each version, a bolt's or main's, carries the archive its own merge built (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). Each SHALL run it on the system `linux-x64` in the pool `forge` alone, and SHALL trust the signer `forge`.
 
 #### Scenario: The gate as it lands
 
 - **WHEN** `.config/sluice.toml` is read
-- **THEN** `[branches.main]` requires `site:archive` beside `#check-static` and `#check-fast` and trusts `sessions` and `forge`, `[branches.main.systems_for]` gives `site:archive` the system `linux-x64`, and no bolt's gate requires `site:archive`
+- **THEN** `[branches.main]` and `[branches."bolt/*"]` each require `site:archive` beside `#check-static` and `#check-fast`, trust `sessions` and `forge`, and give `site:archive` the system `linux-x64` in their `systems_for`, and `[place]` gives `site:archive` the pool `forge`
+
+### Requirement: The pool takes its tools from .prototools and the hosts run the cheap checks
+
+`[pools.forge]` SHALL name the setup `proto`, so its machines take their tools from `.prototools` (`a-pool-names-the-setup-of-its-machines`). `[place]` SHALL keep `#check-static` and `#check-fast` on the hosts (`a-policy-lists-where-a-check-may-run`).
+
+#### Scenario: The pool and the places as they land
+
+- **WHEN** `.config/sluice.toml` is read
+- **THEN** `[pools.forge]` names `setup = "proto"`, and `[place]` gives `#check-static` and `#check-fast` the list `["hosts"]`
 
 ### Requirement: timber's publish takes the pool's build of the archive
 

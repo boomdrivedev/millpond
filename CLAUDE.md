@@ -32,7 +32,9 @@ cause is that the tools differ.
 **Specs.** `openspec/specs/` holds millpond's capabilities as built. A
 change, new behaviour designed as one, alters the specs through an
 OpenSpec change: a proposal, a delta spec, and tasks, validated with
-`openspec validate --strict` and archived with `openspec archive`, so
+`sluice exec main -- openspec validate --strict`, a check that goes
+through sluice (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`),
+and archived with `openspec archive`, so
 the spec reconciles. A fix or a chore that changes what a spec states
 edits that spec's text in the same commit as the fix. It writes no
 OpenSpec change: no proposal, no design, no tasks and no archive. The
@@ -61,7 +63,10 @@ as the decision that changes it.
 ## Checks
 
 Every tool runs through the shell, one command at a time:
-`devenv shell -- <command>`. moon runs the checks, tagged by layer
+`devenv shell -- <command>`, and each build, check or test through
+sluice, `sluice exec main -- <command>`, which runs it in the devenv's
+environment (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`).
+moon runs the checks, tagged by layer
 (`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`
 and `#check-fast` of every branch, for the projects a candidate affects.
 The person, 2026-12-18: "Agents shouldn't be running by hand. They need
@@ -103,12 +108,15 @@ for the gate's checks, and `sluice exec main -- moon run
 <project>:<task>` for one task. The projects are those `.moon/workspace.yml` lists:
 `millpond` (`crates/millpond`), `site` (`site/`, timber's component
 `site`), `models` (`models/`) and `root`.
-`devenv shell -- moon run :#check-static` runs the static layer, and
-`devenv shell -- check-fast` the fast layer (`moon run :#check-fast`),
-outside sluice's bound. A project's `test` always runs its whole
-suite and takes no argument after `--`. One test file runs by its
+`sluice exec main -- moon run :#check-static` runs the static layer,
+and `sluice exec main -- check-fast` the fast layer
+(`moon run :#check-fast`), each under sluice's bound, as every build,
+check and test an agent runs, a quick narrow one among them
+(`every-build-and-test-of-an-agent-counts-in-its-hosts-room`).
+A project's `test` always runs its whole suite and takes no argument after `--`. One test file runs by its
 project's `test-files`, which is never cached, as
-`moon run millpond:test-files -- --test end_to_end flow::`. The site's
+`sluice exec main -- moon run millpond:test-files -- --test end_to_end flow::`
+(`every-build-and-test-of-an-agent-counts-in-its-hosts-room`). The site's
 own notes are `site/README.md`.
 
 ## Commits

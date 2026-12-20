@@ -76,7 +76,7 @@ setup = "proto"
 # built and can be deployed
 # (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main@5ae057099787`).
 [branches."bolt/*"]
-required = ["#check-static", "#check-fast", "site:archive"]
+require = ["#check-static", "#check-fast", "site:archive"]
 # #check-static and #check-fast pass on macos-arm64, which only deneb
 # runs and the pool has no runner for, and [place] keeps them on the
 # hosts; the site's archive passes on linux-x64, below.
@@ -107,7 +107,7 @@ remote = "origin"
 # Its timeout leaves the pool's runner the time to install the tools
 # .prototools pins before it builds.
 [branches.main]
-required = ["#check-static", "#check-fast", "site:archive"]
+require = ["#check-static", "#check-fast", "site:archive"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2

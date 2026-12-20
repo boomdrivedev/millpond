@@ -1,9 +1,9 @@
 # sluice gates every merge into a bolt and onto main: the checks moon
-# tags check-static and check-fast, in millpond's devenv shell, and on
-# main the site's archive, on the pool. main and the bolts live on GitHub:
-# every round fetches them from origin and forms on what it holds, and a
-# landing is a leased push as the host's [forge] app. crew makes each bolt
-# there with `sluice branch create`.
+# tags check-static and check-fast, in millpond's devenv shell on the
+# hosts, and the site's archive, on the pool. main and the bolts live on
+# GitHub: every round fetches them from origin and forms on what it
+# holds, and a landing is a leased push as the host's [forge] app. crew
+# makes each bolt there with `sluice branch create`.
 [tests]
 runner = "moon"
 toolchain = ["devenv", "print-dev-env"]
@@ -36,11 +36,31 @@ github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 
 # The pool that builds the site's archive, on GitHub's Linux runner. Its
 # run job pushes the build's cache entry to timber's store
-# (.github/workflows/sluice.yml).
+# (.github/workflows/sluice.yml). Its machines take their tools from
+# .prototools under proto's setup, which sluice's action installs before
+# the checks, in place of [tests] toolchain
+# (`a-pool-names-the-setup-of-its-machines`). No check the pool runs
+# builds a Nix package, so its setup is neither nix nor devenv
+# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@13f8d66e317d`).
 [pools.forge]
 github = { workflow = ".github/workflows/sluice.yml" }
 signer = "forge"
 runners = { linux-x64 = "ubuntu-24.04" }
+setup = "proto"
+
+# Where each check of every gate runs: the person, 2026-12-20, "Cheap on
+# the host; Linux and heavy tests on GitHub's pool"
+# (`a-policy-lists-where-a-check-may-run@45e88444965b`). check-static and
+# check-fast run on the hosts. The crate's binary tier, tests/end_to_end,
+# is in check-fast's millpond:test and stays on the hosts with it: it
+# reads the published schemas that the devenv shell names
+# (MILLPOND_PUBLISHED_SCHEMAS), and a pool under proto's setup has no
+# devenv. The site's archive, the one check a gate runs on linux-x64,
+# runs in the pool forge. No gate requires a Nix check.
+[place]
+"#check-static" = ["hosts"]
+"#check-fast" = ["hosts"]
+"site:archive" = ["forge"]
 
 # Every branch requires the tasks tagged check-static, each project's
 # format, lint and typecheck, and those tagged check-fast, the tree's fast
@@ -51,25 +71,33 @@ runners = { linux-x64 = "ubuntu-24.04" }
 # exec`". So an agent runs the gate's layers before a submit with `sluice
 # exec`. No slow tier is in any gate of a boomdrive kit: the user,
 # 2026-12-03: "we do not want the slow tests running anywhere". A bolt's
-# gate builds no archive.
+# checks require the same output tasks as main's, the site's archive, so
+# each version, a bolt's or main's, carries the archive its own merge
+# built and can be deployed
+# (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main@5ae057099787`).
 [branches."bolt/*"]
-required = ["#check-static", "#check-fast"]
-# A bolt's checks pass on macos-arm64, which only deneb runs and the pool
-# has no runner for, so #check-static and #check-fast never go to the
-# pool's linux-x64, whose job has no lint tools and installs no Nix
-# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@13f8d66e317d`).
+required = ["#check-static", "#check-fast", "site:archive"]
+# #check-static and #check-fast pass on macos-arm64, which only deneb
+# runs and the pool has no runner for, and [place] keeps them on the
+# hosts; the site's archive passes on linux-x64, below.
 systems = ["macos-arm64"]
-# A bolt counts the runs deneb signs and the pool's, as main does, so a
-# linux-x64 task a bolt's systems_for sends to the pool counts. A replay
-# counts only when such a run recorded a pass for its key
+# A bolt counts the runs deneb signs and the pool's, as main does, so the
+# site's archive, which the bolt's systems_for sends to the pool, counts.
+# A replay counts only when such a run recorded a pass for its key
 # (`a-run-counts-only-through-a-signer-the-gate-trusts@40b9459a228e`,
 # `a-replay-counts-only-through-a-trusted-pass-for-its-key@36c75975cce1`).
 trust = ["sessions", "forge"]
 parallel = 4
 batch = false
 flaky = "fail"
-timeout = "10m"
+# As main's, it leaves the pool's runner the time to install the tools
+# .prototools pins before it builds the site's archive.
+timeout = "20m"
 remote = "origin"
+
+# The site's archive on linux-x64, which only the pool has a runner for.
+[branches."bolt/*".systems_for]
+"site:archive" = ["linux-x64"]
 
 # main counts the runs deneb signs and the pool's. #check-static and
 # #check-fast run on deneb, and the site's archive on the pool's

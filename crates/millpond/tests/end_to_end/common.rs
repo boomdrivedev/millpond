@@ -6,6 +6,7 @@
 
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -124,6 +125,55 @@ fi
             "2026-11-19T09:00:00Z",
             "",
         );
+    }
+
+    /// Writes the account `account`'s `host.toml`, attaching the host to
+    /// the cloud at an origin that refuses every connection for `drives`,
+    /// each an id with its name where it has one, and each listing
+    /// millpond's store.
+    pub fn attach(&self, account: &str, drives: &[(&str, Option<&str>)]) {
+        let folder = self.path("home/config/flume/accounts").join(account);
+        fs::create_dir_all(&folder).unwrap();
+        let attachment = weir_attach::Attachment {
+            host_id: "hst-21fe31dfa154a261626bf854046fd227".into(),
+            account_id: account.into(),
+            cloud_origin: weir_attach::Origin::of_address("http://127.0.0.1:9").unwrap(),
+            drives: drives
+                .iter()
+                .map(|(id, name)| weir_attach::Drive {
+                    id: (*id).to_string(),
+                    name: name.map(str::to_string),
+                    stores: vec!["millpond".into()],
+                })
+                .collect(),
+            tools: Default::default(),
+        };
+        weir_attach::write_attachment(&folder.join(weir_attach::HOST_TOML), &attachment).unwrap();
+    }
+
+    /// Each folder and file under `rel`, by its path from there: a file
+    /// with its bytes, and a folder with none. Empty where nothing is at
+    /// `rel`.
+    pub fn tree(&self, rel: &str) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+        let root = self.path(rel);
+        let mut found = BTreeMap::new();
+        let mut folders = vec![root.clone()];
+        while let Some(folder) = folders.pop() {
+            if !folder.exists() {
+                continue;
+            }
+            for entry in fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.strip_prefix(&root).unwrap().to_path_buf();
+                if path.is_dir() {
+                    found.insert(name, None);
+                    folders.push(path);
+                } else {
+                    found.insert(name, Some(fs::read(&path).unwrap()));
+                }
+            }
+        }
+        found
     }
 
     pub fn script(&self, rel: &str, text: &str) -> PathBuf {

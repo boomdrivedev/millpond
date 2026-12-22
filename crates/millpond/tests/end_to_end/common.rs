@@ -151,6 +151,21 @@ fi
         weir_attach::write_attachment(&folder.join(weir_attach::HOST_TOML), &attachment).unwrap();
     }
 
+    /// Writes the host's own `host.toml`, listing `drives`, each an id with
+    /// its name where it has one. No account syncs them.
+    pub fn own(&self, drives: &[(&str, Option<&str>)]) {
+        let folder = self.path("home/config/flume");
+        fs::create_dir_all(&folder).unwrap();
+        let mut text = format!("format = \"{}\"\n", weir_attach::OWN_FORMAT);
+        for (id, name) in drives {
+            text.push_str(&format!("\n[[drives]]\nid = \"{id}\"\n"));
+            if let Some(name) = name {
+                text.push_str(&format!("name = \"{name}\"\n"));
+            }
+        }
+        fs::write(folder.join(weir_attach::HOST_TOML), text).unwrap();
+    }
+
     /// Each folder and file under `rel`, by its path from there: a file
     /// with its bytes, and a folder with none. Empty where nothing is at
     /// `rel`.

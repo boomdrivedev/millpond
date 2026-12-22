@@ -5,7 +5,7 @@
 
 use serde_json::json;
 
-use crate::common::World;
+use crate::common::{release_line, write_notes, World};
 
 const NOW: &str = "2026-12-22T12:00:00Z";
 
@@ -14,6 +14,21 @@ const STATE: &str = "home/state/millpond";
 
 /// The three reads.
 const READS: [&str; 3] = ["status", "items", "settings"];
+
+/// Lands sluice 0.97.0's release to the drive `drive` of `world`.
+fn land(world: &World, drive: &str) {
+    let raw = world.path("raw");
+    write_notes(&raw, "sluice", "0.97.0");
+    let report = world.json(
+        &["land", "--drive", drive, "--raw-dir", raw.to_str().unwrap()],
+        NOW,
+        &release_line("sluice", "0.97.0", "0.95.1", "2026-12-22T11:58:00Z"),
+    );
+    assert_eq!(
+        report["taken"],
+        json!(["release/github/boomdrivedev/sluice/0.97.0"])
+    );
+}
 
 #[test]
 fn a_read_of_an_unknown_name_leaves_the_state_folder_as_it_was() {
@@ -66,4 +81,15 @@ fn a_listed_drive_with_no_store_reads_as_empty() {
     assert_eq!(items["new_intents"], json!([]));
     assert_eq!(settings.get("recorded"), Some(&json!(null)), "{settings}");
     assert!(!world.path(STATE).exists(), "a read made the state folder");
+}
+
+#[test]
+fn a_drive_is_read_by_its_name() {
+    let world = World::new("");
+    world.own(&[("d1", Some("work"))]);
+    land(&world, "d1");
+    let status = world.json(&["status", "--drive", "work", "--json"], NOW, "");
+    assert_eq!(status["drive"], "d1");
+    assert_eq!(status["store"], "millpond_d1");
+    assert_eq!(status["unmoved"]["release"]["count"], 1, "{status}");
 }

@@ -1,111 +1,48 @@
-# sluice gates every merge into a bolt and onto main: the checks moon
-# tags check-static and check-fast, in millpond's devenv shell on the
-# hosts, and the site's archive, on the pool. main and the bolts live on
-# GitHub: every round fetches them from origin and forms on what it
-# holds, and a landing is a leased push as the host's [forge] app. crew
-# makes each bolt there with `sluice branch create`.
 [tests]
 runner = "moon"
 toolchain = ["devenv", "print-dev-env"]
 
-# The systems a run says it ran on. deneb is macos-arm64, and its signer
-# claims that alone, so the site's archive is never built on deneb, which
-# has no store to push its cache entry to. linux-x64 is the pool's.
 [systems]
 macos-arm64 = { os = "macos", arch = "aarch64" }
 linux-x64 = { os = "linux", arch = "x86_64" }
 
-# deneb, where the sessions run and submit, signing as sessions with its
-# own key, as sluice's own policy names it, and of macos-arm64 alone. A
-# policy that takes pull requests on a branch names its signers, so the
-# branch's state is on its remote and the host that keeps main on origin
-# takes its pull requests in.
+# deneb, where the sessions run and submit.
 [signers.sessions]
 ssh = "deneb ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGx/Ip3yodP/Rg3DdMAjJXoYuBmMxTLpPrka3ei69M/ sluice deneb"
 systems = ["macos-arm64"]
 
-# millpond's Actions pool, on GitHub's runners: the workflow
-# .github/workflows/sluice.yml on main signs its runs by its own identity,
-# and each run of a pull request's head that
-# .github/workflows/sluice-pr.yml makes
-# (`sluice-runs-in-a-workflow-by-its-own-action@e0bc9dd12448`). timber's
-# policy accepts a version of the site on its verdict of the site's
-# archive (.config/timber.toml).
 [signers.forge]
 github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 
-# The pool that builds the site's archive, on GitHub's Linux runner. Its
-# run job pushes the build's cache entry to timber's store
-# (.github/workflows/sluice.yml). Its machines take their tools from
-# .prototools under proto's setup, which sluice's action installs before
-# the checks, in place of [tests] toolchain
-# (`a-pool-names-the-setup-of-its-machines`). No check the pool runs
-# builds a Nix package, so its setup is neither nix nor devenv
-# (`nix-is-installed-on-a-github-hosted-runner-only-to-build-nix-packages@13f8d66e317d`).
 [pools.forge]
 github = { workflow = ".github/workflows/sluice.yml" }
 signer = "forge"
 runners = { linux-x64 = "ubuntu-24.04" }
 setup = "proto"
 
-# Where each check of every gate runs: the person, 2026-12-20, "Cheap on
-# the host; Linux and heavy tests on GitHub's pool"
-# (`a-policy-lists-where-a-check-may-run@45e88444965b`). check-static and
-# check-fast run on the hosts. The crate's binary tier, tests/end_to_end,
-# is in check-fast's millpond:test and stays on the hosts with it: it
-# reads the published schemas that the devenv shell names
-# (MILLPOND_PUBLISHED_SCHEMAS), and a pool under proto's setup has no
-# devenv. The site's archive, the one check a gate runs on linux-x64,
-# runs in the pool forge. No gate requires a Nix check.
+# check-fast stays on the hosts: millpond:test reads the published schemas that
+# the devenv shell names, and the pool has no devenv.
 [place]
 "#check-static" = ["hosts"]
 "#check-fast" = ["hosts"]
 "site:archive" = ["forge"]
 
-# Every branch requires the tasks tagged check-static, each project's
-# format, lint and typecheck, and those tagged check-fast, the tree's fast
-# checks, the crate's tests and the site's build, for the projects a
-# candidate affects. The fast layer is in the gate: the person,
-# 2026-12-18: "Agents shouldn't be running by hand. They need to be part
-# of the merge sluice gate and then they could run by hand using `sluice
-# exec`". So an agent runs the gate's layers before a submit with `sluice
-# exec`. No slow tier is in any gate of a boomdrive kit: the user,
-# 2026-12-03: "we do not want the slow tests running anywhere". A bolt's
-# checks require the same output tasks as main's, the site's archive, so
-# each version, a bolt's or main's, carries the archive its own merge
-# built and can be deployed
-# (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main@5ae057099787`).
+# site:archive too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
 require = ["#check-static", "#check-fast", "site:archive"]
-# #check-static and #check-fast pass on macos-arm64, which only deneb
-# runs and the pool has no runner for, and [place] keeps them on the
-# hosts; the site's archive passes on linux-x64, below.
 systems = ["macos-arm64"]
-# A bolt counts the runs deneb signs and the pool's, as main does, so the
-# site's archive, which the bolt's systems_for sends to the pool, counts.
-# A replay counts only when such a run recorded a pass for its key
-# (`a-run-counts-only-through-a-signer-the-gate-trusts@40b9459a228e`,
-# `a-replay-counts-only-through-a-trusted-pass-for-its-key@36c75975cce1`).
 trust = ["sessions", "forge"]
 parallel = 4
 batch = false
 flaky = "fail"
-# As main's, it leaves the pool's runner the time to install the tools
-# .prototools pins before it builds the site's archive.
+# The pool installs its tools within it.
 timeout = "20m"
 remote = "origin"
 
-# The site's archive on linux-x64, which only the pool has a runner for.
+# Only the pool has a runner for linux-x64.
 [branches."bolt/*".systems_for]
 "site:archive" = ["linux-x64"]
 
-# main counts the runs deneb signs and the pool's. #check-static and
-# #check-fast run on deneb, and the site's archive on the pool's
-# linux-x64, whose verdict timber's publish takes with the cache entry
-# the pool pushed
-# (`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
-# Its timeout leaves the pool's runner the time to install the tools
-# .prototools pins before it builds.
 [branches.main]
 require = ["#check-static", "#check-fast", "site:archive"]
 systems = ["macos-arm64"]
@@ -119,6 +56,5 @@ remote = "origin"
 [branches.main.pull_requests]
 reviews = 0
 
-# The site's archive on linux-x64, which only the pool has a runner for.
 [branches.main.systems_for]
 "site:archive" = ["linux-x64"]

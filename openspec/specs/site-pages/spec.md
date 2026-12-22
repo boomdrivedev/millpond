@@ -7,12 +7,12 @@ How millpond's site is built and served: timber's component `site`, whose one ar
 
 ### Requirement: The site is a component that timber publishes
 
-`.config/timber.toml` SHALL declare the component `site`, with the one output `site.tar.gz` in the `file` ecosystem, the paths `site/**` and `.prototools`, and the prefix `site-v`, and SHALL name `site:archive` as the task that builds `site.tar.gz` (`a-site-is-a-component-that-timber-publishes-and-applies`).
+`.config/timber.toml` SHALL declare the component `site`, with the one output `millpond-site.tar.gz` in the `file` ecosystem, the paths `site/**` and `.prototools`, and the prefix `site-v`, and SHALL name `site:archive` as the task that builds `millpond-site.tar.gz` (`a-site-is-a-component-that-timber-publishes-and-applies`).
 
 #### Scenario: The component as it lands
 
 - **WHEN** `.config/timber.toml` is read
-- **THEN** it declares the component `site` with `outputs = ["site.tar.gz"]`, `paths = ["site/**", ".prototools"]` and `prefix = "site-v"`, and `[build.outputs."site.tar.gz"]` names `task = "site:archive"`
+- **THEN** it declares the component `site` with `outputs = ["millpond-site.tar.gz"]`, `paths = ["site/**", ".prototools"]` and `prefix = "site-v"`, and `[build.outputs."millpond-site.tar.gz"]` names `task = "site:archive"`
 
 #### Scenario: A landing that changes the site alone
 
@@ -31,7 +31,7 @@ The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, u
 #### Scenario: The installation as it lands
 
 - **WHEN** `.config/timber.toml` and `site/wrangler.jsonc` are read
-- **THEN** `[installations.site.live]` follows `beta` with the target `cloudflare_workers`, the folder `site` and the setup `proto`, and the Worker is `millpond-site` with the route `millpond.boomdrive.dev` as a custom domain
+- **THEN** `[installations.site.live]` follows `beta` with the target `cloudflare_workers`, the folder `site`, `archive = "millpond-site.tar.gz"` and the setup `proto`, and the Worker is `millpond-site` with the route `millpond.boomdrive.dev` as a custom domain
 
 ### Requirement: Every gate builds the site's archive on the pool
 
@@ -94,12 +94,12 @@ The task `site:archive` of `site/moon.yml` SHALL read the bun that `.prototools`
 
 ### Requirement: The site's archive builds the site as site:build does
 
-The task `site:archive` SHALL install `site/bun.lock`'s packages for the build alone with `bun install --frozen-lockfile --production`, run the command of the task `site:build`, `bun ./node_modules/astro/bin/astro.mjs build`, with `ASTRO_TELEMETRY_DISABLED` set to `1`, and pack `site/dist` as `site/archive/site.tar.gz`, whose root is the site's root. Astro runs under the pinned bun, never under a Node.js, and the lockfile's dev dependencies, Wrangler and Playwright, are not installed for it.
+The task `site:archive` SHALL install `site/bun.lock`'s packages for the build alone with `bun install --frozen-lockfile --production`, run the command of the task `site:build`, `bun ./node_modules/astro/bin/astro.mjs build`, with `ASTRO_TELEMETRY_DISABLED` set to `1`, and pack `site/dist` as `site/archive/millpond-site.tar.gz`, whose root is the site's root. Astro runs under the pinned bun, never a Node.js, and the lockfile's dev dependencies are not installed for it.
 
 #### Scenario: The archive in the shell
 
 - **WHEN** `moon run site:archive` runs in the devenv shell
-- **THEN** it writes `site/archive/site.tar.gz`, whose entries hold `./index.html` at the root
+- **THEN** it writes `site/archive/millpond-site.tar.gz`, whose entries hold `./index.html` at the root
 
 #### Scenario: The task in the shell
 

@@ -26,11 +26,11 @@ No script of the tree, and no step of its workflows, SHALL by a command of its o
 #### Scenario: The workflows
 
 - **WHEN** the tree's workflows and scripts are read
-- **THEN** none runs git-cliff, `git tag`, a push of `refs/tags/` or `gh release`, none names `set-version`, and `.github/workflows/` holds `sluice-pr.yml`, `sluice.yml` and `timber.yml` alone
+- **THEN** none runs git-cliff but the task `root:commits`, which names no version and writes no file, none runs `git tag`, a push of `refs/tags/` or `gh release`, none names `set-version`, and `.github/workflows/` holds `sluice-pr.yml`, `sluice.yml` and `timber.yml` alone
 
 ### Requirement: cliff.toml is the template of millpond's notes
 
-`cliff.toml` SHALL hold git-cliff's `[changelog]` and `[git]` tables: a group for each of breaking changes, features, fixes, performance, refactors and documentation, in that order, conventional commits alone, a `chore` skipped, each `Co-Authored-By` trailer taken out, and each commit's link to millpond's repository. It SHALL hold no `[bump]` table and no `tag_pattern`.
+`cliff.toml` SHALL hold git-cliff's `[changelog]` and `[git]` tables: a group for each of breaking changes, features, fixes, performance, refactors and documentation, in that order, conventional commits alone, every other type skipped, a `chore` among them, each `Co-Authored-By` trailer taken out, and each commit's link to millpond's repository. It SHALL hold no `[bump]` table and no `tag_pattern`.
 
 #### Scenario: The notes of the unreleased commits
 
@@ -41,6 +41,20 @@ No script of the tree, and no step of its workflows, SHALL by a command of its o
 
 - **WHEN** `cliff.toml` is read
 - **THEN** it holds no `[bump]` table and no `tag_pattern`
+
+### Requirement: The gate checks each commit's message
+
+`cliff.toml` SHALL set `require_conventional`, and its parsers SHALL skip a merge, a revert and the commit named `sluice candidate`, in which sluice joins a base and a submission. The task `root:commits`, tagged `check-static` and `check-fast`, SHALL run git-cliff over the commits since the last `v*` tag, and SHALL fail where one that no parser skips is not a conventional commit.
+
+#### Scenario: A conventional commit, a revert and sluice's candidate
+
+- **WHEN** the commits since the last `v*` tag are conventional, or `git revert` wrote them, or their message is `sluice candidate`
+- **THEN** `root:commits` passes
+
+#### Scenario: A commit that is not conventional
+
+- **WHEN** a commit since the last `v*` tag has the message `update`
+- **THEN** `root:commits` fails
 
 ### Requirement: millpond takes no release commit
 
@@ -72,7 +86,7 @@ The flake's package SHALL be named `millpond` and SHALL have no `version`. It SH
 #### Scenario: The component as it lands
 
 - **WHEN** nix reads the tree's `.config/timber.toml` with `builtins.fromTOML`
-- **THEN** it holds two `component` entries, `millpond`, with `outputs = []`, `prefix = "v"` and no `projections`, and `site`, and its `build.outputs` names `site.tar.gz` alone
+- **THEN** it holds two `component` entries, `millpond`, with `outputs = []`, `prefix = "v"` and no `projections`, and `site`, and its `build.outputs` names `millpond-site.tar.gz` alone
 
 ### Requirement: The component's paths are what millpond's package is built from
 

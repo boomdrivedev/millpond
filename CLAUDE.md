@@ -76,8 +76,8 @@ using `sluice exec`". No slow tier is in any gate: the user, 2026-12-03,
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and typecheck: the root's format (treefmt) and the license of each crate the build resolves (cargo-deny, `deny.toml`); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
-| `check-fast` | the root's format (treefmt), its license check (cargo-deny), the README's prose (Vale) and a new place's first commit through the hooks; the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | every bolt and main |
+| `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
+| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | every bolt and main |
 
 main and every bolt take changes only through sluice's merge queue,
 which lands a submission once the tasks its branch requires pass on
@@ -87,7 +87,7 @@ version, and timber tags the commit main landed, with `cliff.toml` the
 template of the notes and `.config/timber.toml` declaring millpond to
 timber as a component of no output, with the paths that version it,
 the prefix `v` and its bump, and the site as a component of one
-archive, `site.tar.gz`, with the prefix `site-v`, whose Worker,
+archive, `millpond-site.tar.gz`, with the prefix `site-v`, whose Worker,
 `millpond-site` at https://millpond.boomdrive.dev, follows beta. No tag
 is made or pushed by hand.
 
@@ -124,4 +124,4 @@ own notes are `site/README.md`.
 Stage by pathspec and commit the paths you wrote: `git add <paths>`, then
 `git commit -m "<subject>" -- <paths>`. Never `-a`, never `add .`.
 Conventional Commits subjects, scope the part of the tree touched; the
-commit-msg hook refuses any other.
+gate's `root:commits` refuses any other.

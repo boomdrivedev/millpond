@@ -657,6 +657,20 @@ pub(crate) mod tests {
     /// the host to the cloud at an origin that refuses every connection for
     /// `drives`, each listing the stores `stores`.
     pub(crate) fn attach_listing(accounts: &Path, account: &str, drives: &[&str], stores: &[&str]) {
+        let unnamed: Vec<(&str, Option<&str>)> = drives.iter().map(|id| (*id, None)).collect();
+        attach_named(accounts, account, &unnamed, stores);
+    }
+
+    /// Writes the account `account`'s `host.toml` in `accounts`, attaching
+    /// the host to the cloud at an origin that refuses every connection for
+    /// `drives`, each an id with its name where it has one, and each
+    /// listing the stores `stores`.
+    pub(crate) fn attach_named(
+        accounts: &Path,
+        account: &str,
+        drives: &[(&str, Option<&str>)],
+        stores: &[&str],
+    ) {
         let folder = accounts.join(account);
         std::fs::create_dir_all(&folder).unwrap();
         let attachment = weir_attach::Attachment {
@@ -665,9 +679,9 @@ pub(crate) mod tests {
             cloud_origin: weir_attach::Origin::of_address("http://127.0.0.1:9").unwrap(),
             drives: drives
                 .iter()
-                .map(|id| weir_attach::Drive {
+                .map(|(id, name)| weir_attach::Drive {
                     id: (*id).to_string(),
-                    name: None,
+                    name: name.map(str::to_string),
                     stores: stores.iter().map(|store| (*store).to_string()).collect(),
                 })
                 .collect(),

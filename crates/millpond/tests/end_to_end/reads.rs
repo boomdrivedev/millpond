@@ -3,6 +3,8 @@
 //! the list of the host's drives, and no read makes a store or a folder
 //! (every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml).
 
+use serde_json::json;
+
 use crate::common::World;
 
 const NOW: &str = "2026-12-22T12:00:00Z";
@@ -42,4 +44,26 @@ fn a_read_of_an_unknown_name_leaves_the_state_folder_as_it_was() {
         world.tree(STATE) == before,
         "a read changed the state folder"
     );
+}
+
+#[test]
+fn a_listed_drive_with_no_store_reads_as_empty() {
+    let world = World::new("");
+    world.attach("acc-a", &[("d1", Some("work"))]);
+    let [status, items, settings] =
+        READS.map(|read| world.json(&[read, "--drive", "d1", "--json"], NOW, ""));
+    for answer in [&status, &items, &settings] {
+        assert_eq!(answer["drive"], "d1", "{answer}");
+    }
+    assert_eq!(status["unmoved"], json!({}));
+    assert_eq!(status["offers"], json!([]));
+    assert_eq!(status["passed_over"], json!([]));
+    assert_eq!(
+        status["sync"],
+        json!({"backend": null, "said": "this host keeps no store of the drive yet"})
+    );
+    assert_eq!(items["items"], json!([]));
+    assert_eq!(items["new_intents"], json!([]));
+    assert_eq!(settings.get("recorded"), Some(&json!(null)), "{settings}");
+    assert!(!world.path(STATE).exists(), "a read made the state folder");
 }

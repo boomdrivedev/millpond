@@ -450,6 +450,10 @@ fn an_inbox_named_on_the_command_line_is_refused() {
     assert!(!output.status.success());
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("--inbox"), "{said}");
-    let status = world.json(&["status", "--json"], LANDED_AT, "");
-    assert_eq!(status["unmoved"], serde_json::json!({}));
+    // Nothing was taken: the host keeps no store of `local`.
+    let status = world.millpond(&["status", "--json"], LANDED_AT, "");
+    assert_eq!(status.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&status.stderr);
+    assert!(said.contains("`local`"), "{said}");
+    assert!(!world.path("home/state/millpond").exists());
 }

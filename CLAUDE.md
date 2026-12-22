@@ -92,13 +92,16 @@ archive, `millpond-site.tar.gz`, with the prefix `site-v`, whose Worker,
 is made or pushed by hand.
 
 `.github/workflows/` holds three files and no other: sluice's pool,
-`sluice.yml` and `sluice-pr.yml`, each a run job of one step of sluice's
-action, which builds the site's archive that main's gate requires on
-the pool's `linux-x64`; and timber's one workflow, `timber.yml`, which
-`timber init actions` writes from the policy and nothing edits but its
-one `registry` line. Its one step, timber's action, publishes and
-follows each push to main, and applies each installation the cloud
-dispatches. A job of any other kind goes to its owner: a check to a
+`sluice.yml` and `sluice-pr.yml`, which `sluice init actions --force`
+writes from `.config/sluice.toml`, with timber's push step kept: a
+checks job, by one step of sluice's action, which builds the site's
+archive that main's gate requires on the pool's `linux-x64`, and in
+`sluice.yml` a sign job, by one step of `boomdrivedev/sluice-action/sign`,
+for a run and a pull request's head alike; and timber's one workflow,
+`timber.yml`, which `timber init actions` writes from the policy and
+nothing edits but its `registry` line and its action's hash. Its one
+step, timber's action, publishes and follows each push to main, and
+applies each installation the cloud dispatches. A job of any other kind goes to its owner: a check to a
 moon task in the gate, a release or a site to a component of
 `.config/timber.toml` and its installation.
 

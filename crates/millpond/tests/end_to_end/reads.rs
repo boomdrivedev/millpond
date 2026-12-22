@@ -93,3 +93,13 @@ fn a_drive_is_read_by_its_name() {
     assert_eq!(status["store"], "millpond_d1");
     assert_eq!(status["unmoved"]["release"]["count"], 1, "{status}");
 }
+
+#[test]
+fn a_write_makes_the_store_of_an_unlisted_drive() {
+    let world = World::new("");
+    land(&world, "d3");
+    assert!(world.path(STATE).join("stores/millpond_d3").is_dir());
+    let status = world.json(&["status", "--drive", "d3", "--json"], NOW, "");
+    assert_eq!(status["drive"], "d3");
+    assert_eq!(status["unmoved"]["release"]["count"], 1, "{status}");
+}

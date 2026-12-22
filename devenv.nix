@@ -49,12 +49,36 @@ let
   '';
   # proto's bun puts ~/.bun/bin on PATH, whose global packages would shadow the
   # pinned tools, so it is dropped again.
-  activate = ''
-    ${protoHome}
+  activateTools = ''
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
     PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -Fvx "''${BUN_INSTALL:-$HOME/.bun}/bin" | paste -sd: -)"
     export PATH
   '';
+  activate = ''
+    ${protoHome}
+    ${activateTools}
+  '';
+
+  # nixpkgs trails OpenSpec, and check-openspec runs the openspec on PATH. To
+  # bump: the version, then each hash from the mismatch the build reports.
+  openspecVersion = "1.14.3";
+  openspec = pkgs.openspec.overrideAttrs (
+    finalAttrs: _: {
+      version = openspecVersion;
+      src = pkgs.fetchFromGitHub {
+        owner = "Fission-AI";
+        repo = "OpenSpec";
+        tag = "v${finalAttrs.version}";
+        hash = "sha256-tdTX0nkDe/aNZgLckh6/B6BtoSb40w0Y5qzg+d1LjHU=";
+      };
+      pnpmDeps = pkgs.fetchPnpmDeps {
+        inherit (finalAttrs) pname version src;
+        pnpm = pkgs.pnpm_10;
+        fetcherVersion = 3;
+        hash = "sha256-fKm4sBdTDeQfIiE0k301jtRbiuJrBE7YIEBu8RZxuXI=";
+      };
+    }
+  );
 
   # nixpkgs trails Vale. To bump: the version, and the four hashes from the
   # release's checksums file.
@@ -78,11 +102,16 @@ let
     };
   };
 
-  # The pinned toolchain's rustfmt, for treefmt.
+  # The pinned toolchain's rustfmt, for treefmt. proto's home is PROTO_HOME
+  # where it is set: root:format sets it, since it runs treefmt in a copy of the
+  # tree that is no git repository.
   rustfmt = pkgs.writeShellApplication {
     name = "rustfmt";
     text = ''
-      ${activate}
+      if [ -z "''${PROTO_HOME:-}" ]; then
+        ${protoHome}
+      fi
+      ${activateTools}
       exec rustfmt "$@"
     '';
   };
@@ -160,6 +189,8 @@ in
     allium
     cargoDeny
     gitCliff
+    openspec
+    inputs.plugin-openspec.packages.${pkgs.stdenv.hostPlatform.system}.check-openspec
     bun
     pkgs.playwright-test
     # LiveStore's crates run bindgen at each build. On Linux it would find the

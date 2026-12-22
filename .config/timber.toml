@@ -1,29 +1,5 @@
-# timber's policy for millpond, which timber reads at a landed revision of
-# main (the-policy-is-read-from-a-landed-revision). timber's publish names,
-# tags and records each version of millpond and of its site from it, and
-# no command of millpond's tree or its workflows does
-# (no-file-of-a-tree-carries-a-version). Each landing on main that changes
-# what a component is built from is a version of it, which git-cliff names
-# under this policy's bump and renders the notes of under cliff.toml;
-# timber tags the landed commit with the component's prefix
-# (a-version-is-timbers-name-for-a-landing-and-beta-and-stable-share-it).
-# timber's one workflow, .github/workflows/timber.yml, which `timber init
-# actions` writes from this file, publishes each landing and then follows
-# it, and applies each installation the cloud's dispatch names, by the one
-# step of timber's action
-# (`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`),
-# and signs as main below.
-
-# millpond, its command line. It packs no output: each host takes
-# millpond through Boomdrive's flake, which builds millpond's own flake at
-# the version's tag (the-flakes-set-is-each-tool-at-a-release-tag), so a
-# version is a name and a tag, as boom's is
-# (millpond-is-released-as-boom-is). Its paths are what that flake builds
-# millpond's package from: .prototools for its Rust, the Cargo workspace's
-# manifest and lock, the folder of its members whole, and the flake and its
-# lock. A landing of the site, the specs, the models or the docs alone
-# makes no version of it. The prefix is `v`, as each of millpond's tags
-# from v0.1.0 has been.
+# millpond packs no output: a host takes it through Boomdrive's flake at the
+# version's tag. Its paths are what millpond's flake builds its package from.
 [[component]]
 name = "millpond"
 outputs = []
@@ -37,62 +13,32 @@ paths = [
 ]
 prefix = "v"
 
-# The site, https://millpond.boomdrive.dev: one archive of the pages
-# site:archive builds, packed in the `file` ecosystem as its own bytes,
-# whose root is the site's root
-# (`a-site-is-a-component-that-timber-publishes-and-applies@745e48ce99fd`).
-# Its paths are the inputs of site:archive: the site's files and the bun
-# .prototools pins. So a landing that changes only the site makes a site
-# version and no version of millpond, and one that moves .prototools
-# makes both. Its tags are site-v<version>.
+# The site's paths are site:archive's inputs.
 [[component]]
 name = "site"
-outputs = ["site.tar.gz"]
+outputs = ["millpond-site.tar.gz"]
 paths = ["site/**", ".prototools"]
 prefix = "site-v"
-projections = { "site.tar.gz" = "file" }
+projections = { "millpond-site.tar.gz" = "file" }
 
-# The family's bump: a feature bumps the minor version, and while a
-# component's major version is 0, a breaking change does too, where
-# timber's given rule would make it 1.0.0. cliff.toml's [bump] gave each
-# version of millpond this bump up to v0.2.2.
+# While millpond's major version is 0, a breaking change bumps the minor version.
 [version]
 features_always_bump_minor = true
 breaking_always_bump_major = false
 
-# The moon task that makes the site's archive, which main's gate requires
-# on the pool's linux-x64 (.config/sluice.toml), so that each landing's
-# verdicts name its build, and a publish takes the cache entry the pool
-# pushed and builds nothing
-# (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`).
-[build.outputs."site.tar.gz"]
+[build.outputs."millpond-site.tar.gz"]
 task = "site:archive"
 
-# millpond's Actions pool: the workflow identity of
-# .github/workflows/sluice.yml on main, as .config/sluice.toml's
-# [signers.forge] names it, claiming the verdict of the site's archive
-# alone.
+# The pool's workflow, as .config/sluice.toml's [signers.forge] names it.
 [signers.forge]
 workflow = "https://github.com/boomdrivedev/millpond/.github/workflows/sluice.yml@refs/heads/main"
 kinds = ["verdict"]
 checks = ["site:archive"]
 
-# main, timber's one workflow on main, .github/workflows/timber.yml, which
-# publishes each landing of main and follows it, and applies each
-# installation the cloud dispatches, signing each claim and each move
-# with its workflow identity: one workflow on one ref
-# (timber-signs-in-a-ci-job-by-its-workflow-identity). It signs the
-# provenance of each version it publishes and each move the policy makes,
-# and claims no verdict, so no job of it judges a build.
 [signers.main]
 workflow = "https://github.com/boomdrivedev/millpond/.github/workflows/timber.yml@refs/heads/main"
 kinds = ["provenance", "promotion"]
 
-# A version is accepted only with main's provenance, and the site's
-# archive with the pool's verdict of its task too: main's counted
-# provenance tells each archive's output, so the archive is asked its own
-# task's verdict alone, and millpond's version, which packs none, is asked
-# none (`the-policy-names-the-artifacts-each-claim-is-asked-of`).
 [acceptance]
 require = [
   { kind = "provenance", signers = [
@@ -103,17 +49,6 @@ require = [
   ] },
 ]
 
-# The site's Worker, millpond-site, in production's Cloudflare account,
-# which holds millpond.boomdrive.dev as its custom domain
-# (site/wrangler.jsonc). It follows beta, so a change to the site goes
-# live when it lands, and timber.yml's job applies it under proto's setup
-# through timber's own cloudflare_workers, from site/
-# (`boomdrives-own-sites-deploy-to-cloudflare-workers-through-timber@239a34727949`,
-# `each-tools-site-is-served-at-its-own-name-under-boomdrive-dev@a300671a0927`).
-# The credential cloudflare-sites is a token that deploys Workers in that
-# account alone, the operator's, a line of the TIMBER_CREDENTIALS that the
-# job reads for this installation. It names no account: the token reaches
-# the one that holds boomdrive.dev.
 [installations.site.live]
 channel = "beta"
 runs = { ci = "github-actions" }
@@ -121,4 +56,7 @@ setup = "proto"
 
 [installations.site.live.target.cloudflare_workers]
 folder = "site"
+archive = "millpond-site.tar.gz"
+# A token that deploys Workers in the account of boomdrive.dev alone, a line of
+# the secret TIMBER_CREDENTIALS.
 credentials = { CLOUDFLARE_API_TOKEN = "cloudflare-sites" }

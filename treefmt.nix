@@ -60,15 +60,13 @@ _: {
   settings.formatter.nixfmt.pipeline = "nix";
   settings.formatter.nixfmt.priority = 2;
 
-  # .prototools is TOML and .versionrc convco's YAML, under names with no
-  # extension.
+  # .prototools is TOML, under a name with no extension.
   settings.formatter.taplo.includes = [
     "*.toml"
     ".prototools"
   ];
   programs.yamlfmt.enable = true;
   settings.formatter.yamlfmt.includes = [
-    ".versionrc"
     # OpenSpec's configuration (openspec/config.yaml).
     "openspec/*.yaml"
   ];

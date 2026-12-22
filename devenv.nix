@@ -1,14 +1,13 @@
 {
   pkgs,
   lib,
-  config,
   inputs,
   ...
 }:
 
 let
-  # proto from its own release build: nixpkgs trails it by minor versions or
-  # more. Linux takes the static musl build, so no loader needs patching.
+  # nixpkgs trails proto by minor versions or more, so this takes its release
+  # build: the static musl one on Linux, which needs no patched loader.
   proto =
     let
       version = "0.63.1";
@@ -43,18 +42,13 @@ let
       '';
     };
 
-  # The application toolchain .prototools pins (moon, Rust and bun), on
-  # PATH: what the shell activates, and what a git hook, which runs outside
-  # any shell a session opened, activates for itself. proto's home is this
-  # repository's, in the git common dir so every worktree shares it, and
-  # only this repository's pins are read. proto's bun puts bun's own folder
-  # of global packages, ~/.bun/bin, on PATH beside the pinned bun, where a
-  # user's global packages, an older moon among them, would shadow the
-  # pinned tools, so the shell drops that folder again, as sluice's does.
+  # In the git common dir, so every worktree shares one proto home.
   protoHome = ''
     PROTO_HOME="$(${lib.getExe pkgs.git} rev-parse --path-format=absolute --git-common-dir)/proto"
     export PROTO_HOME
   '';
+  # proto's bun puts ~/.bun/bin on PATH, whose global packages would shadow the
+  # pinned tools, so it is dropped again.
   activate = ''
     ${protoHome}
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
@@ -62,9 +56,8 @@ let
     export PATH
   '';
 
-  # Vale checks the site's prose (.vale.ini, styles/Millpond). From its own
-  # release: nixpkgs trails it. Bump the version and the four hashes from
-  # the release's checksums file.
+  # nixpkgs trails Vale. To bump: the version, and the four hashes from the
+  # release's checksums file.
   valeVersion = "3.24.0";
   valeAssets = {
     aarch64-darwin = {
@@ -84,7 +77,8 @@ let
       sha256 = "867534ddb678abca7f214bc4706ead0922bd5252ffe8035fc227013f66c8b214";
     };
   };
-  # treefmt's rustfmt: the pinned toolchain's.
+
+  # The pinned toolchain's rustfmt, for treefmt.
   rustfmt = pkgs.writeShellApplication {
     name = "rustfmt";
     text = ''
@@ -105,9 +99,8 @@ let
     installPhase = "install -Dm755 vale $out/bin/vale";
   };
 
-  # Allium's checker, run by models:typecheck over the design models
-  # (models/). From its own release: nixpkgs holds none. Bump the version
-  # and the four hashes from the release's assets' digests.
+  # nixpkgs holds no Allium. To bump: the version, and the four hashes from the
+  # release's assets' digests.
   alliumVersion = "3.7.2";
   alliumAssets = {
     aarch64-darwin = {
@@ -139,22 +132,18 @@ let
     installPhase = "install -Dm755 allium $out/bin/allium";
   };
 
-  # cargo-deny, which root:licenses runs over the license of each crate
-  # millpond's build resolves, by deny.toml
-  # (a-tools-dependencies-leave-its-license-free;
-  # the-gates-use-cargo-deny-ast-grep-and-gitleaks): nixpkgs' build,
-  # pinned by devenv.lock and asserted to be this version, the one boom's
-  # tree pins (tools-at-their-pinned-versions).
+  # nixpkgs' builds, as devenv.lock gives them, are asserted to be the versions
+  # named here and in .prototools, so a lock that moves one fails to evaluate.
   cargoDenyVersion = "0.20.2";
   cargoDeny =
     assert pkgs.cargo-deny.version == cargoDenyVersion;
     pkgs.cargo-deny;
 
-  # bun, which builds the site: nixpkgs' build, pinned by devenv.lock and
-  # asserted to be the version that .prototools names. .prototools is the
-  # one file that names bun's version, and the pool's proto installs it
-  # from there, so the shell and the pool run one bun. A move of
-  # devenv.lock to another bun moves it (tools-at-their-pinned-versions).
+  gitCliffVersion = "2.14.1";
+  gitCliff =
+    assert pkgs.git-cliff.version == gitCliffVersion;
+    pkgs.git-cliff;
+
   bunVersion = (builtins.fromTOML (builtins.readFile ./.prototools)).bun;
   bun =
     assert lib.assertMsg (
@@ -163,12 +152,6 @@ let
     pkgs.bun;
 in
 {
-  # The system tools are this file's, pinned by devenv.lock; moon is
-  # .prototools', with Rust and bun, installed by the millpond:proto:install
-  # task on entering the shell and activated by enterShell. The site's tools
-  # are bun, at the version .prototools names, and Playwright with the one
-  # browser it drives, from Nix, for the site's screenshots
-  # (site/scripts/shots.mjs).
   packages = [
     pkgs.git
     pkgs.jq
@@ -176,46 +159,22 @@ in
     vale
     allium
     cargoDeny
+    gitCliff
     bun
     pkgs.playwright-test
-    # bindgen's hook gives the build script of libsqlite3-sys nixpkgs'
-    # libclang and its C headers (LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS).
-    # LiveStore's crates, at the revision weir's workspace names, turn on
-    # rusqlite's `session` feature, which turns on libsqlite3-sys's
-    # `buildtime_bindgen`: bindgen runs at each build, and on Linux it
-    # would find the host's libclang, which cannot load under the shell's
-    # loader. flume's shell takes it alike.
+    # LiveStore's crates run bindgen at each build. On Linux it would find the
+    # host's libclang, which cannot load under the shell's loader.
     pkgs.rustPlatform.bindgenHook
   ];
 
   env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
 
-  # The folder of the published schemas at the commit devenv.yaml pins,
-  # read only in the Nix store, as weir's shell reads its own: the store's
-  # events are its stores/millpond/, from which weir's generator writes
-  # src/events/ (a-tool-builds-each-schema-only-from-its-pinned-set). The
-  # pinned commit is the set that production speaks, whose marks.json
-  # marks stable each version that millpond writes.
+  # weir's generator writes the crate's src/events/ from its stores/millpond/.
   env.MILLPOND_PUBLISHED_SCHEMAS = "${inputs.schemas}";
 
-  # The commit hooks' config (.pre-commit-config.yaml) is linked at the top of
-  # the worktree, as devenv's files task links it on `devenv shell`: the
-  # script `devenv print-dev-env` prints runs enterShell and none of the
-  # tasks, and a place is made ready by sourcing that script, so a place's
-  # first commit passes the shared hooks before anyone enters its shell. A
-  # file of the user's own there is left as devenv leaves it.
-  #
-  # moon's task archives (.moon/cache/outputs) are a link into the git common
-  # dir, so every worktree shares them. The rest of .moon/cache records the
-  # checkout's absolute paths and stays its own.
   enterShell = ''
-    if _hooks_root="$(git rev-parse --show-toplevel 2>/dev/null)"; then
-      _hooks_config="$_hooks_root/${config.git-hooks.configPath}"
-      if [ -L "$_hooks_config" ] || [ ! -e "$_hooks_config" ]; then
-        ln -sfn ${config.git-hooks.configFile} "$_hooks_config"
-      fi
-    fi
-    unset _hooks_root _hooks_config
+    # moon's task archives are shared by every worktree; the rest of .moon/cache
+    # records the checkout's absolute paths and stays its own.
     if _moon_root="$(git rev-parse --show-toplevel 2>/dev/null)" &&
       _moon_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
       _moon_cache="$_moon_root/.moon/cache"
@@ -225,8 +184,8 @@ in
         rm -rf "$_moon_cache/outputs"
         ln -s "$_moon_common/moon-outputs" "$_moon_cache/outputs"
       fi
-      # moon puts $MOON_HOME/bin on every task's PATH too: this repository's,
-      # beside proto's, so no moon of the user's runs in a task.
+      # moon puts $MOON_HOME/bin on every task's PATH: this repository's, so no
+      # moon of the user's runs in a task.
       MOON_HOME="$_moon_common/moon-home"
       export MOON_HOME
     fi
@@ -234,17 +193,12 @@ in
     ${activate}
   '';
 
-  # rustup's proxies, which moon puts first on a task's PATH (~/.cargo/bin),
-  # run the Rust .prototools pins, not the host's rustup default: a pin
-  # other than that default is otherwise found outside its pin
-  # (tools-at-their-pinned-versions), as weir's shell does. The version is
-  # read from .prototools, which stays the one file that names it.
+  # moon puts rustup's proxies first on a task's PATH, and they would run the
+  # host's default Rust.
   env.RUSTUP_TOOLCHAIN = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;
 
-  # The versions .prototools lists, installed on entering the shell, before
-  # enterShell activates them. A task, not part of enterShell: the script
-  # `devenv print-dev-env` prints holds enterShell and none of the tasks, so
-  # a check run sourcing it never installs.
+  # A task, not enterShell, so a check run that sources enterShell installs
+  # nothing.
   tasks."millpond:proto:install" = {
     exec = ''
       ${protoHome}
@@ -290,71 +244,6 @@ in
       set -euo pipefail
       cd "$(git rev-parse --show-toplevel)/site"
       bun scripts/shots.mjs "$@"
-    '';
-  };
-  # The floor under every commit, installed into the common hooks directory
-  # on `devenv shell`. convco refuses a message that is not a conventional
-  # commit (.versionrc).
-  git-hooks.hooks = {
-    convco = {
-      enable = true;
-      settings.configPath = ".versionrc";
-    };
-    treefmt.enable = true;
-  };
-
-  # devenv 2.4 installs the hook with an absolute config path into the hooks
-  # directory every worktree shares; a plain `prek install` writes no path,
-  # and prek reads the config at the top of the worktree the commit is in.
-  # Remove this once devenv installs without the absolute path
-  # (cachix/devenv#3270).
-  tasks."devenv:git-hooks:install".exec = lib.mkForce ''
-    set -euo pipefail
-    hooks="$(${lib.getExe pkgs.git} rev-parse --path-format=absolute --git-path hooks)"
-    for type in pre-commit commit-msg; do
-      if ! grep -q 'File generated by prek' "$hooks/$type" 2>/dev/null || grep -q -- '--config=' "$hooks/$type"; then
-        ${lib.getExe config.git-hooks.package} install --force -t "$type"
-      fi
-    done
-  '';
-
-  # A new place's first commit, made before anyone enters its shell: in an
-  # empty repository holding the files the hooks read, the script `devenv
-  # print-dev-env` prints for this checkout is sourced, as a place is made
-  # ready, and commits are made through prek's hooks installed as above. The
-  # hooks find their config: a message convco refuses is refused, and a
-  # conventional one lands.
-  scripts.hooks = {
-    description = "A new place commits through the shared hooks before its shell is entered";
-    exec = ''
-      set -euo pipefail
-      cd "$(git rev-parse --show-toplevel)"
-      tmp="$(mktemp -d)"
-      trap 'rm -rf "$tmp"' EXIT
-      if ! env -i HOME="$HOME" PATH="$PATH" TMPDIR="''${TMPDIR:-/tmp}" \
-        devenv print-dev-env >"$tmp/toolchain" 2>"$tmp/toolchain.log"; then
-        cat "$tmp/toolchain.log" >&2
-        exit 1
-      fi
-      mkdir "$tmp/place"
-      cp devenv.nix treefmt.nix .versionrc "$tmp/place/"
-      cd "$tmp/place"
-      env -i HOME="$HOME" PATH="$PATH" TMPDIR="''${TMPDIR:-/tmp}" \
-        GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        bash -c '
-          git init -q
-          source "$1" >/dev/null 2>&1
-          set -euo pipefail
-          export PREK_HOME="$2"
-          "$3" install -q -t pre-commit -t commit-msg
-          git add devenv.nix treefmt.nix .versionrc
-          commit() { git -c user.name=millpond -c user.email=millpond@localhost commit -q -m "$1"; }
-          if commit "update" 2>/dev/null; then
-            echo "hooks: a message convco refuses was committed" >&2
-            exit 1
-          fi
-          commit "chore: a new place commits"
-        ' hooks "$tmp/toolchain" "$tmp/prek" ${lib.getExe config.git-hooks.package}
     '';
   };
 }

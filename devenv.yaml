@@ -6,15 +6,8 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
-  git-hooks:
-    url: github:cachix/git-hooks.nix
-    inputs:
-      nixpkgs:
-        follows: nixpkgs
-  # The published schemas, of which millpond's store's events are
-  # stores/millpond/ (a-tool-builds-each-schema-only-from-its-pinned-set):
-  # the commit that production speaks, whose marks.json marks versions 1 to
-  # 5 stable.
+  # The commit that production speaks: its marks.json marks stable each version
+  # millpond writes.
   schemas:
     url: github:boomdrivedev/schemas/ac3cdcf11df06eff7eb14e14e7c8a3bf4425d736
     flake: false

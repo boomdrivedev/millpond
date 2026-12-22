@@ -74,7 +74,7 @@ impl Scratch {
         let dir = tempfile::tempdir().unwrap();
         let stores = open::Stores::at(
             &dir.path().join("state"),
-            open::Accounts::at(&dir.path().join("accounts")),
+            open::Accounts::at(&dir.path().join("config")),
             runtime.handle().clone(),
         )
         .speaking(spoken);

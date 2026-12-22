@@ -257,7 +257,7 @@ fi
             .unwrap();
         let stores = Stores::at(
             &self.path("home/state/millpond"),
-            Accounts::at(&self.path("home/config/flume/accounts")),
+            Accounts::at(&self.path("home/config/flume")),
             runtime.handle().clone(),
         );
         act(&stores)

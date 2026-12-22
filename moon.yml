@@ -1,15 +1,9 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
-# The workspace as a whole: a candidate is held to what the commit hooks
-# hold a commit to.
+# The checks that span the tree.
 tasks:
-  # Every formatter treefmt.nix configures, writing nothing it would change
-  # and keeping no cache outside the tree. It reads every tracked file: one
-  # that no formatter claims and no exclude names fails it.
-  # Its key names only files the tree holds as it holds them, as sluice's
-  # check of a candidate's key reads them: moon globs a root task's inputs
-  # on the disk, past .gitignore, so they leave out each path .gitignore
-  # names, as Boomdrive Cloud's root:format does (its fdb4248).
+  # moon walks the disk for a root task's globs, ignored files among them, so each
+  # path .gitignore names is negated here.
   format:
     command: 'treefmt --ci'
     inputs:
@@ -24,38 +18,28 @@ tasks:
       - '!/site/node_modules/**/*'
       - '!/site/dist/**/*'
       - '!/site/.astro/**/*'
+      - '!/site/archive/**/*'
       - '!/target/**/*'
       - '!/**/.DS_Store'
       - '!/site/shots/**/*'
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # The license of each crate millpond's build resolves, for every target
-  # and every feature, dev-dependencies among them, by cargo-deny and the
-  # list deny.toml holds, at the lock Cargo.lock holds: a crate with no
-  # license, or only one off the list, fails it
-  # (a-tools-dependencies-leave-its-license-free). A task of its own, not a
-  # part of the crate's lint, since one task bundling clippy and cargo-deny
-  # would bundle two checks (one-task-per-check), and the workspace's lock
-  # is the root's. It runs with the network: cargo-deny reads every
-  # target's crates, and a host whose Cargo cache lacks one, a crate only
-  # Windows takes, fetches it by the checksum Cargo.lock holds, as cargo
-  # check fetches what it builds.
+  # Needs the network: cargo-deny reads every target's crates, and fetches one the
+  # host's Cargo cache lacks.
   licenses:
     command: 'cargo deny --locked --workspace --config deny.toml check licenses'
     inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # The README's prose, through Vale (.vale.ini, styles/Millpond). The
-  # site's pages are the site's own (site:prose).
   prose:
     command: 'vale README.md'
     inputs: ['/README.md', '/.vale.ini', '/styles/**/*', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
-  # A new place's first commit through the shared hooks, made before anyone
-  # enters its shell (devenv.nix, `hooks`).
-  hooks:
-    command: 'hooks'
-    inputs: ['/devenv.nix', '/devenv.yaml', '/devenv.lock', '/treefmt.nix', '/.versionrc']
-    tags: [check-fast]
-    options: {runFromWorkspaceRoot: true}
+  # Each commit since the last v* tag, under cliff.toml's require_conventional.
+  # The history it reads is no input, so it never replays.
+  commits:
+    command: "git-cliff --offline --unreleased --use-branch-tags --tag-pattern '^v[0-9]' --output /dev/null"
+    inputs: ['/cliff.toml', '/devenv.nix', '/devenv.lock']
+    tags: [check-fast, check-static]
+    options: {runFromWorkspaceRoot: true, cache: false}

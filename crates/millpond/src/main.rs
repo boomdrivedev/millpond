@@ -239,7 +239,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
         }
         Command::Items { which, .. } => {
             let (inbox, _, _) = reach(&which)?;
-            items::items(stores, &inbox.drive)
+            items::items(stores, &stores.kept(&inbox.drive)?)
         }
     }
 }

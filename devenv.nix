@@ -49,11 +49,14 @@ let
   '';
   # proto's bun puts ~/.bun/bin on PATH, whose global packages would shadow the
   # pinned tools, so it is dropped again.
-  activate = ''
-    ${protoHome}
+  activateTools = ''
     eval "$(${proto}/bin/proto activate bash --export --no-bin --config-mode upwards 2>/dev/null)"
     PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -Fvx "''${BUN_INSTALL:-$HOME/.bun}/bin" | paste -sd: -)"
     export PATH
+  '';
+  activate = ''
+    ${protoHome}
+    ${activateTools}
   '';
 
   # nixpkgs trails Vale. To bump: the version, and the four hashes from the
@@ -78,11 +81,16 @@ let
     };
   };
 
-  # The pinned toolchain's rustfmt, for treefmt.
+  # The pinned toolchain's rustfmt, for treefmt. proto's home is PROTO_HOME
+  # where it is set: root:format sets it, since it runs treefmt in a copy of the
+  # tree that is no git repository.
   rustfmt = pkgs.writeShellApplication {
     name = "rustfmt";
     text = ''
-      ${activate}
+      if [ -z "''${PROTO_HOME:-}" ]; then
+        ${protoHome}
+      fi
+      ${activateTools}
       exec rustfmt "$@"
     '';
   };

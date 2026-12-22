@@ -1,4 +1,4 @@
-//! millpond held to weir's conformance pack at weir's `7f6a346` as a host,
+//! millpond held to weir's conformance pack at weir's `d9d6029` as a host,
 //! whose captures' records are `weir-capture/2`: each host case of the
 //! pack run against the binary through the pack's seam,
 //! `millpond land --drive local --limit <bytes>` and the step's flags, in

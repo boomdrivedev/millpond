@@ -1076,6 +1076,46 @@ pub(crate) mod tests {
         });
     }
 
+    /// flume writes each drive's `stores`, and a file from before it wrote
+    /// them gives none: both read, and each names its drive. The store of
+    /// the drive that lists none opens, takes a write and reads it back,
+    /// with no backend
+    /// (a-store-syncs-with-its-object-while-host-toml-names-its-drive).
+    #[test]
+    fn a_host_toml_is_read_whether_or_not_its_drive_holds_stores() {
+        kit::run(Setup::default(), |kit| async move {
+            let accounts = Accounts::at(&kit.state().join("accounts"));
+            for (account, drive) in [
+                ("acc-a", "id = \"d1\"\nstores = [\"flume\", \"millpond\"]\n"),
+                ("acc-b", "id = \"d2\"\n"),
+            ] {
+                let folder = accounts.folder().join(account);
+                std::fs::create_dir_all(&folder).unwrap();
+                let text = format!(
+                    "format = \"weir-attachment/1\"\n\
+                     host_id = \"hst-21fe31dfa154a261626bf854046fd227\"\n\
+                     account_id = \"{account}\"\n\
+                     cloud_origin = \"http://127.0.0.1:9\"\n\n\
+                     [[drives]]\n{drive}"
+                );
+                std::fs::write(folder.join(HOST_TOML), text).unwrap();
+            }
+            for (drive, account) in [("d1", "acc-a"), ("d2", "acc-b")] {
+                assert_eq!(
+                    accounts.naming(&DriveId::new(drive).unwrap()),
+                    Some(accounts.folder().join(account).join(HOST_TOML))
+                );
+            }
+
+            let d2 = DriveId::new("d2").unwrap();
+            let store = opened(&kit, &d2, accounts.attached(&d2)).await;
+            assert!(matches!(store.backend(), Backend::None));
+            assert_eq!(store.health(), SyncHealth::NoBackend);
+            store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
+            assert_eq!(acts(&store).unwrap().len(), 1);
+        });
+    }
+
     #[test]
     fn a_drive_no_account_names_has_no_backend() {
         kit::run(Setup::default(), |kit| async move {

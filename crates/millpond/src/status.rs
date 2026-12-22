@@ -136,7 +136,7 @@ pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
 #[cfg(test)]
 mod tests {
     use time::OffsetDateTime;
-    use weir_resident::health::{CloudSync, SyncFailure};
+    use weir_resident::health::{CloudSync, Heads, SyncFailure};
 
     use super::*;
     use crate::events::Event;
@@ -175,12 +175,15 @@ mod tests {
         let health = SyncHealth::Cloud(CloudSync {
             connected: false,
             waiting: 1,
+            caught_up: false,
+            heads: Heads::default(),
             last_error: Some(SyncFailure {
                 words: "the connection was refused".into(),
                 at,
             }),
             token_refusal: None,
             push_refusal: None,
+            last_answer: None,
         });
         let answer = answer(&inbox(&scratch), "deneb", &backend, &health, &read);
         let sync = &answer["sync"];

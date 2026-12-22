@@ -50,6 +50,13 @@ tasks:
     inputs: ['/README.md', '/.vale.ini', '/styles/**/*', '/devenv.nix', '/devenv.lock']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
+  # The specs and each open change, by the program that plugin-openspec gives.
+  # devenv's files pin it and openspec.
+  openspec:
+    command: 'check-openspec'
+    inputs: ['/openspec/**/*', '/devenv.nix', '/devenv.yaml', '/devenv.lock']
+    tags: [check-openspec]
+    options: {runFromWorkspaceRoot: true}
   # Each commit since the last v* tag, under cliff.toml's require_conventional.
   # The history it reads is no input, so it never replays.
   commits:

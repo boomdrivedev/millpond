@@ -59,6 +59,27 @@ let
     ${activateTools}
   '';
 
+  # nixpkgs trails OpenSpec, and check-openspec runs the openspec on PATH. To
+  # bump: the version, then each hash from the mismatch the build reports.
+  openspecVersion = "1.14.3";
+  openspec = pkgs.openspec.overrideAttrs (
+    finalAttrs: _: {
+      version = openspecVersion;
+      src = pkgs.fetchFromGitHub {
+        owner = "Fission-AI";
+        repo = "OpenSpec";
+        tag = "v${finalAttrs.version}";
+        hash = "sha256-tdTX0nkDe/aNZgLckh6/B6BtoSb40w0Y5qzg+d1LjHU=";
+      };
+      pnpmDeps = pkgs.fetchPnpmDeps {
+        inherit (finalAttrs) pname version src;
+        pnpm = pkgs.pnpm_10;
+        fetcherVersion = 3;
+        hash = "sha256-fKm4sBdTDeQfIiE0k301jtRbiuJrBE7YIEBu8RZxuXI=";
+      };
+    }
+  );
+
   # nixpkgs trails Vale. To bump: the version, and the four hashes from the
   # release's checksums file.
   valeVersion = "3.24.0";
@@ -168,6 +189,8 @@ in
     allium
     cargoDeny
     gitCliff
+    openspec
+    inputs.plugin-openspec.packages.${pkgs.stdenv.hostPlatform.system}.check-openspec
     bun
     pkgs.playwright-test
     # LiveStore's crates run bindgen at each build. On Linux it would find the

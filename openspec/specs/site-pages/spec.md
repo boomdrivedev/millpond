@@ -53,12 +53,21 @@ The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, u
 
 ### Requirement: timber's publish takes the pool's build of the archive
 
-`.config/timber.toml` SHALL list the signer `forge`, `.github/workflows/sluice.yml` on main, of the kind `verdict` for `site:archive` alone, and accept a version of the site only with its verdict of `site:archive`. The run job of that workflow SHALL push each build its checks passed to timber's store by `boomdrivedev/timber-action/push@v1`, so the publish takes the archive's cache entry and builds nothing (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`).
+`.config/timber.toml` SHALL list the signer `forge`, `.github/workflows/sluice.yml` on main, of the kind `verdict` for `site:archive` alone, and accept a version of the site only with its verdict of `site:archive`. The run job of that workflow SHALL push each build its checks passed to timber's store by `boomdrivedev/timber-action/push`, so the publish takes the archive's cache entry and builds nothing (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`).
 
 #### Scenario: The signer and the push as they land
 
 - **WHEN** `.config/timber.toml` and `.github/workflows/sluice.yml` are read
-- **THEN** the signer `forge` claims `verdict` of `site:archive` alone, `acceptance.require` asks forge's verdict of `site:archive`, and the run job's step after sluice's action uses `boomdrivedev/timber-action/push@v1`
+- **THEN** the signer `forge` claims `verdict` of `site:archive` alone, `acceptance.require` asks forge's verdict of `site:archive`, and the run job's step after sluice's action uses `boomdrivedev/timber-action/push`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit
+
+### Requirement: The pool's push step names timber's action by its major version or a fix build's commit
+
+The push step of `.github/workflows/sluice.yml`'s run job SHALL be `boomdrivedev/timber-action/push`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+
+#### Scenario: The push step's name while v1 is stuck
+
+- **WHEN** `.github/workflows/sluice.yml` is read while timber-action's `v1` is stuck
+- **THEN** its push step names `boomdrivedev/timber-action/push` by the full hash of its fix build's commit, under a comment that cites the claim and says why
 
 ### Requirement: The site's archive installs no Nix and reads no page for its words
 

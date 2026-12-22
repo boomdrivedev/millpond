@@ -104,17 +104,26 @@ The component's paths SHALL be `.prototools`, `Cargo.lock`, `Cargo.toml`, `crate
 
 ### Requirement: The workflow timber publishes each landing and applies each installation through timber's action
 
-`.github/workflows/timber.yml` SHALL be the file that `timber init actions` writes from the policy at main's landed head, and the input `registry: ${{ vars.TIMBER_REGISTRY }}`, which timber-action's current major requires and timber does not write. It SHALL run on each push to `main` and on the cloud's dispatch, its one job's one step `boomdrivedev/timber-action@v1`, running no command (`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`).
+`.github/workflows/timber.yml` SHALL be the file that `timber init actions` writes from the policy at main's landed head, and the input `registry: ${{ vars.TIMBER_REGISTRY }}`, which timber-action's current major requires and timber does not write. It SHALL run on each push to `main` and on the cloud's dispatch, its one job's one step `boomdrivedev/timber-action`, running no command (`every-merge-and-each-deploy-runs-one-timber-workflow@9bd399a55c1e`).
 
 #### Scenario: The workflow as it lands
 
 - **WHEN** `.github/workflows/timber.yml` is read
-- **THEN** it runs on a push to `main` and on `workflow_dispatch`, its own `permissions` are `{}`, its one job `timber` is granted `contents: write`, `deployments: write`, `id-token: write` and `packages: write` with `cancel-in-progress: false`, its one step uses `boomdrivedev/timber-action@v1` with `registry: ${{ vars.TIMBER_REGISTRY }}`, `drive: ${{ vars.TIMBER_DRIVE }}` and `credentials: ${{ secrets.TIMBER_CREDENTIALS }}`, and no line holds `run:`
+- **THEN** it runs on a push to `main` and on `workflow_dispatch`, its own `permissions` are `{}`, its one job `timber` is granted `contents: write`, `deployments: write`, `id-token: write` and `packages: write` with `cancel-in-progress: false`, its one step uses `boomdrivedev/timber-action`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit, with `registry: ${{ vars.TIMBER_REGISTRY }}`, `drive: ${{ vars.TIMBER_DRIVE }}` and `credentials: ${{ secrets.TIMBER_CREDENTIALS }}`, and no line holds `run:`
 
 #### Scenario: timber writes it again
 
-- **WHEN** `timber init actions` runs on the tree with the registry line taken out
+- **WHEN** `timber init actions` runs on the tree with the registry line taken out and the step named `@v1`
 - **THEN** it reports the file as timber writes it
+
+### Requirement: The workflow timber names timber's action by its major version or a fix build's commit
+
+The one step of `.github/workflows/timber.yml` SHALL be `boomdrivedev/timber-action`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+
+#### Scenario: The step's name while v1 is stuck
+
+- **WHEN** `.github/workflows/timber.yml` is read while timber-action's `v1` is stuck
+- **THEN** its one step names `boomdrivedev/timber-action` by the full hash of its fix build's commit, under a comment that cites the claim and says why
 
 ### Requirement: timber's policy lists the workflow timber as its signer main
 

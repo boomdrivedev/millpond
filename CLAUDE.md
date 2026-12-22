@@ -87,7 +87,7 @@ version, and timber tags the commit main landed, with `cliff.toml` the
 template of the notes and `.config/timber.toml` declaring millpond to
 timber as a component of no output, with the paths that version it,
 the prefix `v` and its bump, and the site as a component of one
-archive, `site.tar.gz`, with the prefix `site-v`, whose Worker,
+archive, `millpond-site.tar.gz`, with the prefix `site-v`, whose Worker,
 `millpond-site` at https://millpond.boomdrive.dev, follows beta. No tag
 is made or pushed by hand.
 

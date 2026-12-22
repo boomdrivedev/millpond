@@ -86,7 +86,7 @@ The flake's package SHALL be named `millpond` and SHALL have no `version`. It SH
 #### Scenario: The component as it lands
 
 - **WHEN** nix reads the tree's `.config/timber.toml` with `builtins.fromTOML`
-- **THEN** it holds two `component` entries, `millpond`, with `outputs = []`, `prefix = "v"` and no `projections`, and `site`, and its `build.outputs` names `site.tar.gz` alone
+- **THEN** it holds two `component` entries, `millpond`, with `outputs = []`, `prefix = "v"` and no `projections`, and `site`, and its `build.outputs` names `millpond-site.tar.gz` alone
 
 ### Requirement: The component's paths are what millpond's package is built from
 

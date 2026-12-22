@@ -27,7 +27,7 @@ tasks:
       bun install --frozen-lockfile --production
       bun ./node_modules/astro/bin/astro.mjs build
       mkdir -p archive
-      tar -czf archive/site.tar.gz -C dist .
+      tar -czf archive/millpond-site.tar.gz -C dist .
     env: {ASTRO_TELEMETRY_DISABLED: '1'}
     inputs: ['src/**/*', 'public/**/*', 'astro.config.mjs', 'package.json', 'bun.lock', 'tsconfig.json', '/.prototools']
-    outputs: ['archive/site.tar.gz']
+    outputs: ['archive/millpond-site.tar.gz']

@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 40,
+  "branch": "bolt/millponds-runs-on-github-use-sluices-own-action",
+  "head": "7d7dfaa80e1baab6ca929a00934b1111321cbebc",
+  "from": {
+    "agent": "chore/millponds-runs-are-signed-by-sluices-own-action",
+    "worktree": "chore/millponds-runs-are-signed-by-sluices-own-action",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millponds-runs-are-signed-by-sluices-own-action",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-22T21:15:42Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "03406b631801f1f44c411758ab5fb90fa151c9ea",
+    "on": "bd4ccdbce872181288bc3fe4364aa8c86026905f",
+    "submissions": [
+      40
+    ]
+  },
+  "result": "passed",
+  "landed_as": "d4811b39ac211f1f1a49344802826a87b728033e",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 290000,
+  "span": "00-bc9a62483ccdfa3f84558f852090b6aa-10e0b9e830f2735e-01"
+}

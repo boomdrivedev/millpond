@@ -107,7 +107,7 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it, and the rule `root:commits` holds each commit's message to |
 | `.config/timber.toml` | timber's policy for millpond: the component `millpond`, of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v`; the component `site`, one archive with the prefix `site-v`; their bump; and the site's Worker, which follows beta |
 | `.config/sluice.toml` | sluice's gate: `#check-static` and `#check-fast` on every branch, and on main the site's archive on the pool |
-| `.github/workflows/` | sluice's pool, `sluice.yml` and `sluice-pr.yml`, by sluice's action, and timber's one workflow, `timber.yml`, which `timber init actions` writes: at each push to main timber's publish and follow, and each apply the cloud dispatches, by one step of `boomdrivedev/timber-action@v1` |
+| `.github/workflows/` | sluice's pool, `sluice.yml` and `sluice-pr.yml`, by sluice's action, and timber's one workflow, `timber.yml`, which `timber init actions` writes: at each push to main timber's publish and follow, and each apply the cloud dispatches, by one step of `boomdrivedev/timber-action` |
 | `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |
 
 ```sh

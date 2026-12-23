@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 48,
+  "branch": "bolt/millpond-checks-its-types-once",
+  "head": "72c8f4e4047926d4922f4506a9e7d435f8030726",
+  "from": {
+    "agent": "chore/millponds-clippy-is-its-type-check",
+    "worktree": "chore/millponds-clippy-is-its-type-check",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millponds-clippy-is-its-type-check",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T17:47:21Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "efd7fc4736e51e1450696326b1208359addc6636",
+    "on": "448bff28a52ad45b243173668d179af9eb9ef2c1",
+    "submissions": [
+      48
+    ]
+  },
+  "result": "passed",
+  "landed_as": "860d38e542312354d8d491f047c19bd53293e6aa",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 175000,
+  "span": "00-8666d2705b037bed231e169bbfcdaa12-7d249634c503e598-01"
+}

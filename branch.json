@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-checks-its-types-once",
+  "log": "sluice/log@1",
+  "base": "860d38e542312354d8d491f047c19bd53293e6aa",
+  "verified": true,
+  "covered_by": {
+    "at": "860d38e542312354d8d491f047c19bd53293e6aa",
+    "result": "passed",
+    "ran": 7,
+    "replayed": 9
+  },
+  "window": 4,
+  "next_place": 4,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "860d38e542312354d8d491f047c19bd53293e6aa",
+  "made_from": "main",
+  "kept": "2026-12-23T17:50:31Z",
+  "pool_starts": {
+    "forge": [
+      5
+    ]
+  }
+}

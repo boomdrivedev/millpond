@@ -94,6 +94,57 @@ fn a_drive_is_read_by_its_name() {
     assert_eq!(status["unmoved"]["release"]["count"], 1, "{status}");
 }
 
+/// A name that is not of an id's form names a listed drive, from `--drive`
+/// and from `MILLPOND_DRIVE`.
+#[test]
+fn a_drive_is_read_by_a_name_with_a_space() {
+    let world = World::new("");
+    world.own(&[("d1", Some("Boomdrive Ops"))]);
+    land(&world, "d1");
+    for read in READS {
+        let named = world.json(&[read, "--drive", "Boomdrive Ops", "--json"], NOW, "");
+        assert_eq!(named["drive"], "d1", "{read}: {named}");
+        let output = world.millpond_with(
+            &[read, "--json"],
+            NOW,
+            "",
+            &[("MILLPOND_DRIVE", Some("Boomdrive Ops"))],
+        );
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{read}: {said}");
+        let from_variable: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(from_variable, named, "{read}");
+    }
+    let status = world.json(&["status", "--drive", "Boomdrive Ops", "--json"], NOW, "");
+    assert_eq!(status["store"], "millpond_d1");
+    assert_eq!(status["unmoved"]["release"]["count"], 1, "{status}");
+}
+
+/// A read refuses an unlisted text of no id's form with the host's drives,
+/// and a write refuses it for its form. Neither makes a folder.
+#[test]
+fn an_unknown_name_with_a_space_is_refused_with_the_hosts_drives() {
+    let world = World::new("");
+    world.own(&[("d1", Some("Boomdrive Ops"))]);
+    let refused = |args: &[&str], envs: &[(&str, Option<&str>)], why: &str| {
+        let output = world.millpond_with(args, NOW, "", envs);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(said.contains("`my drive`"), "{args:?}: {said}");
+        assert!(said.contains(why), "{args:?}: {said}");
+    };
+    let list = "The host's drives: Boomdrive Ops (d1)";
+    for read in READS {
+        refused(&[read, "--drive", "my drive"], &[], list);
+        refused(&[read], &[("MILLPOND_DRIVE", Some("my drive"))], list);
+    }
+    refused(&["land", "--drive", "my drive"], &[], "is not a drive's id");
+    assert!(
+        !world.path(STATE).exists(),
+        "a command made the state folder"
+    );
+}
+
 #[test]
 fn a_write_makes_the_store_of_an_unlisted_drive() {
     let world = World::new("");

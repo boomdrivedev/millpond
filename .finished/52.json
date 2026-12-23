@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 52,
+  "branch": "bolt/millpond-keeps-stores-for-known-drives-alone",
+  "head": "019ed277936a18f5156f2f6e1ffb235fdbf3e20f",
+  "from": {
+    "agent": "fix/millpond-keeps-stores-for-known-drives-alone-1",
+    "worktree": "fix/millpond-keeps-stores-for-known-drives-alone-1",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/fix--millpond-keeps-stores-for-known-drives-alone-1",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T18:34:36Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "3e0db183b837317d74d5dc317ea64648cd887f85",
+    "on": "101b32816352f1319f14109614dbd3496d34bc3f",
+    "submissions": [
+      52
+    ]
+  },
+  "result": "passed",
+  "landed_as": "f873103faf036d2f2e9776aaf0e18616a52d9c55",
+  "drive": "local",
+  "under_test_ms": 1992000,
+  "span": "00-15c7f978026d51dbe05a8a9ede742d4d-eb207d09b3abf7aa-01"
+}

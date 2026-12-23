@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 45,
+  "branch": "bolt/millpond-keeps-stores-for-known-drives-alone",
+  "head": "36189c0883d29ab08fbc16c0e957ec7e43c9b2c6",
+  "from": {
+    "agent": "change/millpond-refuses-a-read-of-a-drive-that-it-does-not-keep",
+    "worktree": "change/millpond-refuses-a-read-of-a-drive-that-it-does-not-keep",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millpond-refuses-a-read-of-a-drive-that-it-does-not-keep",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T07:39:16Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "2abe6b8b8dc0f8667a01109dba40f13ee3a2a2ae",
+    "on": "aa6e0b8db2905c0aad0a414aa75ceb8465abb0cf",
+    "submissions": [
+      45
+    ]
+  },
+  "result": "passed",
+  "landed_as": "d414f360601737c0ec784fc5ff3c98d259522ecf",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 267000,
+  "span": "00-2b046e5cae2061cc5b737057b97f1ae9-ec6a95b79d0bd946-01"
+}

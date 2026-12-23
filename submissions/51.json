@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 51,
+  "branch": "bolt/millpond-keeps-stores-for-known-drives-alone",
+  "head": "a51190da57a5899fb8e6054eb87d0dd63cb68025",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T18:01:41Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 2,
+  "state": "conflict",
+  "conflict": {
+    "paths": [
+      "openspec/specs/drive-store/spec.md"
+    ],
+    "with": []
+  },
+  "span": "00-4656c0f421759c49628df7204e3647b9-c8e4da22d54c542e-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-23T18:01:53Z"
+  }
+}

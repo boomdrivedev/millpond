@@ -1,0 +1,31 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-keeps-stores-for-known-drives-alone",
+  "log": "sluice/log@1",
+  "base": "f873103faf036d2f2e9776aaf0e18616a52d9c55",
+  "verified": true,
+  "covered_by": {
+    "at": "f873103faf036d2f2e9776aaf0e18616a52d9c55",
+    "result": "passed",
+    "ran": 7,
+    "replayed": 9
+  },
+  "window": 4,
+  "next_place": 8,
+  "next_candidate": 4,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "f873103faf036d2f2e9776aaf0e18616a52d9c55",
+  "made_from": "main",
+  "kept": "2026-12-23T19:08:01Z",
+  "pool_starts": {
+    "forge": [
+      4,
+      4,
+      4
+    ]
+  }
+}

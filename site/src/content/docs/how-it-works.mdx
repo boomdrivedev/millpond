@@ -76,6 +76,20 @@ drive `local` stays on its host. `millpond status`
 names the drive, its store and its sync, and each event its read passed
 over because the inbox before it already held what the event records.
 
+`millpond status`, `millpond items` and `millpond settings` without
+`--set` read a drive that the host keeps: one with a store on the host,
+or one that a `host.toml` of the host lists. A read takes a listed drive
+by its id or its name. It refuses any other drive, `local` among them,
+and lists the host's drives, each by its name and its id:
+
+```text
+millpond: this host keeps no drive `wrok`: it has no store here, and no host.toml of the host lists it. The host's drives: work (d1), d2
+```
+
+A read makes no store. A listed drive with no store on the host reads as
+empty, and its status says that the host keeps no store of it yet. The
+first write to a drive makes its store.
+
 The settings are the inbox's: the limit, each adapter's host and
 schedule, and the keeper's policy. A person records them whole, and the
 newest stand:

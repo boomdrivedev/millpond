@@ -12,6 +12,7 @@ pub mod drive;
 #[cfg(test)]
 pub(crate) mod fixture;
 pub mod hold;
+pub mod kept;
 pub mod open;
 pub mod read;
 pub mod write;
@@ -74,7 +75,7 @@ impl Scratch {
         let dir = tempfile::tempdir().unwrap();
         let stores = open::Stores::at(
             &dir.path().join("state"),
-            open::Accounts::at(&dir.path().join("accounts")),
+            open::Accounts::at(&dir.path().join("config")),
             runtime.handle().clone(),
         )
         .speaking(spoken);

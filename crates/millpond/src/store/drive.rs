@@ -11,22 +11,33 @@ pub const LOCAL: &str = "local";
 /// The variable that names a command's drive where `--drive` does not.
 pub const MILLPOND_DRIVE: &str = "MILLPOND_DRIVE";
 
-/// The drive a command names: `named`, its `--drive`, else `variable`,
-/// `MILLPOND_DRIVE`, else `local`, each empty one passed over. A drive that
-/// is not letters, digits, `-` and `_` is refused naming it, before
-/// anything is read.
-pub fn drive(named: Option<&str>, variable: Option<&str>) -> Result<DriveId, String> {
-    let drive = named
+/// The text that names a command's drive: `named`, its `--drive`, else
+/// `variable`, `MILLPOND_DRIVE`, else `local`, each empty one passed over.
+fn text<'a>(named: Option<&'a str>, variable: Option<&'a str>) -> &'a str {
+    named
         .filter(|drive| !drive.is_empty())
         .or(variable.filter(|drive| !drive.is_empty()))
-        .unwrap_or(LOCAL);
-    DriveId::new(drive).map_err(|error| error.to_string())
+        .unwrap_or(LOCAL)
 }
 
-/// The drive a command names with `named`, its `--drive`, else
+/// The drive a write names: [`text`] as a drive's id. A drive that is not
+/// letters, digits, `-` and `_` is refused naming it, before anything is
+/// read.
+pub fn drive(named: Option<&str>, variable: Option<&str>) -> Result<DriveId, String> {
+    DriveId::new(text(named, variable)).map_err(|error| error.to_string())
+}
+
+/// The drive a write names with `named`, its `--drive`, else
 /// `MILLPOND_DRIVE` as this process's environment sets it, else `local`.
 pub fn command_drive(named: Option<&str>) -> Result<DriveId, String> {
     drive(named, std::env::var(MILLPOND_DRIVE).ok().as_deref())
+}
+
+/// The text a read names its drive with, from the same places as
+/// [`command_drive`]. It is a drive's id or its name, so any text is given
+/// as it is, for [`Stores::kept`](super::open::Stores::kept) to take.
+pub fn read_drive(named: Option<&str>) -> String {
+    text(named, std::env::var(MILLPOND_DRIVE).ok().as_deref()).to_string()
 }
 
 /// The drive `local`.

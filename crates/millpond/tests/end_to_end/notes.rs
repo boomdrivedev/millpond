@@ -154,7 +154,7 @@ fn a_failing_boom_is_a_ticks_error() {
 
 #[test]
 fn status_gives_the_position_and_runs_no_boom() {
-    let world = World::new("");
+    let world = World::new("limit = 4096\n");
     // A boom that fails if it runs.
     world.script(
         "fake/boom",

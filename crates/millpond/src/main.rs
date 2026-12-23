@@ -11,7 +11,8 @@ use weir_capture::CameIn;
 
 use millpond::host::{HostConfig, Inbox};
 use millpond::run;
-use millpond::store::drive::command_drive;
+use millpond::store::drive::{command_drive, read_drive};
+use millpond::store::kept::Kept;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
 use millpond::{clock, items, settings, status, tick};
@@ -151,6 +152,16 @@ fn reach_drive(drive: Option<&str>) -> Result<(Inbox, HostConfig, String), Strin
     Ok((Inbox::of(drive), host, machine))
 }
 
+/// The inbox that a read of the drive `drive` names reaches, the drive
+/// that the read takes, and this host's machine. The text may be the
+/// drive's name, so it is not refused for its form. A drive that this host
+/// does not keep is refused, and no store is made.
+fn reach_read(stores: &Stores, drive: Option<&str>) -> Result<(Inbox, Kept, String), String> {
+    let machine = HostConfig::load()?.machine()?;
+    let kept = stores.kept(&read_drive(drive))?;
+    Ok((Inbox::of(kept.drive.clone()), kept, machine))
+}
+
 fn stdin_lines() -> Result<Vec<String>, String> {
     io::stdin()
         .lock()
@@ -216,30 +227,41 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             tick::tick(&taker, &host)
         }
         Command::Status { which, .. } => {
-            let (inbox, _, machine) = reach(&which)?;
-            status::status(stores, &inbox, &machine)
-        }
-        Command::Settings { drive, set, .. } => {
-            let (inbox, _, machine) = reach_drive(drive.as_deref())?;
-            let drive = inbox.drive.as_str();
-            match set {
-                Some(path) => {
-                    let text = std::fs::read_to_string(&path)
-                        .map_err(|error| format!("{}: {error}", path.display()))?;
-                    let held = stores.hold(&inbox.drive)?;
-                    let answer = settings::record(&held, drive, &text, &machine, &clock::stamp());
-                    held.shut();
-                    answer
-                }
-                None => {
-                    let read = stores.read(&inbox.drive)?;
-                    Ok(settings::answer(drive, read.settings.as_ref()))
-                }
+            let (inbox, kept, machine) = reach_read(stores, which.drive.as_deref())?;
+            if kept.stored {
+                status::status(stores, &inbox, &machine)
+            } else {
+                status::unstored(&inbox, &machine)
             }
         }
+        Command::Settings { drive, set, .. } => match set {
+            Some(path) => {
+                let (inbox, _, machine) = reach_drive(drive.as_deref())?;
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                let held = stores.hold(&inbox.drive)?;
+                let answer = settings::record(
+                    &held,
+                    inbox.drive.as_str(),
+                    &text,
+                    &machine,
+                    &clock::stamp(),
+                );
+                held.shut();
+                answer
+            }
+            None => {
+                let (_, kept, _) = reach_read(stores, drive.as_deref())?;
+                let read = stores.read_kept(&kept)?;
+                Ok(settings::answer(
+                    kept.drive.as_str(),
+                    read.settings.as_ref(),
+                ))
+            }
+        },
         Command::Items { which, .. } => {
-            let (inbox, _, _) = reach(&which)?;
-            items::items(stores, &inbox.drive)
+            let (_, kept, _) = reach_read(stores, which.drive.as_deref())?;
+            items::items(stores, &kept)
         }
     }
 }

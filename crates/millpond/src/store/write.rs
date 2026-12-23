@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn a_write_whose_backend_never_confirms_returns_after_the_wait() {
         kit::run(Setup::default(), |kit| async move {
-            let accounts = Accounts::with_keys(&kit.state().join("accounts"), Arc::new(NoKey));
+            let accounts = Accounts::with_keys(&kit.state().join("config"), Arc::new(NoKey));
             attach(accounts.folder(), "acc-a", &["family"]);
             let drive = weir_resident::store::DriveId::new("family").unwrap();
             let store = open::open(

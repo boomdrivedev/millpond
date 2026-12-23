@@ -17,7 +17,7 @@ use crate::items;
 use crate::settings::Settings;
 use crate::state;
 use crate::store::open::{store_id, Stores};
-use crate::store::read::Read;
+use crate::store::read::{self, Read};
 
 /// The status of `inbox` on the host `machine`, its store read once.
 pub fn status(stores: &Stores, inbox: &Inbox, machine: &str) -> Result<Value, String> {
@@ -26,6 +26,25 @@ pub fn status(stores: &Stores, inbox: &Inbox, machine: &str) -> Result<Value, St
     let (backend, health) = (held.backend().clone(), held.health());
     held.shut();
     Ok(answer(inbox, machine, &backend, &health, &read?))
+}
+
+/// The status of `inbox` on the host `machine`, which keeps no store of the
+/// drive yet: that of a store with no event, whose sync says so. It opens
+/// nothing.
+pub fn unstored(inbox: &Inbox, machine: &str) -> Result<Value, String> {
+    let read = read::lay(&[])?;
+    let mut answer = answer(
+        inbox,
+        machine,
+        &Backend::None,
+        &SyncHealth::NoBackend,
+        &read,
+    );
+    answer["sync"] = json!({
+        "backend": null,
+        "said": "this host keeps no store of the drive yet",
+    });
+    Ok(answer)
 }
 
 /// The status of `inbox` on the host `machine`, given its store's backend
@@ -161,6 +180,25 @@ mod tests {
         assert_eq!(answer["sync"], json!({"backend": null}));
         assert_eq!(answer["passed_over"], json!([]));
         assert!(scratch.events().is_empty(), "status committed an event");
+    }
+
+    /// A drive that this host keeps no store of yet has no backend, says
+    /// so, and answers as an empty inbox, with nothing made
+    /// (command-line, "The sync of a drive with no store yet").
+    #[test]
+    fn a_drive_with_no_store_says_so() {
+        let scratch = Scratch::new();
+        let answer = unstored(&inbox(&scratch), "deneb").unwrap();
+        assert_eq!(answer["drive"], "local");
+        assert_eq!(answer["store"], "millpond_local");
+        assert_eq!(
+            answer["sync"],
+            json!({"backend": null, "said": "this host keeps no store of the drive yet"})
+        );
+        assert_eq!(answer["unmoved"], json!({}));
+        assert_eq!(answer["offers"], json!([]));
+        assert_eq!(answer["passed_over"], json!([]));
+        assert!(!scratch.stores.state.exists(), "status made a folder");
     }
 
     #[test]

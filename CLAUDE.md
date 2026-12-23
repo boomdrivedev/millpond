@@ -76,8 +76,8 @@ using `sluice exec`". No slow tier is in any gate: the user, 2026-12-03,
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt, clippy and cargo check; the models' allium check | every bolt and main |
-| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint, typecheck and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | every bolt and main |
+| `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt and its Clippy, which is its type check too; the models' allium check | every bolt and main |
+| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint (Clippy, its type check too) and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | every bolt and main |
 | `check-openspec` | the root's `openspec`: plugin-openspec's program `check-openspec`, pinned in `devenv.yaml`, over the specs and each open change, validated as it would archive | every bolt and main |
 
 main and every bolt take changes only through sluice's merge queue,

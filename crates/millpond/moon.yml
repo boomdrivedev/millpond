@@ -8,13 +8,10 @@ tasks:
     inputs: &inputs ['/crates/millpond/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
+  # The crate's type check too: Clippy runs the compiler's own check of every
+  # target before its lints, so a type error fails it.
   lint:
     command: 'cargo clippy -p millpond --all-targets -- -D warnings'
-    inputs: *inputs
-    tags: [check-fast, check-static]
-    options: {runFromWorkspaceRoot: true}
-  typecheck:
-    command: 'cargo check -p millpond --all-targets'
     inputs: *inputs
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}

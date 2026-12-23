@@ -35,18 +35,42 @@ millpond: the drive `Boomdrive Ops` is not a drive's id: letters, digits, `-` an
 
 `--drive work` answers for `d2`. The tests ask by the name `work` alone.
 
-The change's own texts disagree on the mend. The standing requirement "A
-command names its drive", which the delta does not modify, refuses a drive
-that is not letters, digits, `-` and `_` before anything is read, and
-design.md makes a change of `command_drive` a non-goal. Either:
+The standing requirement "A command names its drive", which the delta does
+not modify, refuses such a text before anything is read, and design.md
+makes a change of `command_drive` a non-goal.
 
-1. a read takes its text as it is, looks for a listed name before it
-   refuses the text's form, and the delta modifies "A command names its
-   drive" for the reads; or
-2. the new requirement, the proposal and the site say that a read takes a
-   listed name only where it has an id's form.
+## The ruling, for the apply stage
 
-The first keeps what the proposal promises.
+boomdrive-design, 2026-12-22, by
+`every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml@8cda179f9303`:
+weir's `take_drive` takes any text as an id, else as a name, so millpond
+may not refuse a listed name for its form first. For the three reads:
+
+1. A text that has the form of an id goes as now: the store's folder
+   first, then `take_drive`.
+2. Any other text goes straight to `take_drive`, as a name. No path is
+   ever made from it, so it never reaches the state folder.
+3. Where no `host.toml` lists it, the refusal is the new one, with the
+   list of the host's drives. A read has no second refusal for the form.
+4. The same holds for a text from `MILLPOND_DRIVE`.
+
+What the ruling asks of the change:
+
+- The delta modifies "A command names its drive": the form is refused for
+  each command but these three reads, and its scenario with `my drive`
+  names a write, such as `land`.
+- A new scenario: `status --drive "Boomdrive Ops"`, with `d1` listed under
+  that name, answers for `d1` and its store.
+- A new scenario: `status --drive "my drive"`, which no file lists, is
+  refused with the list, and makes no folder.
+- The refusal's test takes a drive name with a space, so that each name
+  the refusal lists is one that a read takes.
+- design.md's non-goal on `command_drive` says writes alone. Writes stay
+  as they are: the change that writes wait on ends that difference.
+
+In the pinned weir, `take_drive` answers an unlisted text of no id's form
+with `DriveError::NotADrive`, not with `kept: None`, so `Stores::kept`
+has to turn that error into the refusal with the list.
 
 ## Checks
 

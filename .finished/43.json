@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 43,
+  "branch": "bolt/millponds-checks-of-specs-and-format",
+  "head": "1ab54401f6b0d2e26c278c7c768ae06ee3b660f2",
+  "from": {
+    "agent": "fix/millponds-checks-of-specs-and-format-1",
+    "worktree": "fix/millponds-checks-of-specs-and-format-1",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/fix--millponds-checks-of-specs-and-format-1",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-23T00:32:28Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "2bff377aa8a4e76e7546dc324dd28ce9b234eefc",
+    "on": "48a7be1703909901047c308808cfbfeb7c4b22d9",
+    "submissions": [
+      43
+    ]
+  },
+  "result": "passed",
+  "landed_as": "852e9451cd9b4630fcc918042b1b0498c94a4d0d",
+  "drive": "local",
+  "under_test_ms": 388000,
+  "span": "00-d16d98979b099ed2e476ebf57faa655b-02e39a834f02e697-01"
+}

@@ -40,29 +40,29 @@ The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, u
 #### Scenario: The gate as it lands
 
 - **WHEN** `.config/sluice.toml` is read
-- **THEN** `[branches.main]` and `[branches."bolt/*"]` each require `site:archive` beside `#check-static` and `#check-fast`, trust `sessions` and `forge`, and give `site:archive` the system `linux-x64` in their `systems_for`, and `[place]` gives `site:archive` the pool `forge`
+- **THEN** `[branches.main]` and `[branches."bolt/*"]` each require `site:archive` beside `#check-static`, `#check-fast` and `#check-openspec`, trust `sessions` and `forge`, and give `site:archive` the system `linux-x64` in their `systems_for`, and `[place]` gives `site:archive` the pool `forge`
 
 ### Requirement: The pool takes its tools from .prototools and the hosts run the cheap checks
 
-`[pools.forge]` SHALL name the setup `proto`, so its machines take their tools from `.prototools` (`a-pool-names-the-setup-of-its-machines`). `[place]` SHALL keep `#check-static` and `#check-fast` on the hosts (`a-policy-lists-where-a-check-may-run`).
+`[pools.forge]` SHALL name the setup `proto`, so its machines take their tools from `.prototools` (`a-pool-names-the-setup-of-its-machines`). `[place]` SHALL keep `#check-static`, `#check-fast` and `#check-openspec` on the hosts (`a-policy-lists-where-a-check-may-run`).
 
 #### Scenario: The pool and the places as they land
 
 - **WHEN** `.config/sluice.toml` is read
-- **THEN** `[pools.forge]` names `setup = "proto"`, and `[place]` gives `#check-static` and `#check-fast` the list `["hosts"]`
+- **THEN** `[pools.forge]` names `setup = "proto"`, and `[place]` gives `#check-static`, `#check-fast` and `#check-openspec` the list `["hosts"]`
 
 ### Requirement: timber's publish takes the pool's build of the archive
 
-`.config/timber.toml` SHALL list the signer `forge`, `.github/workflows/sluice.yml` on main, of the kind `verdict` for `site:archive` alone, and accept a version of the site only with its verdict of `site:archive`. The run job of that workflow SHALL push each build its checks passed to timber's store by `boomdrivedev/timber-action/push`, so the publish takes the archive's cache entry and builds nothing (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`).
+`.config/timber.toml` SHALL list the signer `forge`, `.github/workflows/sluice.yml` on main, of the kind `verdict` for `site:archive` alone, and accept a version of the site only with its verdict of `site:archive`. The checks job of that workflow SHALL push each build its checks passed to timber's store by `boomdrivedev/timber-action/push`, so the publish takes the archive's cache entry and builds nothing (`a-publish-with-verdicts-asks-the-build-seam-for-nothing`).
 
 #### Scenario: The signer and the push as they land
 
 - **WHEN** `.config/timber.toml` and `.github/workflows/sluice.yml` are read
-- **THEN** the signer `forge` claims `verdict` of `site:archive` alone, `acceptance.require` asks forge's verdict of `site:archive`, and the run job's step after sluice's action uses `boomdrivedev/timber-action/push`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit
+- **THEN** the signer `forge` claims `verdict` of `site:archive` alone, `acceptance.require` asks forge's verdict of `site:archive`, and the checks job's step after sluice's action uses `boomdrivedev/timber-action/push`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit
 
 ### Requirement: The pool's push step names timber's action by its major version or a fix build's commit
 
-The push step of `.github/workflows/sluice.yml`'s run job SHALL be `boomdrivedev/timber-action/push`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
+The push step of `.github/workflows/sluice.yml`'s checks job SHALL be `boomdrivedev/timber-action/push`, named by its major version, `@v1`, or, in a workflow that a stuck version stops, by the full hash of its fix build's commit (`a-tools-workflows-run-its-release-or-a-stuck-releases-fix-build@d0b19605ecdb`).
 
 #### Scenario: The push step's name while v1 is stuck
 

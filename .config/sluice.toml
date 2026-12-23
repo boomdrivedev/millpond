@@ -14,22 +14,27 @@ systems = ["macos-arm64"]
 [signers.forge]
 github = { workflow = ".github/workflows/sluice.yml", ref = "refs/heads/main" }
 
+# `sluice init actions --force` writes `action` at each step of the two
+# workflows. sluice refuses a comment there that it did not write, so the
+# version stands here.
 [pools.forge]
-github = { workflow = ".github/workflows/sluice.yml" }
+github = { workflow = ".github/workflows/sluice.yml", action = "75d2ebbfb17e05ddce3367d74c13dc93c9114bbe" } # v2.0.0
 signer = "forge"
 runners = { linux-x64 = "ubuntu-24.04" }
 setup = "proto"
 
 # check-fast stays on the hosts: millpond:test reads the published schemas that
-# the devenv shell names, and the pool has no devenv.
+# the devenv shell names, and the pool has no devenv. check-openspec stays there
+# too: devenv.nix pins its programs, and the pool's proto does not read it.
 [place]
 "#check-static" = ["hosts"]
 "#check-fast" = ["hosts"]
+"#check-openspec" = ["hosts"]
 "site:archive" = ["forge"]
 
 # site:archive too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
-require = ["#check-static", "#check-fast", "site:archive"]
+require = ["#check-static", "#check-fast", "#check-openspec", "site:archive"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -44,7 +49,7 @@ remote = "origin"
 "site:archive" = ["linux-x64"]
 
 [branches.main]
-require = ["#check-static", "#check-fast", "site:archive"]
+require = ["#check-static", "#check-fast", "#check-openspec", "site:archive"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2

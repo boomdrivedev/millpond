@@ -37,6 +37,11 @@ _: {
     # byte for byte (wrong-input-is-one-table-of-cases-for-each-input).
     "crates/millpond/src/**/wrong/**"
     "crates/millpond/src/**/snapshots/*.snap"
+    # The pool's two workflows, kept as `sluice init actions` writes them:
+    # yamlfmt moves the comments around the room for own steps, and sluice
+    # then reads the workflow as one it does not write.
+    ".github/workflows/sluice.yml"
+    ".github/workflows/sluice-pr.yml"
     # Build outputs and caches.
     "target/**"
     ".devenv/**"

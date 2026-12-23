@@ -60,6 +60,11 @@ MILLPOND_DRIVE=family millpond status --json     # the drive, its store and its 
 millpond settings --drive family --set settings.toml
 ```
 
+`status`, `items` and `settings` without `--set` refuse a drive that the
+host does not keep: one with no store on the host that no `host.toml` of
+the host lists. The refusal lists the host's drives. These reads make no
+store, and a listed drive with no store reads as empty.
+
 The settings are the inbox's, recorded whole, and the newest stand:
 
 ```toml

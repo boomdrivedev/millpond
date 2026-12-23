@@ -19,13 +19,15 @@ use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, MadeBy, Outcome};
 
 use crate::offers::FACT;
+use crate::store::kept::Kept;
 use crate::store::open::Stores;
 
-/// `millpond items`: the drive's items as [`answer`] gives them, its
-/// store read once and never waited on.
-pub fn items(stores: &Stores, drive: &DriveId) -> Result<Value, String> {
-    let read = stores.read(drive)?;
-    Ok(answer(drive, &read.inbox))
+/// `millpond items`: the items of the drive `kept` as [`answer`] gives
+/// them, its store read once and never waited on, and none where this host
+/// keeps no store of it yet.
+pub fn items(stores: &Stores, kept: &Kept) -> Result<Value, String> {
+    let read = stores.read_kept(kept)?;
+    Ok(answer(&kept.drive, &read.inbox))
 }
 
 /// The drive `drive`, its inbox's [`listing`] and its [`new_intents`].
@@ -289,6 +291,14 @@ window = "*/10 * * * *"
         )
     }
 
+    /// The drive `local`, whose store this host keeps.
+    fn stored() -> Kept {
+        Kept {
+            drive: local(),
+            stored: true,
+        }
+    }
+
     /// Takes each of `lines` on deneb, with the policy `policy` where one
     /// is given, into the drive `local`'s store of `scratch`, one commit
     /// each, and gives `millpond items`' answer.
@@ -300,7 +310,7 @@ window = "*/10 * * * *"
             held.commit(Event::read(&name, args).unwrap()).unwrap();
         }
         held.shut();
-        items(&scratch.stores, &local()).unwrap()
+        items(&scratch.stores, &stored()).unwrap()
     }
 
     /// The captures that `answer`'s `new_intents` names, in its order.
@@ -418,6 +428,23 @@ window = "*/10 * * * *"
         assert_eq!(answer["new_intents"], json!([]), "{answer}");
     }
 
+    /// A drive that this host keeps no store of yet lists nothing, and the
+    /// listing makes nothing (drive-store, "A listed drive with no store
+    /// yet").
+    #[test]
+    fn a_drive_with_no_store_lists_nothing() {
+        let scratch = Scratch::new();
+        let kept = Kept {
+            drive: DriveId::new("d1").unwrap(),
+            stored: false,
+        };
+        assert_eq!(
+            items(&scratch.stores, &kept).unwrap(),
+            json!({"drive": "d1", "items": [], "new_intents": []})
+        );
+        assert!(!scratch.stores.state.exists(), "items made a folder");
+    }
+
     #[test]
     fn the_answer_names_the_drive_and_lists_its_items() {
         let scratch = Scratch::new();
@@ -426,7 +453,7 @@ window = "*/10 * * * *"
         let held = scratch.stores.hold(&local()).unwrap();
         held.commit(Event::read(&name, args).unwrap()).unwrap();
         held.shut();
-        let answer = items(&scratch.stores, &local()).unwrap();
+        let answer = items(&scratch.stores, &stored()).unwrap();
         assert_eq!(answer["drive"], "local");
         let listed: Vec<&str> = answer["items"]
             .as_array()

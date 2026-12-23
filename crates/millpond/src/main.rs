@@ -11,7 +11,7 @@ use weir_capture::CameIn;
 
 use millpond::host::{HostConfig, Inbox};
 use millpond::run;
-use millpond::store::drive::command_drive;
+use millpond::store::drive::{command_drive, read_drive};
 use millpond::store::kept::Kept;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
@@ -153,12 +153,12 @@ fn reach_drive(drive: Option<&str>) -> Result<(Inbox, HostConfig, String), Strin
 }
 
 /// The inbox that a read of the drive `drive` names reaches, the drive
-/// that the read takes, and this host's machine. A drive that this host
+/// that the read takes, and this host's machine. The text may be the
+/// drive's name, so it is not refused for its form. A drive that this host
 /// does not keep is refused, and no store is made.
 fn reach_read(stores: &Stores, drive: Option<&str>) -> Result<(Inbox, Kept, String), String> {
-    let asked = command_drive(drive)?;
     let machine = HostConfig::load()?.machine()?;
-    let kept = stores.kept(&asked)?;
+    let kept = stores.kept(&read_drive(drive))?;
     Ok((Inbox::of(kept.drive.clone()), kept, machine))
 }
 

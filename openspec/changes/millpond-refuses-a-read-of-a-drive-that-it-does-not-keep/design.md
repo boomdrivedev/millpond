@@ -33,8 +33,8 @@ See proposal.md for why. How things stand now:
 
 **Non-Goals:**
 
-- A change of how a write takes its drive, of `command_drive`, or of the
-  reads inside a write, as a tick's.
+- A change of how a write takes its drive, which `command_drive` gives to
+  writes alone, or of the reads inside a write, as a tick's.
 - A change of weir.
 
 ## Decisions
@@ -74,7 +74,7 @@ A new module, `store::kept`, holds:
 pub struct Kept { pub drive: DriveId, pub stored: bool }
 
 impl Stores {
-    pub fn kept(&self, asked: &DriveId) -> Result<Kept, String>;
+    pub fn kept(&self, asked: &str) -> Result<Kept, String>;
     pub fn read_kept(&self, kept: &Kept) -> Result<Read, String>;
 }
 ```
@@ -83,17 +83,22 @@ impl Stores {
 
 | what is found | answer |
 |---|---|
-| `folder(state, asked)` is a folder | `asked`, stored |
+| `asked` is of an id's form, and `folder(state, asked)` is a folder | `asked`, stored |
 | that cannot be told, for any error but not found | refused, naming the folder and why |
 | `Accounts::drives()` fails | refused, with weir's words |
-| `take_drive`, `asked` given as `named`, refuses | refused, with weir's words |
-| `take_drive` gives a listed drive | its id, stored where its store's folder is there |
-| `take_drive` gives `kept: None` | refused, with the list of decision 3 |
+| `take_drive`, `asked` given as `named`, gives a listed drive | its id, stored where its store's folder is there |
+| `take_drive` gives `kept: None`, or refuses with `NotADrive` | refused, with the list of decision 3 |
+| `take_drive` refuses for any other cause | refused, with weir's words |
 
 The store's folder comes first, before any `host.toml`. A drive with a
 store then reads as before whatever the files hold, a broken one among
 them. A read also finds what a write to the same text wrote, since a write
 takes the text as an id.
+
+weir takes any text as a drive's name, so a text that is not of an id's
+form, as `Boomdrive Ops`, goes straight to `take_drive`, and no path is
+made from it. Where no file lists it, weir answers `NotADrive`, which is
+the same refusal as an unlisted id's: a read has none for the form.
 
 `read_kept` is `Stores::read` where the drive is stored, and
 `read::lay(&[])` otherwise: the read of no event, by the read's own code.
@@ -129,10 +134,13 @@ list then shows a person who forgot `--drive` what to name.
 
 ### 4. The three reads
 
-`main` gets `reach_read`, beside `reach_drive`: `command_drive`, then the
-host's configuration and its machine, then `stores.kept`, then
+`main` gets `reach_read`, beside `reach_drive`: the host's configuration
+and its machine, then `stores.kept` of `drive::read_drive`, then
 `Inbox::of(kept.drive)`. `status`, `items` and `settings` without `--set`
 call it. `settings` chooses by `--set` before it reaches the drive.
+`read_drive` gives the text of `--drive`, else of `MILLPOND_DRIVE`, else
+`local`, by the code that `command_drive` takes its text by, and makes no
+`DriveId` of it.
 
 - `items::items(stores, &Kept)` reads through `read_kept`.
 - `settings` answers from `read_kept`.
@@ -160,5 +168,6 @@ that never syncs.
   empty] → Status says that the host keeps no store yet. A first write, or
   a tick, makes the store, which then syncs.
 - [`land --drive work` still takes `work` as an id, while a read takes it as
-  a name] → Reads find the store of that id first, so both agree. The
-  change that writes wait on ends the difference (proposal, Out of scope).
+  a name] → Reads find the store of that id first, so both agree. A write
+  still refuses a name such as `Boomdrive Ops` for its form. The change
+  that writes wait on ends the difference (proposal, Out of scope).

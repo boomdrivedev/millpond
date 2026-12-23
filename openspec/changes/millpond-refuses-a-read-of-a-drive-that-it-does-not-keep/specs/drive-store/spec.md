@@ -7,7 +7,8 @@
 `millpond status`, `millpond items` and `millpond settings` without
 `--set` SHALL refuse a drive that has no store on this host and that no
 `host.toml` of the host lists, the drive `local` among them. The refusal
-SHALL give the name asked and list each drive that the host's `host.toml`
+SHALL be the same whether or not the text asked is of a drive id's form.
+It SHALL give the name asked and list each drive that the host's `host.toml`
 files list, by its name and its id, or say that they list none
 (`every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml`).
 
@@ -20,6 +21,11 @@ files list, by its name and its id, or say that they list none
 
 - **WHEN** `millpond items --drive wrok` and `millpond settings --drive wrok` are asked on that host
 - **THEN** each exits 1 with the same refusal
+
+#### Scenario: An unknown name of no id's form
+
+- **WHEN** the host's own `host.toml` lists the drive `d1` named `Boomdrive Ops`, millpond's state folder does not exist, and `millpond status --drive 'my drive'` is asked
+- **THEN** it exits 1, its refusal gives `my drive`, and `Boomdrive Ops` with `d1`, and the state folder still does not exist
 
 #### Scenario: A host that lists no drive
 
@@ -62,14 +68,25 @@ holds no event.
 
 A read SHALL take the store that this host keeps of the drive whose id is
 the text asked; else the drive that a `host.toml` of the host lists by
-that id; else the one that it lists by that name. The answer SHALL name
-the drive by its id. A name that two listed drives hold SHALL be refused,
+that id; else the one that it lists by that name. A text that is not
+letters, digits, `-` and `_` SHALL be taken as a name alone, and no path
+SHALL be made from it. The answer SHALL name the drive by its id. A name that two listed drives hold SHALL be refused,
 naming the id of each.
 
 #### Scenario: A drive asked by its name
 
 - **WHEN** the host's own `host.toml` lists the drive `d1` named `work`, a release was landed with `--drive d1`, and `millpond status --drive work` is asked
 - **THEN** status names the drive `d1` and the store `millpond_d1`, and counts the release's signal unmoved
+
+#### Scenario: A drive asked by a name of no id's form
+
+- **WHEN** the host's own `host.toml` lists the drive `d1` named `Boomdrive Ops`, a release was landed with `--drive d1`, and `millpond status --drive 'Boomdrive Ops'` is asked
+- **THEN** status names the drive `d1` and the store `millpond_d1`, and counts the release's signal unmoved
+
+#### Scenario: A name from the environment
+
+- **WHEN** `MILLPOND_DRIVE` is `Boomdrive Ops` on that host, and `status`, `items` and `settings` are each asked, naming no drive
+- **THEN** each answers for the drive `d1`
 
 #### Scenario: A name of two drives
 
@@ -94,6 +111,24 @@ answer as it does where every file reads.
 - **THEN** status answers from the store `millpond_local`
 
 ## MODIFIED Requirements
+
+### Requirement: A command names its drive
+
+Each command SHALL reach the drive `--drive` names, else the one
+`MILLPOND_DRIVE` names, else `local`, an empty value passed over. Each
+command but `status`, `items` and `settings` without `--set` SHALL
+refuse, naming it, a drive that is not letters, digits, `-` and `_`,
+before it reads or writes anything.
+
+#### Scenario: The drive from the environment
+
+- **WHEN** `MILLPOND_DRIVE` is `7c9e6679-7425-40de-944b-e07fc1f90ae7` and `millpond land` names no drive
+- **THEN** it reads and writes the store `millpond_7c9e6679-7425-40de-944b-e07fc1f90ae7`
+
+#### Scenario: A drive of no drive's form
+
+- **WHEN** `millpond land --drive 'my drive'` is asked
+- **THEN** it is refused naming `my drive`, and no store is opened
 
 ### Requirement: The store syncs while an account's host.toml names its drive
 

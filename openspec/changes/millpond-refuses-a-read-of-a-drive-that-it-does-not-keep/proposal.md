@@ -26,7 +26,9 @@ not know.
 - A read makes no store and no folder. A drive that a `host.toml` lists
   and that has no store yet reads as empty.
 - A read takes a drive that a `host.toml` lists by its id or by its name,
-  so each name that the refusal lists can be asked.
+  also a name that is not of an id's form, as `Boomdrive Ops`. So each
+  name that the refusal lists can be asked, and a read refuses no text for
+  its form.
 - A drive that has a store on this host reads as before, whether or not a
   `host.toml` lists it.
 - millpond lists the host's drives, and finds the account that names a
@@ -68,6 +70,7 @@ None.
   `weir_attach::read_host_drives`.
 - `crates/millpond/src/store/kept.rs`, new: the drive that a read takes,
   and the refusal.
+- `crates/millpond/src/store/drive.rs`: the text that names a read's drive.
 - `crates/millpond/src/main.rs`, `status.rs`, `items.rs`: the three reads.
 - `crates/millpond/tests/end_to_end/`: a new file of tests, `reads.rs`, and
   two tests that read `local` before any store of it stood.

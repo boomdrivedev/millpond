@@ -349,4 +349,4 @@ passes over; a test SHALL hold the classes to the Rust's list of names
 #### Scenario: An event the generated Rust no longer holds
 
 - **WHEN** weir's generator writes the Rust again from a copy that no longer holds an event that millpond reads or writes by its name, as when a beta version renames it
-- **THEN** `moon run millpond:typecheck` fails naming that event's type
+- **THEN** `moon run millpond:lint` fails naming that event's type

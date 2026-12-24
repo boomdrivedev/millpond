@@ -15,7 +15,7 @@ See proposal.md for why. What stands today, in millpond at `4ee73b8`:
 - The cloud's Inbox page lists captures by their titles, the newest first, each
   with its signals and their words, and what became of each signal.
 
-What headwater states of a version, read in its code at `origin/main`: a
+What headwater states of a version, read in its code at `53b672178e`: a
 capture of the source `release` with the facts `identity`, `version` and
 `advisories`. That last fact is a list of advisories' names, or one of the words
 `none`, `unread`, `known to no lookup` and `pin unknown`
@@ -25,6 +25,11 @@ same four words as "no advisory" (`plugins/boomdrive/rules.toml`).
 The first unit of the bolt, `a-line-of-news-runs-each-source-that-waits-for-it`,
 is built before this one. This change stands on its commits and takes no number
 of the news and no end of a run from it.
+
+The plan of the program that stays up, `millpond-host-runs-each-source-when-news-of-it-comes`
+at `71c2dc0`, gives this limit its place in its design 12: before the launch in
+`tick::send_closed`, on one host, in one tick of the drive at a time, counting
+the store's own events, and known to the function of what is due.
 
 ## Goals / Non-Goals
 

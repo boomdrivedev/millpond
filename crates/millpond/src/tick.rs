@@ -16,18 +16,21 @@
 //! for the policy, closes each rule's item whose window has come, writing
 //! its brief of its signals' excerpts, and sends each closed item of a
 //! rule that names a kind to a place of that kind in the rule's
-//! repository. It holds the drive's store only to read it or to write,
+//! repository, or, where the rule names none, to one in each repository
+//! that the item's versions are offered to
+//! (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases).
+//! It holds the drive's store only to read it or to write,
 //! never while an adapter, flume, sluice or boom runs, and at its end
 //! waits for every event of the host's copy to reach the cloud
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
 use weir_cadence::is_due;
-use weir_policy::Outcome as RuleOutcome;
-use weir_signals::{InboxAt, Outcome};
+use weir_signals::Outcome;
 
 use crate::clock;
 use crate::host::HostConfig;
@@ -35,9 +38,11 @@ use crate::items;
 use crate::notes;
 use crate::offers;
 use crate::run;
-use crate::send::{self, Launch};
+use crate::send::{self, Launch, Place, Places};
 use crate::settings::{ItemsGo, Settings};
+use crate::starts::{self, Held};
 use crate::state;
+use crate::store::read::Read;
 use crate::store::write::{Act, Formed};
 use crate::take::Taker;
 
@@ -111,8 +116,8 @@ fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> 
         .collect()
 }
 
-/// One open send to a place: its item, its number on the item, its target
-/// and its time.
+/// One open send to a place: its item, its number as its event records it,
+/// its target and its time.
 struct OpenSend {
     item: String,
     send: i64,
@@ -121,7 +126,8 @@ struct OpenSend {
 }
 
 /// Each open send to a place, by item, number, target and time.
-fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
+fn open_sends(read: &Read) -> Vec<OpenSend> {
+    let inbox = &read.inbox;
     items::names(inbox)
         .into_iter()
         .filter_map(|name| inbox.item(&name).map(|at| (name, at)))
@@ -132,17 +138,19 @@ fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
                 .filter(|record| !record.is_send())
                 .map(|record| (record.target.clone(), record.sent_at.clone()))
                 .collect();
-            (1..)
-                .zip(at.sends.iter().filter(|record| record.is_send()))
-                .filter(|(_, record)| send::place_of(&record.target).is_some())
-                .filter(|(_, record)| {
+            at.sends
+                .iter()
+                .filter(|record| record.is_send() && send::place_of(&record.target).is_some())
+                .filter(|record| {
                     !settled.contains(&(record.target.clone(), record.sent_at.clone()))
                 })
-                .map(|(n, record)| OpenSend {
-                    item: name.clone(),
-                    send: n,
-                    target: record.target.clone(),
-                    sent_at: record.sent_at.clone(),
+                .filter_map(|record| {
+                    Some(OpenSend {
+                        send: *read.numbers.get(&name)?.get(&record.target)?,
+                        item: name.clone(),
+                        target: record.target.clone(),
+                        sent_at: record.sent_at.clone(),
+                    })
                 })
                 .collect::<Vec<_>>()
         })
@@ -151,14 +159,15 @@ fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
 
 /// Reads sluice's record of each open send's branch, the store let go,
 /// and then writes each landing found, once, each one event: the landing
-/// closes the send, so no later tick reads its branch again. Each
+/// closes the send, so no later tick reads its branch again, and one that
+/// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
 /// of its open sends.
 fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
     let mut records: HashMap<String, Result<send::Landings, String>> = HashMap::new();
     let mut found = Vec::new();
-    for open in open_sends(&read.inbox) {
+    for open in open_sends(&read) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
             continue;
         };
@@ -257,14 +266,24 @@ fn close_due(
     Ok(closed)
 }
 
-/// Sends each closed item of a rule that names a kind, with a brief and no
-/// send yet, to a place of that kind in the rule's repository: the launch
-/// first, the store let go while flume launches, then the send formed
-/// again at the head and recorded as one event, so no send is recorded
-/// before its place holds the brief. An item of a person's turn stays
-/// proposed, for a person to send, and an item of a rule whose kind names
-/// no repository is passed over, unsent (rule-sends, "An item of a rule
-/// whose kind names no repository is not sent").
+/// Starts each place that a closed item owes, as [`starts::owed`] gives them:
+/// the launch first, the store let go while flume launches, then the send
+/// formed again at the head and recorded as one event, so no send is
+/// recorded before its place holds the brief.
+///
+/// A tick that was cut off between the two left a place that no send names.
+/// So flume is asked for its places before any launch, once, and each place
+/// of the item that no send names is recorded first, for the repository that
+/// it runs in, and what the item owes is asked again. A start takes its
+/// number only as it is launched. One that flume refuses, or whose repository
+/// has no clone here, is named in `errors` and holds up no other; the next
+/// tick tries it again. A place that no send names is recorded by the next
+/// tick with work of its item to start. Work in an `<owner>/<name>` does not
+/// count while this host has no clone of it. Until some counts, millpond does
+/// not know the place, and `flume list` shows it. While flume
+/// does not say which places it holds, nothing is launched, and while it does
+/// not say who asked for a place that is named for an item, nothing of that
+/// item is.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
@@ -273,91 +292,136 @@ fn send_closed(
     let Ok(keeper) = &settings.keeper else {
         return Ok(Vec::new());
     };
-    let inbox = taker.stores.read(&taker.inbox.drive)?.inbox;
+    let drive = &taker.inbox.drive;
+    let mut read = taker.stores.read(drive)?;
+    let mut folders = Folders::default();
+    let mut places: Option<Option<Places>> = None;
     let mut sent = Vec::new();
-    for name in items::names(&inbox) {
-        let Some(at) = inbox.item(&name) else {
-            continue;
-        };
-        let (Some(rule_name), Some(_), Some(brief)) =
-            (&at.item.rule, &at.item.closed_at, &at.brief)
-        else {
-            continue;
-        };
-        if at.sends.iter().any(|record| record.is_send()) {
+    for item in items::names(&read.inbox) {
+        let mut owed = starts::owed(&read.inbox, keeper, &item);
+        if owed.is_empty() {
             continue;
         }
-        let Some(rule) = keeper.rule(rule_name) else {
-            continue;
-        };
-        let RuleOutcome::Launch {
-            kind,
-            repository: Some(repository),
-        } = &rule.outcome
-        else {
-            continue;
-        };
-        let Some(priority) = rule
-            .priority
-            .and_then(|level| keeper.priorities.get(&level))
-        else {
-            continue;
-        };
-        let n = 1;
-        let launch = Launch {
-            kind: kind.clone(),
-            name: format!("{name}--{n}"),
-            repository: repository.clone(),
-            brief: brief.clone(),
-            params: items::params(&inbox, &name),
-            priority: *priority,
-            mark: format!(
-                "millpond {} {name} send {n} asked by rule:{rule_name}",
-                taker.inbox.drive.as_str()
-            ),
-        };
-        let answer = match launch.run() {
-            Ok(answer) => answer,
-            Err(why) => {
-                errors.push(why);
+        let mut found = None;
+        if owed
+            .iter()
+            .any(|start| folders.of(&start.repository).is_ok())
+        {
+            let places = places.get_or_insert_with(|| {
+                Places::read()
+                    .map_err(|why| errors.push(format!("no place is started: {why}")))
+                    .ok()
+            });
+            if let Some(places) = places {
+                found = places
+                    .of(drive, &item)
+                    .map_err(|why| errors.push(format!("{item}: {why}")))
+                    .ok();
+            }
+        }
+        let unrecorded = starts::unrecorded(&read, &item, found.as_deref().unwrap_or_default());
+        if !unrecorded.is_empty() {
+            for (n, place) in unrecorded {
+                let target = place.target();
+                match record_send(taker, &item, n, &target) {
+                    Ok(()) => sent.push(json!({
+                        "item": item,
+                        "target": target,
+                        "found": place.place,
+                    })),
+                    Err(why) => errors.push(format!("{item} in {}: {why}", place.repository)),
+                }
+            }
+            read = taker.stores.read(drive)?;
+            owed = starts::owed(&read.inbox, keeper, &item);
+        }
+        let mut held = Held::of(&read, &item);
+        held.see(found.as_deref().unwrap_or_default());
+        for start in owed {
+            let wrong = |why: &str| format!("{item} in {}: {why}", start.repository);
+            let folder = match folders.of(&start.repository) {
+                Ok(folder) => folder,
+                Err(why) => {
+                    errors.push(wrong(&why));
+                    continue;
+                }
+            };
+            // A place found there whose record was refused above is the start.
+            let started = |places: &Vec<Place>| {
+                let there = |place: &Place| place.repository == start.repository;
+                places.iter().any(there)
+            };
+            if found.as_ref().is_none_or(started) {
                 continue;
             }
-        };
-        let target = launch.target();
-        let sent_at = clock::stamp();
-        let act = Act::Send {
-            item: name.clone(),
-            send: n,
-            target: target.clone(),
-        };
-        let written = taker.stores.hold(&taker.inbox.drive).and_then(|held| {
-            let written = held.write(taker.machine, &sent_at, |head| {
-                let holds_a_send = head
-                    .inbox
-                    .item(&name)
-                    .is_some_and(|at| at.sends.iter().any(|record| record.is_send()));
-                if holds_a_send {
-                    return Err(format!("{name} holds a send already"));
+            let n = held.take();
+            let launch = Launch {
+                kind: start.kind.clone(),
+                name: send::name(&item, n),
+                repository: start.repository.clone(),
+                folder,
+                brief: start.brief.clone(),
+                params: start.params.clone(),
+                priority: start.priority,
+                mark: send::mark(drive, &item, n, &start.rule, &start.repository),
+            };
+            let target = launch.target();
+            let answer = match launch.run() {
+                Ok(answer) => answer,
+                Err(why) => {
+                    errors.push(wrong(&why));
+                    continue;
                 }
-                let write = head
-                    .inbox
-                    .send(&[name.as_str()], &target, &sent_at)
-                    .map_err(|refused| refused.to_string())?;
-                Ok((Some(Formed { act, write }), ()))
-            });
-            held.shut();
-            written
-        });
-        match written {
-            Ok(()) => sent.push(json!({
-                "item": name,
-                "target": target,
-                "launch": launch.args(std::path::Path::new("<brief>"), std::path::Path::new("<params>")),
-                "params": launch.params,
-                "flume": serde_json::from_str::<Value>(&answer).unwrap_or(Value::String(answer)),
-            })),
-            Err(why) => errors.push(format!("{name}'s send: {why}")),
+            };
+            match record_send(taker, &item, n, &target) {
+                Ok(()) => sent.push(json!({
+                    "item": item,
+                    "target": target,
+                    "params": launch.params,
+                    "launch": launch.args(Path::new("<brief>"), Path::new("<params>")),
+                    "flume": serde_json::from_str(&answer).unwrap_or(Value::String(answer)),
+                })),
+                Err(why) => errors.push(wrong(&why)),
+            }
         }
     }
     Ok(sent)
+}
+
+/// The folder of each repository that a tick asked for, or why there is
+/// none, each asked once.
+#[derive(Default)]
+struct Folders(HashMap<String, Result<PathBuf, String>>);
+
+impl Folders {
+    fn of(&mut self, repository: &str) -> Result<PathBuf, String> {
+        self.0
+            .entry(repository.to_string())
+            .or_insert_with(|| send::folder(repository))
+            .clone()
+    }
+}
+
+/// Records the send `n` of `item` to `target`, whose place flume made, as
+/// one event formed at the head, refused where the item holds that number
+/// there or a send to that repository. The next tick settles a place whose
+/// record was refused, as [`starts::unrecorded`] says.
+fn record_send(taker: &Taker, item: &str, n: i64, target: &str) -> Result<(), String> {
+    let sent_at = clock::stamp();
+    let act = Act::Send {
+        item: item.to_string(),
+        send: n,
+        target: target.to_string(),
+    };
+    let held = taker.stores.hold(&taker.inbox.drive)?;
+    let written = held.write(taker.machine, &sent_at, |head| {
+        Held::of(head, item).admits(n, send::repository_of(target))?;
+        let write = head
+            .inbox
+            .send(&[item], target, &sent_at)
+            .map_err(|refused| refused.to_string())?;
+        Ok((Some(Formed { act, write }), ()))
+    });
+    held.shut();
+    written
 }

@@ -16,6 +16,7 @@ use weir_resident::health::SyncHealth;
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place, Write};
 
+use super::open::acts;
 use super::read::{self, appends, Read};
 use crate::events::{v1, v2, v5, Event};
 
@@ -270,7 +271,9 @@ pub async fn commit_all(store: &OpenStore, events: Vec<Event>) -> Result<(), Str
 /// Writes `store`: `form` gives the write and its act from the inbox read
 /// at the head of the host's copy, or none for nothing to write, with its
 /// answer; the write is checked at the head, committed as one event of its
-/// act made by `host` at `at`, and waited on as [`settle`] waits.
+/// act made by `host` at `at`, and waited on as [`settle`] waits. A landing
+/// that the read would pass over is refused with why and committed nowhere,
+/// since its send would stay open and each tick would write it again.
 pub async fn write<T>(
     store: &OpenStore,
     host: &str,
@@ -284,10 +287,29 @@ pub async fn write<T>(
             .check(&write)
             .map_err(|refused| refused.to_string())?;
         let records = records(&head.inbox, &write)?;
-        commit(store, event(act, host, at, records)).await?;
+        let landing = matches!(act, Act::Land { .. });
+        let event = event(act, host, at, records);
+        if landing {
+            is_laid(store, &event)
+                .map_err(|why| format!("the landing would be passed over: {why}"))?;
+        }
+        commit(store, event).await?;
         settle(store).await;
     }
     Ok(answer)
+}
+
+/// Whether the read lays `event` after the events that `store` holds, or why
+/// it would pass it over.
+fn is_laid(store: &OpenStore, event: &Event) -> Result<(), String> {
+    let mut acts = acts(store)?;
+    let seq = acts.last().map_or(0, |(seq, _, _)| *seq) + 1;
+    acts.push((seq, event.name().to_string(), event.args()));
+    let mut over = read::lay(&acts)?.passed_over;
+    match over.pop() {
+        Some(last) if last.seq == seq => Err(last.why),
+        _ => Ok(()),
+    }
 }
 
 /// Waits, where `store` has a backend, until no event of the host's copy
@@ -418,8 +440,8 @@ mod tests {
             assert_eq!(place, &format!("inbox/items/{ITEM}/sends.rec"));
             assert!(text.contains("place:update:second"), "{text}");
             assert!(!text.contains("place:update:first"), "{text}");
-            // The item holds the first send, so the read passes over the
-            // second, which the write committed all the same.
+            // The item holds the first send to `~/a`, so the read passes over
+            // the second, which the write committed all the same.
             let head = read::read(&store).unwrap();
             let sends = &head.inbox.item(ITEM).unwrap().sends;
             assert_eq!(sends.len(), 1, "{sends:?}");
@@ -429,7 +451,39 @@ mod tests {
                 .iter()
                 .map(|over| (over.event.as_str(), over.why.as_str()))
                 .collect();
-            assert_eq!(over, [("v1.ItemSent", "the item holds a send")]);
+            assert_eq!(over, [("v1.ItemSent", "the item holds a send to ~/a")]);
+        });
+    }
+
+    /// A landing that the read would pass over, whatever the reason, is
+    /// refused with why, and the store holds no event of it: here one whose
+    /// records settle no send.
+    #[test]
+    fn a_landing_that_the_read_would_pass_over_is_not_written() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit).await;
+            fixture::closed_item(&store).await;
+            let at = "2026-11-19T10:11:00Z";
+            let held = acts(&store).unwrap().len();
+            let refused = write::write(&store, "deneb", at, |head| {
+                let write = head
+                    .inbox
+                    .send(&[ITEM], "place:update:first:~/a", at)
+                    .map_err(|refused| refused.to_string())?;
+                let act = Act::Land {
+                    item: ITEM.into(),
+                    send: 1,
+                    branch: "main".into(),
+                    revision: "abc1234".into(),
+                };
+                Ok((Some(Formed { act, write }), ()))
+            })
+            .await;
+            assert_eq!(
+                refused,
+                Err("the landing would be passed over: its records settle no send".into())
+            );
+            assert_eq!(acts(&store).unwrap().len(), held);
         });
     }
 

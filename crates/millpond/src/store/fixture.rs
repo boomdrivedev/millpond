@@ -16,7 +16,7 @@ use weir_policy::{People, Policy};
 use weir_resident::store::OpenStore;
 use weir_signals::{ImportedCapture, InboxAt, Outcome, Write};
 
-use super::read::lay;
+use super::read::{lay, Read};
 use super::write::{self, Act, Formed};
 
 /// The key of sluice 0.97.0's release.
@@ -255,7 +255,24 @@ impl Host {
 
     /// The inbox at this host's head.
     pub fn head(&self) -> InboxAt {
-        lay(&self.seen).unwrap().inbox
+        self.read().inbox
+    }
+
+    /// What the store's read gives at this host's head.
+    pub fn read(&self) -> Read {
+        lay(&self.seen).unwrap()
+    }
+
+    /// Takes in another host's event that comes to stand before the first
+    /// event named `before` here, as a pull does where that host pushed
+    /// first.
+    pub fn sees_before(&mut self, before: &str, event: &(String, Value)) {
+        let at = self.seen.iter().position(|(_, name, _)| name == before);
+        let at = at.unwrap_or(self.seen.len());
+        self.seen.insert(at, (0, event.0.clone(), event.1.clone()));
+        for (seq, (held, _, _)) in (1..).zip(self.seen.iter_mut()) {
+            *held = seq;
+        }
     }
 
     /// Takes in another host's event, as a pull does.

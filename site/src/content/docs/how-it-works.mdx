@@ -285,6 +285,83 @@ sounding makes beyond its question comes back to millpond as a capture
 of its own, keyed `sounding/<name>/<n>`, and takes the same path as
 every other capture.
 
+### One version, each repository that uses it
+
+A rule of the keeper's policy can start work for an item, in a place of
+the rule's `kind`. A rule that names a `repository` starts one place
+there. A rule that names none starts one in each repository that the
+version is offered to:
+
+```toml
+[[rules]]
+name = "acme-patches"
+when = { fact = "level", in = ["patch", "minor"] }
+kind = "update"
+priority = "normal"
+window = "*/10 * * * *"
+```
+
+A release's capture states those repositories as its fact `offered_to`,
+such as `["acme/web", "acme/api"]`. At the first tick after the window,
+millpond starts one `update` in `acme/web` and one in `acme/api`. Each
+place gets the notes and the facts of the versions offered to its
+repository, and of no other.
+
+You write a repository in one of these forms, in a rule and in
+`offered_to` alike:
+
+| you write | millpond starts the place in |
+|---|---|
+| `acme/web`, an owner and a name | the host's clone of it, which flume names |
+| `~/Code/web` | that folder under your home folder |
+| `/srv/web` | that folder |
+
+A folder written `Code/web` is read as the repository `web` of the owner
+`Code`. An adapter gives each repository in one spelling: `acme/web` and
+`Acme/Web` are two repositories to millpond, and get a place each.
+
+A rule with no `window` makes an item for each version, so two versions
+that arrive together are two places in a repository that uses both. A
+version that no repository uses starts nothing. It waits in the inbox,
+unmoved.
+
+Each repository's place is a send of its own on the item, with its own
+landing. One repository that can't start, because flume refuses it or the
+host has no clone of it, holds up no other. The tick names it in its
+errors, and the next tick tries it again:
+
+```json
+{"errors": ["acme-patches-20261224T101000Z in acme/docs: this host has no clone of acme/docs, read as <owner>/<name>; write a folder as ~/Code/web or /srv/web"]}
+```
+
+A version read twice starts nothing the second time, and neither does a
+restart. Before a tick starts work of an item, it asks flume whether a
+place was made for it already. If it was, the tick records it and starts
+no other there.
+
+The first tick starts the work of every closed item that was never sent,
+one place in each repository. That holds for items that closed before
+your millpond could start this work too. `millpond items` lists them
+beforehand, so you can read what a tick is about to start:
+
+```json
+{"item": "acme-patches-20261224T101000Z", "closed_at": "2026-12-24T10:10:30Z", "sends": [], "offered_to": ["acme/web", "acme/api"], "owed": ["acme/web", "acme/api"]}
+```
+
+`offered_to` holds each repository that the item's versions name. `owed`
+holds each repository where the next tick starts work. Both are there once
+an item of a rule with a `kind` has closed. A repository that is in
+`offered_to`, but has no send and isn't in `owed`, was left out by the
+rule, such as after you gave the rule another `repository`. The tick
+reports no error for it.
+
+A place can still run in such a repository. That happens where millpond
+stopped after flume made the place and before it recorded the send, and
+the rule then changed. The next tick with work of that item to start
+records the place. Work in a repository written as an owner and a name
+doesn't count while the host has no clone of it. Until some counts,
+millpond doesn't know the place, and `flume list` shows it.
+
 An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a
 chore or a unit. Planning across items is crew's, and Boomdrive's later,

@@ -29,11 +29,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use livestore_schema::Event as _;
 use serde::Serialize;
 use serde_json::{json, Value};
+use weir_capture::rec;
 use weir_resident::store::OpenStore;
-use weir_signals::{InboxAt, Place};
+use weir_signals::{InboxAt, Place, SendRecord};
 
 use super::open::{acts, offers};
 use crate::events::{v1, v2, v3, v4, v5};
+use crate::send;
 
 /// How the read takes an event of the store's definition.
 #[derive(Clone, Copy, Debug)]
@@ -46,9 +48,10 @@ enum Class {
     Import,
     /// Lays an item's close, unless the item is closed.
     Close,
-    /// Lays an item's send, unless the item holds one.
+    /// Lays an item's send, unless the item holds one to its repository.
     Send,
-    /// Lays a send's landing, unless the send holds one.
+    /// Lays a send's landing, unless the send holds one or the item holds no
+    /// such send.
     Landing,
     /// Moves millpond's position in Boom's sends.
     SendRead,
@@ -160,6 +163,9 @@ impl Offered {
     }
 }
 
+/// The number of each send, by its item and then its target.
+pub type Numbers = BTreeMap<String, BTreeMap<String, i64>>;
+
 /// The inbox at the head of the host's copy of the store, the settings
 /// recorded there, millpond's position in Boom's sends, each offer of a
 /// member's words as the store's `offers` table holds it, in the order of
@@ -167,6 +173,9 @@ impl Offered {
 #[derive(Clone, Debug)]
 pub struct Read {
     pub inbox: InboxAt,
+    /// The number of each send, by its item and then its target, as its event
+    /// records it: weir's record of a send holds none.
+    pub numbers: Numbers,
     pub settings: Option<Recorded>,
     pub notes: Position,
     pub offers: Vec<Offered>,
@@ -195,8 +204,9 @@ pub fn appends(place: &Place) -> bool {
 struct Laid {
     files: BTreeMap<String, String>,
     closed: BTreeSet<String>,
-    sent: BTreeSet<String>,
-    landed: BTreeSet<(String, i64)>,
+    /// Each item with each repository that it holds a send to.
+    sent: BTreeSet<(String, String)>,
+    numbers: Numbers,
     passed_over: Vec<PassedOver>,
 }
 
@@ -218,6 +228,37 @@ impl Laid {
                 self.files.insert(place, records);
             }
         }
+    }
+
+    /// Whether a landing of `item` that carries `records` can be laid, or why
+    /// not. The send that it is of is the one of the target and the time that
+    /// the records name, as weir names a send, since two hosts that did not
+    /// see each other can each record a send of one number. weir's read
+    /// refuses the whole inbox for a landing of a send that it does not hold.
+    fn lands(&self, item: &str, records: &Value) -> Result<(), String> {
+        let place = Place::Sends(item.to_string()).path();
+        let own = records.as_array().into_iter().flatten();
+        let own = own.filter(|record| record["place"] == place.as_str());
+        let landing = own
+            .flat_map(|record| send_records(&text(record, "text")))
+            .find(|record| !record.is_send())
+            .ok_or("its records settle no send")?;
+        let laid = self.files.get(&place).map(|laid| send_records(laid));
+        let same: Vec<SendRecord> = laid
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|laid| laid.target == landing.target && laid.sent_at == landing.sent_at)
+            .collect();
+        if !same.iter().any(SendRecord::is_send) {
+            return Err(format!(
+                "the item holds no send to {} at {}",
+                landing.target, landing.sent_at
+            ));
+        }
+        if same.len() > 1 {
+            return Err("the send holds a landing".into());
+        }
+        Ok(())
     }
 
     /// Whether the capture under `key` is laid.
@@ -248,6 +289,16 @@ fn append_records(whole: &mut String, added: &str) {
         whole.push('\n');
     }
     whole.push_str(added);
+}
+
+/// The records of `text`, of a `sends.rec`, that weir reads. weir's read of
+/// the inbox refuses a record that is left out here, once it is laid.
+fn send_records(text: &str) -> Vec<SendRecord> {
+    rec::read(text)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|record| SendRecord::from_record(record).ok())
+        .collect()
 }
 
 /// The place of the record of the item `item`.
@@ -350,30 +401,29 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
             Class::Send => {
                 let item = text(args, "item");
                 let send = args["send"].as_i64().unwrap_or_default();
-                if laid.sent.contains(&item) {
+                let target = text(args, "target");
+                let to = send::repository_of(&target).to_string();
+                if laid.sent.contains(&(item.clone(), to.clone())) {
                     let over = passed(
                         format!("{item}'s send {send}"),
-                        "the item holds a send".into(),
+                        format!("the item holds a send to {to}"),
                     );
                     laid.passed_over.push(over);
                     continue;
                 }
                 laid.lay(records, &[]);
-                laid.sent.insert(item);
+                laid.sent.insert((item.clone(), to));
+                laid.numbers.entry(item).or_default().insert(target, send);
             }
             Class::Landing => {
                 let item = text(args, "item");
                 let send = args["send"].as_i64().unwrap_or_default();
-                if laid.landed.contains(&(item.clone(), send)) {
-                    let over = passed(
-                        format!("{item}'s send {send}"),
-                        "the send holds a landing".into(),
-                    );
+                if let Err(why) = laid.lands(&item, records) {
+                    let over = passed(format!("{item}'s send {send}"), why);
                     laid.passed_over.push(over);
                     continue;
                 }
                 laid.lay(records, &[]);
-                laid.landed.insert((item, send));
             }
             Class::SendRead => {
                 let entry = args["entry"].as_i64().unwrap_or_default();
@@ -405,6 +455,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
         .map_err(|error| format!("the inbox read from the store is refused: {error}"))?;
     Ok(Read {
         inbox,
+        numbers: laid.numbers,
         settings,
         notes,
         offers: Vec::new(),
@@ -634,9 +685,52 @@ mod tests {
                 [(
                     "v1.ItemSent".into(),
                     "vega".into(),
-                    "the item holds a send".into()
+                    "the item holds a send to ~/a".into()
                 )]
             );
+        });
+    }
+
+    /// An item holds one send to each repository: of three, to `acme/web`,
+    /// to `acme/api` and to `acme/web` again, the third alone is passed over
+    /// (drive-store, "One item sent to two repositories, and to one of them
+    /// again").
+    #[test]
+    fn a_second_send_of_an_item_to_another_repository_is_kept() {
+        kit::run(Setup::default(), |kit| async move {
+            let mut deneb = Host::new("deneb");
+            let take = deneb.take("sluice", "0.97.0", Some(FAMILY), "2026-11-19T10:03:00Z");
+            let close = deneb.close(ITEM, "family", "2026-11-19T10:10:30Z");
+            let mut send = |n: i64, repository: &str| {
+                let target = send::target("update", &format!("{ITEM}--{n}"), repository);
+                deneb.send(ITEM, n, &target, &format!("2026-11-19T10:11:0{n}Z"))
+            };
+            let sends = [
+                send(1, "acme/web"),
+                send(2, "acme/api"),
+                send(3, "acme/web"),
+            ];
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&take, &close, &sends[0], &sends[1], &sends[2]]).await;
+            let read = read(&store).unwrap();
+            let held: Vec<&str> = read
+                .inbox
+                .item(ITEM)
+                .unwrap()
+                .sends
+                .iter()
+                .map(|send| send::repository_of(&send.target))
+                .collect();
+            assert_eq!(held, ["acme/web", "acme/api"]);
+            assert_eq!(
+                passed(&read),
+                [(
+                    "v1.ItemSent".into(),
+                    "deneb".into(),
+                    "the item holds a send to acme/web".into()
+                )]
+            );
+            assert_eq!(read.passed_over[0].names, format!("{ITEM}'s send 3"));
         });
     }
 
@@ -667,6 +761,88 @@ mod tests {
                     "vega".into(),
                     "the send holds a landing".into()
                 )]
+            );
+        });
+    }
+
+    /// What became of each of the item's sends, as `<repository> <outcome>`.
+    fn became(read: &Read) -> Vec<String> {
+        let sends = &read.inbox.item(ITEM).unwrap().sends;
+        let settled = sends.iter().filter(|record| !record.is_send());
+        settled
+            .map(|record| {
+                let repository = send::repository_of(&record.target);
+                format!("{repository} {}", record.outcome)
+            })
+            .collect()
+    }
+
+    /// Two hosts that did not see each other each sent the item as 1, to two
+    /// repositories: each landing is laid on its own send (drive-store, "Two
+    /// sends of one number, each landed").
+    #[test]
+    fn a_landing_is_laid_on_the_send_of_its_target() {
+        kit::run(Setup::default(), |kit| async move {
+            let (mut deneb, mut vega) = (Host::new("deneb"), Host::new("vega"));
+            let take = deneb.take("sluice", "0.97.0", Some(FAMILY), "2026-11-19T10:03:00Z");
+            let close = deneb.close(ITEM, "family", "2026-11-19T10:10:30Z");
+            vega.sees(&take);
+            vega.sees(&close);
+            let target = |to: &str| send::target("update", &format!("{ITEM}--1"), to);
+            let (api, web) = (target("acme/api"), target("acme/web"));
+            let (at, later) = ("2026-11-19T10:11:00Z", "2026-11-19T10:11:05Z");
+            let events = [
+                take,
+                close,
+                deneb.send(ITEM, 1, &api, at),
+                vega.send(ITEM, 1, &web, later),
+                deneb.land(ITEM, 1, &api, at, "main", "abc1234"),
+                vega.land(ITEM, 1, &web, later, "main", "def5678"),
+            ];
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &events.iter().collect::<Vec<_>>()).await;
+            let read = read(&store).unwrap();
+            assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+            assert_eq!(
+                became(&read),
+                [
+                    "acme/api landing main abc1234",
+                    "acme/web landing main def5678"
+                ]
+            );
+        });
+    }
+
+    /// The landing of a send that was itself passed over is laid on no other,
+    /// and the inbox reads (drive-store, "A landing of a send that was passed
+    /// over").
+    #[test]
+    fn a_landing_of_a_send_not_held_is_passed_over() {
+        kit::run(Setup::default(), |kit| async move {
+            let (mut deneb, mut vega) = (Host::new("deneb"), Host::new("vega"));
+            let take = deneb.take("sluice", "0.97.0", Some(FAMILY), "2026-11-19T10:03:00Z");
+            let close = deneb.close(ITEM, "family", "2026-11-19T10:10:30Z");
+            vega.sees(&take);
+            vega.sees(&close);
+            let web = send::target("update", &format!("{ITEM}--1"), "acme/web");
+            let later = "2026-11-19T10:11:05Z";
+            let events = [
+                take,
+                close,
+                deneb.send(ITEM, 1, &web, "2026-11-19T10:11:00Z"),
+                vega.send(ITEM, 1, &web, later),
+                vega.land(ITEM, 1, &web, later, "main", "abc1234"),
+            ];
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &events.iter().collect::<Vec<_>>()).await;
+            let read = read(&store).unwrap();
+            assert!(became(&read).is_empty(), "{:?}", became(&read));
+            let why = |why: &str| ("v1.ItemSent".into(), "vega".into(), why.into());
+            let (_, _, not_held) = &passed(&read)[1];
+            assert_eq!(passed(&read)[0], why("the item holds a send to acme/web"));
+            assert_eq!(
+                not_held,
+                &format!("the item holds no send to {web} at {later}")
             );
         });
     }

@@ -8,8 +8,9 @@
 //! status there; reads the keeper's policy as each capture lands,
 //! gathering what a rule matches into its item; and, on the host the policy
 //! names, closes each rule's item at its window and sends it to a place of
-//! the rule's kind through `flume launch`, reading sluice's record of the
-//! place's branch at each tick. Every rule of the capture contract, the
+//! the rule's kind through `flume launch`, in the rule's repository or in
+//! each one that the item's versions are offered to, reading sluice's record
+//! of the place's branch at each tick. Every rule of the capture contract, the
 //! records and the policy is weir's, in the family's shared crates;
 //! millpond keeps none of its own.
 
@@ -28,6 +29,7 @@ pub mod offers;
 pub mod run;
 pub mod send;
 pub mod settings;
+pub mod starts;
 pub mod state;
 pub mod status;
 pub mod store;

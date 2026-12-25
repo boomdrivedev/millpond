@@ -67,12 +67,25 @@ impl Scratch {
     /// Stores in a new scratch state folder, with no account attached,
     /// each store speaking `spoken`.
     pub fn speaking(spoken: weir_resident::check::Spoken) -> Scratch {
+        Scratch::over(tempfile::tempdir().unwrap(), spoken)
+    }
+
+    /// Stores opened again on this scratch's folder, with a runtime of
+    /// their own, as another process opens them once this one has ended.
+    pub fn again(self) -> Scratch {
+        let Scratch { stores, dir, .. } = self;
+        let spoken = stores.spoken();
+        drop(stores);
+        Scratch::over(dir, spoken)
+    }
+
+    /// Stores in the folder `dir`, each speaking `spoken`.
+    fn over(dir: tempfile::TempDir, spoken: weir_resident::check::Spoken) -> Scratch {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
             .build()
             .unwrap();
-        let dir = tempfile::tempdir().unwrap();
         let stores = open::Stores::at(
             &dir.path().join("state"),
             open::Accounts::at(&dir.path().join("config")),

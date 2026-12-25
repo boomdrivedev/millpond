@@ -1,0 +1,754 @@
+//! The updates that a drive's rules start in a repository by themselves:
+//! how many each has had in a day, whether one more starts or waits, the
+//! one line in the Inbox that says so, and the act by which a person takes
+//! what waits (instant-updates-have-brakes-alerts-and-an-off-switch).
+//!
+//! An update is an item that a rule sends to a place in a repository and
+//! that holds a signal of a release's capture. A repository's starts of a
+//! day are the sends of its updates on that day by UTC, less each that an
+//! act names. Both are read from the drive's store each time and kept
+//! nowhere else, so a restart changes nothing and each host that keeps the
+//! drive counts the same.
+//!
+//! The line and the act are captures of millpond's own, keyed
+//! `updates/waits/<time>/<item>` and `updates/taken/<time>/<item>`, the
+//! act by its line's time and item. A line is open while the inbox holds
+//! no capture under its act's key, so two hosts that take one line write
+//! one key.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
+use serde::Serialize;
+use weir_capture::{Capture, Key};
+use weir_policy::{Outcome, Value as FactValue};
+use weir_signals::InboxAt;
+
+use crate::items;
+use crate::send::{expand, place_of};
+use crate::settings::Keeper;
+use crate::take::OWN;
+
+/// The source of each capture of a version.
+const RELEASE: &str = "release";
+
+/// The fact by which a release states the advisories that it answers.
+const ADVISORIES: &str = "advisories";
+
+/// The words that headwater states in [`ADVISORIES`] in place of an
+/// advisory's name. Its default rules read the same four as no advisory.
+const NO_ADVISORY: [&str; 4] = ["none", "unread", "known to no lookup", "pin unknown"];
+
+/// The fact by which an act names each update that it starts.
+const STARTS: &str = "starts";
+
+/// The fact by which a line and an act name their repository.
+const REPOSITORY: &str = "repository";
+
+/// The day of `at`, by UTC.
+fn day(at: Timestamp) -> Date {
+    at.to_zoned(TimeZone::UTC).date()
+}
+
+/// The first segments of a line's key, `updates/waits/`.
+fn waits() -> String {
+    format!("{OWN}/waits/")
+}
+
+/// The key of the act that takes the line `line`.
+fn act_of(line: &Key) -> Result<Key, String> {
+    let rest = line.as_str().strip_prefix(&waits()).unwrap_or_default();
+    Key::parse(&format!("{OWN}/taken/{rest}")).map_err(|error| error.to_string())
+}
+
+/// The captures of the item `item`'s signals, each a release's, in the
+/// signals' order.
+fn releases<'a>(inbox: &'a InboxAt, item: &str) -> Vec<&'a Capture> {
+    inbox
+        .item_signals(item)
+        .into_iter()
+        .filter_map(|signal| inbox.capture(&signal.key))
+        .filter(|capture| capture.source == RELEASE)
+        .collect()
+}
+
+/// The values that `capture` states of the fact `fact`, each as text.
+fn stated(capture: &Capture, fact: &str) -> Vec<String> {
+    capture
+        .facts
+        .get(fact)
+        .unwrap_or_default()
+        .iter()
+        .map(|value| match value {
+            FactValue::Text(text) => text.clone(),
+            other => match other.to_json() {
+                serde_json::Value::String(text) => text,
+                json => json.to_string(),
+            },
+        })
+        .collect()
+}
+
+/// One version that an update brings, as its capture states it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Version {
+    pub identity: Option<String>,
+    pub version: Option<String>,
+}
+
+/// A closed item that a rule would send: with a brief and no send, of a
+/// rule that names a place kind and a repository and whose level has a
+/// number.
+#[derive(Clone, Debug)]
+pub struct ToSend<'a> {
+    pub item: String,
+    pub rule: &'a str,
+    pub kind: &'a str,
+    /// The repository as the rule names it.
+    pub repository: &'a str,
+    pub brief: &'a str,
+    pub priority: i64,
+    /// The releases that it holds: none for an item that is no update.
+    releases: Vec<&'a Capture>,
+}
+
+impl ToSend<'_> {
+    /// Each advisory that the item's releases name, each once.
+    fn advisories(&self) -> Vec<String> {
+        let mut named: Vec<String> = Vec::new();
+        for capture in &self.releases {
+            for advisory in stated(capture, ADVISORIES) {
+                if !NO_ADVISORY.contains(&advisory.as_str()) && !named.contains(&advisory) {
+                    named.push(advisory);
+                }
+            }
+        }
+        named
+    }
+
+    /// The versions that the item brings.
+    pub fn versions(&self) -> Vec<Version> {
+        self.releases
+            .iter()
+            .map(|capture| Version {
+                identity: stated(capture, "identity").into_iter().next(),
+                version: stated(capture, "version").into_iter().next(),
+            })
+            .collect()
+    }
+}
+
+/// Each closed item that a rule of `keeper` would send, by name: what the
+/// tick sends, but for each update that [`judge`] says waits. An item of a
+/// person's turn waits for that person's send, and an item of a rule whose
+/// kind names no repository is passed over (rule-sends, "An item of a rule
+/// whose kind names no repository is not sent").
+pub fn to_send<'a>(inbox: &'a InboxAt, keeper: &'a Keeper) -> Vec<ToSend<'a>> {
+    items::names(inbox)
+        .into_iter()
+        .filter_map(|item| {
+            let at = inbox.item(&item)?;
+            at.item.closed_at.as_ref()?;
+            let brief = at.brief.as_deref()?;
+            if at.is_sent() {
+                return None;
+            }
+            let rule = keeper.rule(at.item.rule.as_deref()?)?;
+            let Outcome::Launch {
+                kind,
+                repository: Some(repository),
+            } = &rule.outcome
+            else {
+                return None;
+            };
+            let priority = *keeper.priorities.get(&rule.priority?)?;
+            let releases = releases(inbox, &item);
+            Some(ToSend {
+                item,
+                rule: &rule.name,
+                kind,
+                repository,
+                brief,
+                priority,
+                releases,
+            })
+        })
+        .collect()
+}
+
+/// A line of updates that wait: its key, its repository as it names it,
+/// and since when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub key: Key,
+    pub repository: String,
+    pub since: String,
+}
+
+/// How each repository stands, read from one inbox: its starts of the day,
+/// its open line, and each update that an act named. A repository is its
+/// folder, so two spellings of one folder share a count and a line.
+#[derive(Clone, Debug, Default)]
+pub struct Standing {
+    starts: BTreeMap<(PathBuf, Date), u64>,
+    taken: BTreeSet<String>,
+    lines: BTreeMap<PathBuf, Line>,
+}
+
+impl Standing {
+    /// How each repository stands in `inbox` on the day of `now`, by UTC.
+    /// A start of an earlier day decides nothing, so none is counted. Where
+    /// two hosts each opened a line of one repository, the earlier is its
+    /// line until it is taken.
+    pub fn read(inbox: &InboxAt, now: Timestamp) -> Standing {
+        let mut standing = Standing::default();
+        let taken = format!("{OWN}/taken/");
+        for key in inbox.keys() {
+            let Some(capture) = inbox.capture(key) else {
+                continue;
+            };
+            if key.as_str().starts_with(&taken) {
+                standing.taken.extend(stated(capture, STARTS));
+            } else if key.as_str().starts_with(&waits()) {
+                let open = act_of(key).is_ok_and(|act| !inbox.holds(&act));
+                let Some(repository) = stated(capture, REPOSITORY).into_iter().next() else {
+                    continue;
+                };
+                if open {
+                    standing.open(Line {
+                        key: key.clone(),
+                        repository,
+                        since: capture.event_at.clone(),
+                    });
+                }
+            }
+        }
+        let today = day(now);
+        for item in items::names(inbox) {
+            let Some(at) = inbox.item(&item) else {
+                continue;
+            };
+            let Some(send) = at.sends.iter().find(|record| record.is_send()) else {
+                continue;
+            };
+            let (Some((_, _, repository)), Ok(sent_at)) =
+                (place_of(&send.target), send.sent_at.parse::<Timestamp>())
+            else {
+                continue;
+            };
+            if at.item.rule.is_some()
+                && day(sent_at) >= today
+                && !standing.taken.contains(&item)
+                && !releases(inbox, &item).is_empty()
+            {
+                standing.count(repository, sent_at);
+            }
+        }
+        standing
+    }
+
+    /// Counts one start of an update of `repository` at `at`.
+    pub fn count(&mut self, repository: &str, at: Timestamp) {
+        *self
+            .starts
+            .entry((expand(repository), day(at)))
+            .or_default() += 1;
+    }
+
+    /// Opens `line`, unless its repository has an open line.
+    pub fn open(&mut self, line: Line) {
+        self.lines.entry(expand(&line.repository)).or_insert(line);
+    }
+
+    /// The starts of the repository at `folder` on the day of `now`, by
+    /// UTC.
+    pub fn starts(&self, folder: &Path, now: Timestamp) -> u64 {
+        self.starts
+            .get(&(folder.to_path_buf(), day(now)))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The open line of the repository at `folder`.
+    pub fn line(&self, folder: &Path) -> Option<&Line> {
+        self.lines.get(folder)
+    }
+
+    /// Whether an act named the item `item`.
+    pub fn is_taken(&self, item: &str) -> bool {
+        self.taken.contains(item)
+    }
+}
+
+/// What [`judge`] answers of a closed item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Judged {
+    /// It starts: whether its send counts on its day, and why it did not
+    /// wait where it would have.
+    Start { counted: bool, said: Option<String> },
+    /// It waits, on its repository's open line, or on the one that it
+    /// opens.
+    Wait { line: Option<Key> },
+}
+
+/// Whether the closed item `send` starts at `now`, where a repository
+/// takes `number` updates in a day by itself, the first of these that
+/// holds:
+///
+/// 1. it is no update: it starts, uncounted;
+/// 2. an act named it: it starts, uncounted;
+/// 3. it answers an advisory: it starts, counted, saying so where 4 or 5
+///    would have held it;
+/// 4. its repository's line is open: it waits on that line, whatever the
+///    day, so no day begins with a burst;
+/// 5. the starts of the day are at the number: it waits, and a line opens;
+/// 6. else it starts, counted.
+pub fn judge(standing: &Standing, send: &ToSend, number: u64, now: Timestamp) -> Judged {
+    let start = |counted| Judged::Start {
+        counted,
+        said: None,
+    };
+    if send.releases.is_empty() || standing.is_taken(&send.item) {
+        return start(false);
+    }
+    let folder = expand(send.repository);
+    let line = standing.line(&folder);
+    let reached = standing.starts(&folder, now) >= number;
+    if !reached && line.is_none() {
+        return start(true);
+    }
+    let advisories = send.advisories();
+    if advisories.is_empty() {
+        return Judged::Wait {
+            line: line.map(|line| line.key.clone()),
+        };
+    }
+    let past = if reached {
+        "past the day's number"
+    } else {
+        "while other updates of the repository wait"
+    };
+    Judged::Start {
+        counted: true,
+        said: Some(format!(
+            "started {past}: it answers {}",
+            advisories.join(", ")
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::*;
+    use crate::events::Event;
+    use crate::settings::Settings;
+    use crate::store::drive::local;
+    use crate::store::fixture::Host;
+    use crate::store::Scratch;
+
+    /// The rules `web-bumps` and `api-bumps`, each of one repository and
+    /// with no window, over the releases whose identity names `web` or
+    /// `api`, and `asks`, over the palette's words.
+    const RULES: &str = r#"[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "web-bumps"
+when = { fact = "identity", contains = "pkg:npm/web-" }
+kind = "update"
+repository = "~/Code/web"
+priority = "normal"
+
+[[rules]]
+name = "api-bumps"
+when = { fact = "identity", contains = "pkg:npm/api-" }
+kind = "update"
+repository = "~/Code/api"
+priority = "normal"
+
+[[rules]]
+name = "asks"
+when = { fact = "source", is = "palette" }
+kind = "design"
+repository = "~/Code/web"
+priority = "normal"
+"#;
+
+    /// The version `version` of the package `name` as headwater offers a
+    /// release, stating `advisories` where there is one.
+    fn release(name: &str, version: &str, advisories: Option<Value>) -> String {
+        let mut line = json!({"capture": {
+            "key": format!("release/npm/{name}/{version}"),
+            "source": "release",
+            "event_at": "2026-12-19T08:00:00Z",
+            "title": format!("{name} {version}"),
+            "excerpt": {
+                "text": format!("## {name} v{version}\n"),
+                "kind": "ask",
+                "asserted_by": name,
+                "assertion": format!("{name} {version} is released."),
+                "subjects": ["release", name],
+                "argues_with": ["package.json"],
+                "position": "release notes",
+            },
+            "facts": {"identity": format!("pkg:npm/{name}"), "version": version},
+        }});
+        if let Some(advisories) = advisories {
+            line["capture"]["facts"]["advisories"] = advisories;
+        }
+        line.to_string()
+    }
+
+    fn at(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
+
+    /// The instant `seconds` after `from`, as an event writes it.
+    fn after(from: &str, seconds: i64) -> String {
+        let at = at(from) + jiff::SignedDuration::from_secs(seconds);
+        at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+    }
+
+    /// Takes `line` at `when` on `host` and closes the item of `rule` that
+    /// it makes, and gives the item and its two events.
+    fn closed(
+        host: &mut Host,
+        rule: &str,
+        line: &str,
+        when: &str,
+    ) -> (String, Vec<(String, Value)>) {
+        let take = host.take_line(line, Some(RULES), when);
+        let item = format!("{rule}-{}", at(when).strftime("%Y%m%dT%H%M%SZ"));
+        let close = host.close(&item, rule, when);
+        (item, vec![take, close])
+    }
+
+    /// Sends `item` to the repository `repository` at `when` on `host`.
+    fn sent(host: &mut Host, item: &str, repository: &str, when: &str) -> (String, Value) {
+        host.send(
+            item,
+            1,
+            &format!("place:update:{item}--1:{repository}"),
+            when,
+        )
+    }
+
+    /// The update of the package `web-<n>`, closed on `host` and sent to
+    /// `~/Code/web` at `when`.
+    fn started(host: &mut Host, n: usize, when: &str) -> String {
+        let line = release(&format!("web-{n}"), "1.0.0", None);
+        let (item, _) = closed(host, "web-bumps", &line, when);
+        sent(host, &item, "~/Code/web", when);
+        item
+    }
+
+    fn keeper() -> Keeper {
+        Settings::read(Some(RULES)).unwrap().keeper.unwrap()
+    }
+
+    /// The starts of `repository` in `host`'s inbox on the day of `now`.
+    fn starts(host: &Host, repository: &str, now: &str) -> u64 {
+        Standing::read(&host.head(), at(now)).starts(&expand(repository), at(now))
+    }
+
+    /// What [`judge`] answers of `item` at `now` in `inbox`, at `number`.
+    fn judged(inbox: &InboxAt, item: &str, number: u64, now: &str) -> Judged {
+        let keeper = keeper();
+        let sends = to_send(inbox, &keeper);
+        let send = sends
+            .iter()
+            .find(|send| send.item == item)
+            .unwrap_or_else(|| panic!("{item} is no item to send"));
+        judge(&Standing::read(inbox, at(now)), send, number, at(now))
+    }
+
+    const COUNTED: Judged = Judged::Start {
+        counted: true,
+        said: None,
+    };
+
+    const UNCOUNTED: Judged = Judged::Start {
+        counted: false,
+        said: None,
+    };
+
+    /// The key of the line that `item` opened at 10:10:30 on 2026-12-19.
+    fn line_key(item: &str) -> Key {
+        Key::parse(&format!("updates/waits/20261219T101030Z/{item}")).unwrap()
+    }
+
+    /// Lays on `host` the line of `~/Code/web` that `item` opened at
+    /// 10:10:30 on 2026-12-19, and gives its key.
+    fn opened(host: &mut Host, item: &str) -> Key {
+        let key = line_key(item);
+        own(host, &key, json!({"repository": "~/Code/web"}));
+        key
+    }
+
+    /// Lays on `host` the act that takes the line `line` and names
+    /// `starts`.
+    fn acted(host: &mut Host, line: &Key, starts: &[&str]) {
+        let facts = json!({"repository": "~/Code/web", "starts": starts});
+        own(host, &act_of(line).unwrap(), facts);
+    }
+
+    fn own(host: &mut Host, key: &Key, facts: Value) {
+        let line = json!({"capture": {
+            "key": key.as_str(),
+            "source": "millpond",
+            "event_at": "2026-12-19T10:10:30Z",
+            "title": "Updates of ~/Code/web",
+            "facts": facts,
+        }});
+        host.take_line(&line.to_string(), None, "2026-12-19T10:10:30Z");
+    }
+
+    /// A send at the last second of 2026-12-19 by UTC and one at the first
+    /// of the next day each count on their own day.
+    #[test]
+    fn a_send_counts_on_its_day_by_utc() {
+        let mut deneb = Host::new("deneb");
+        started(&mut deneb, 1, "2026-12-19T23:59:59Z");
+        assert_eq!(starts(&deneb, "~/Code/web", "2026-12-19T23:59:59Z"), 1);
+        started(&mut deneb, 2, "2026-12-20T00:00:00Z");
+        assert_eq!(starts(&deneb, "~/Code/web", "2026-12-19T23:59:59Z"), 1);
+        assert_eq!(starts(&deneb, "~/Code/web", "2026-12-20T00:00:00Z"), 1);
+        assert_eq!(starts(&deneb, "~/Code/api", "2026-12-20T00:00:00Z"), 0);
+    }
+
+    /// A rule's item that holds only a member's words is no update: its
+    /// send counts for nothing, and at 0 it starts all the same (update-limit,
+    /// "A rule's work on something else").
+    #[test]
+    fn a_members_words_are_no_update() {
+        let mut deneb = Host::new("deneb");
+        let words = crate::store::fixture::capture_line("palette/dlv-1", "palette");
+        let when = "2026-12-19T10:00:00Z";
+        let (item, _) = closed(&mut deneb, "asks", &words, when);
+        assert_eq!(judged(&deneb.head(), &item, 0, when), UNCOUNTED);
+        sent(&mut deneb, &item, "~/Code/web", when);
+        assert_eq!(starts(&deneb, "~/Code/web", when), 0);
+    }
+
+    /// Two hosts' sends of one item are one start, since the read passes
+    /// over the second.
+    #[test]
+    fn a_second_send_passed_over_counts_once() {
+        let (mut deneb, mut vega) = (Host::new("deneb"), Host::new("vega"));
+        let when = "2026-12-19T10:00:00Z";
+        let (item, events) = closed(
+            &mut deneb,
+            "web-bumps",
+            &release("web-1", "1.0.0", None),
+            when,
+        );
+        for event in &events {
+            vega.sees(event);
+        }
+        sent(&mut deneb, &item, "~/Code/web", "2026-12-19T10:01:00Z");
+        let second = sent(&mut vega, &item, "~/Code/web", "2026-12-19T10:02:00Z");
+        deneb.sees(&second);
+        assert_eq!(starts(&deneb, "~/Code/web", when), 1);
+    }
+
+    /// `~/Code/web` and that folder's whole path are one repository.
+    #[test]
+    fn two_spellings_of_one_folder_share_a_count() {
+        let mut deneb = Host::new("deneb");
+        let when = "2026-12-19T10:00:00Z";
+        started(&mut deneb, 1, when);
+        let whole = expand("~/Code/web").to_string_lossy().into_owned();
+        assert_ne!(whole, "~/Code/web");
+        let line = release("web-2", "1.0.0", None);
+        let (item, _) = closed(&mut deneb, "web-bumps", &line, "2026-12-19T10:01:00Z");
+        sent(&mut deneb, &item, &whole, "2026-12-19T10:01:00Z");
+        assert_eq!(starts(&deneb, "~/Code/web", when), 2);
+        assert_eq!(starts(&deneb, &whole, when), 2);
+    }
+
+    /// Below the number an update starts and counts, and at the number the
+    /// next one waits and opens a line.
+    #[test]
+    fn the_update_past_the_number_waits_and_opens_a_line() {
+        let mut deneb = Host::new("deneb");
+        started(&mut deneb, 1, "2026-12-19T10:00:00Z");
+        let when = "2026-12-19T10:01:00Z";
+        let line = release("web-2", "1.0.0", None);
+        let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
+        assert_eq!(judged(&deneb.head(), &item, 2, when), COUNTED);
+        assert_eq!(
+            judged(&deneb.head(), &item, 1, when),
+            Judged::Wait { line: None }
+        );
+    }
+
+    /// An open line holds the next day's update, whatever the count and the
+    /// number (update-limit, "What waits stays waiting at the day's turn").
+    #[test]
+    fn an_open_line_holds_the_next_days_update() {
+        let mut deneb = Host::new("deneb");
+        let line = release("web-1", "1.0.0", None);
+        let (first, _) = closed(&mut deneb, "web-bumps", &line, "2026-12-19T10:00:00Z");
+        let key = opened(&mut deneb, &first);
+        let next = "2026-12-20T10:00:00Z";
+        let line = release("web-2", "1.0.0", None);
+        let (second, _) = closed(&mut deneb, "web-bumps", &line, next);
+        for item in [&first, &second] {
+            assert_eq!(
+                judged(&deneb.head(), item, 200, next),
+                Judged::Wait {
+                    line: Some(key.clone())
+                }
+            );
+        }
+        let line = release("api-1", "1.0.0", None);
+        let (api, _) = closed(&mut deneb, "api-bumps", &line, next);
+        assert_eq!(judged(&deneb.head(), &api, 200, next), COUNTED);
+    }
+
+    /// An update that an act names starts uncounted, before its send and
+    /// after it, and the day's count decides of the next (update-limit, "Taken the
+    /// next day", "More on the day of the act").
+    #[test]
+    fn a_taken_update_starts_uncounted() {
+        let mut deneb = Host::new("deneb");
+        started(&mut deneb, 1, "2026-12-19T09:00:00Z");
+        let when = "2026-12-19T10:00:00Z";
+        let line = release("web-2", "1.0.0", None);
+        let (taken, _) = closed(&mut deneb, "web-bumps", &line, when);
+        let key = opened(&mut deneb, &taken);
+        acted(&mut deneb, &key, &[&taken]);
+        assert_eq!(judged(&deneb.head(), &taken, 1, when), UNCOUNTED);
+        sent(&mut deneb, &taken, "~/Code/web", when);
+        assert_eq!(starts(&deneb, "~/Code/web", when), 1);
+        let line = release("web-3", "1.0.0", None);
+        let later = "2026-12-19T11:00:00Z";
+        let (next, _) = closed(&mut deneb, "web-bumps", &line, later);
+        assert_eq!(
+            judged(&deneb.head(), &next, 1, later),
+            Judged::Wait { line: None }
+        );
+        assert_eq!(judged(&deneb.head(), &next, 2, later), COUNTED);
+    }
+
+    /// An update that names an advisory starts past the number and while a
+    /// line is open, says so with each advisory, and counts; below the
+    /// number it says nothing (update-limit, "Past the number").
+    #[test]
+    fn an_advisory_starts_past_the_number_and_counts() {
+        let mut deneb = Host::new("deneb");
+        let when = "2026-12-19T10:00:00Z";
+        let line = release("web-1", "1.0.0", Some(json!(["GHSA-35jh-r3h4-6jhm"])));
+        let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
+        assert_eq!(judged(&deneb.head(), &item, 50, when), COUNTED);
+        let said = |said: &str| Judged::Start {
+            counted: true,
+            said: Some(said.into()),
+        };
+        assert_eq!(
+            judged(&deneb.head(), &item, 0, when),
+            said("started past the day's number: it answers GHSA-35jh-r3h4-6jhm")
+        );
+        opened(&mut deneb, "web-bumps-20261219T090000Z");
+        assert_eq!(
+            judged(&deneb.head(), &item, 50, when),
+            said("started while other updates of the repository wait: it answers GHSA-35jh-r3h4-6jhm")
+        );
+        sent(&mut deneb, &item, "~/Code/web", when);
+        assert_eq!(starts(&deneb, "~/Code/web", when), 1);
+    }
+
+    /// A release that states no advisories, or one of the four words that
+    /// name none, waits as any other (update-limit, "Nothing said of
+    /// advisories").
+    #[test]
+    fn each_word_for_no_advisory_waits() {
+        let mut deneb = Host::new("deneb");
+        let words = NO_ADVISORY.iter().map(|word| Some(json!(word)));
+        for (n, advisories) in words.chain([None]).enumerate() {
+            let when = after("2026-12-19T10:00:00Z", n as i64);
+            let line = release(&format!("web-{n}"), "1.0.0", advisories.clone());
+            let (item, _) = closed(&mut deneb, "web-bumps", &line, &when);
+            assert_eq!(
+                judged(&deneb.head(), &item, 0, &when),
+                Judged::Wait { line: None },
+                "{advisories:?}"
+            );
+        }
+    }
+
+    /// At 0 the first update of a day waits.
+    #[test]
+    fn at_0_each_update_waits() {
+        let mut deneb = Host::new("deneb");
+        let when = "2026-12-19T10:00:00Z";
+        let line = release("web-1", "1.0.0", None);
+        let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
+        assert_eq!(starts(&deneb, "~/Code/web", when), 0);
+        assert_eq!(
+            judged(&deneb.head(), &item, 0, when),
+            Judged::Wait { line: None }
+        );
+    }
+
+    /// Commits `events` to the drive `local`'s store of `scratch`, held for
+    /// them alone.
+    fn commit(scratch: &Scratch, events: &[(String, Value)]) {
+        let held = scratch.stores.hold(&local()).unwrap();
+        for (name, args) in events {
+            held.commit(Event::read(name, args.clone()).unwrap())
+                .unwrap();
+        }
+        held.shut();
+    }
+
+    /// Fifty updates of `~/Code/web` are sent in a day, some before and some
+    /// after the stores are shut and opened again on the same folder: the
+    /// fifty-first waits, an update of `~/Code/api` starts, and a second
+    /// host's copy of the same events judges the same (update-limit, "The
+    /// fifty-first in a day", "A restart between", "A second computer").
+    #[test]
+    fn fifty_one_in_a_day_hold_the_last_after_a_restart() {
+        const AT: &str = "2026-12-19T08:00:00Z";
+        const NOW: &str = "2026-12-19T12:00:00Z";
+        let (mut deneb, mut vega) = (Host::new("deneb"), Host::new("vega"));
+        let mut events = Vec::new();
+        for n in 0..50 {
+            let when = after(AT, n * 60);
+            let line = release(&format!("web-{n}"), "1.0.0", None);
+            let (item, made) = closed(&mut deneb, "web-bumps", &line, &when);
+            events.extend(made);
+            events.push(sent(&mut deneb, &item, "~/Code/web", &when));
+        }
+        let restart = events.len() / 2;
+        let line = release("web-50", "1.0.0", None);
+        let (last, made) = closed(&mut deneb, "web-bumps", &line, NOW);
+        events.extend(made);
+        let line = release("api-1", "1.0.0", None);
+        let (api, made) = closed(&mut deneb, "api-bumps", &line, NOW);
+        events.extend(made);
+        for event in &events {
+            vega.sees(event);
+        }
+
+        let scratch = Scratch::new();
+        commit(&scratch, &events[..restart]);
+        let scratch = scratch.again();
+        commit(&scratch, &events[restart..]);
+        let read = scratch.stores.read(&local()).unwrap();
+        for inbox in [&read.inbox, &vega.head()] {
+            let standing = Standing::read(inbox, at(NOW));
+            assert_eq!(standing.starts(&expand("~/Code/web"), at(NOW)), 50);
+            assert_eq!(judged(inbox, &last, 50, NOW), Judged::Wait { line: None });
+            assert_eq!(judged(inbox, &api, 50, NOW), COUNTED);
+        }
+    }
+}

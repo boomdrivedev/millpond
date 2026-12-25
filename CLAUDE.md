@@ -60,6 +60,25 @@ as the decision that changes it.
 
 @docs/architecture/core.md
 
+## Builds are the scarce thing
+
+An edit runs only the checks of its own part. That is a goal of this
+repository, as much as a passing gate.
+
+- Moon reuses a result when no input of the task changed, and every
+  worktree of a clone shares those results. So a task names as inputs
+  only the files that it reads, and a slow test or lint that names a
+  file that it does not read is a fault to mend, not a fact to live
+  with. Here `millpond:lint` and `millpond:test` name the whole of the
+  one crate, so each edit of it runs both.
+- Before you add a crate, a dependency between crates, or an input: ask
+  which slow checks each later edit will then run.
+- See what an edit costs: `sluice exec main -- moon run <project>:<task>
+  --summary`. A check of more than 30 seconds that ran though your edit
+  can't change its answer goes into your report, with its input that is
+  too wide.
+- Run a build in the background and go on working.
+
 ## Checks
 
 Every tool runs through the shell, one command at a time:

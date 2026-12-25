@@ -5,11 +5,11 @@
 //! repository, the place named `<item>--<n>`, the brief of the versions that
 //! it starts on by `--brief-file`, their parameters by `--params-file`, the
 //! priority the settings give the rule's level, and a mark naming the inbox,
-//! the item, the send's number and the rule that asked. A repository written
+//! the item, the send's number, the rule that asked and the repository. A repository written
 //! `<owner>/<name>` is the host's clone of it, which flume names
 //! (flume-hosts-clone-is-the-hosts-one-clone-of-a-repository). A launch
 //! whose send no one recorded is found again among flume's places by its
-//! name and its mark. The program is `flume` on PATH, or the one
+//! item and the repository that its mark names. The program is `flume` on PATH, or the one
 //! `MILLPOND_FLUME` names. The record is
 //! sluice's of every branch in the repository: the branches `sluice
 //! overview --json` names, and each one's submissions by `sluice status
@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
+use weir_resident::store::DriveId;
 
 /// The variable naming the program run in place of `flume`.
 pub const FLUME: &str = "MILLPOND_FLUME";
@@ -126,6 +127,27 @@ fn flume_json(args: &[&str]) -> Result<Value, String> {
         .map_err(|error| format!("flume's answer is not JSON: {error}"))
 }
 
+/// A place that a launch of this drive made for an item, as flume holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    /// The folder that names it to flume.
+    pub place: String,
+    pub kind: String,
+    /// `<item>--<n>`.
+    pub name: String,
+    /// The number that its name ends with.
+    pub n: i64,
+    /// The repository that its mark names, as its launch wrote it.
+    pub repository: String,
+}
+
+impl Place {
+    /// The target of the send that made it.
+    pub fn target(&self) -> String {
+        target(&self.kind, &self.name, &self.repository)
+    }
+}
+
 /// The places that flume holds on this host, the tidied ones among them,
 /// read once for a tick.
 pub struct Places {
@@ -152,29 +174,70 @@ impl Places {
         Ok(Places { places })
     }
 
-    /// The place named `name` that was launched with the mark `mark`, none
-    /// where flume holds none, or why that is not known: a place of that
-    /// name whose mark flume does not give may be the one. Two drives can
-    /// each have an item of one name, and the mark tells them apart
+    /// Each place that `drive` launched for `item`, by number, or why they
+    /// are not known: a place named for the item whose mark flume does not
+    /// give may be one. Two drives can each have an item of one name, and
+    /// the mark tells them apart, and names the repository
     /// (a-launch-carries-its-callers-settings-holds-recipients-and-mark).
-    pub fn find(&self, name: &str, mark: &str) -> Result<Option<String>, String> {
-        let suffix = format!("--{name}");
-        let mut unread = None;
-        for (_, place) in self.places.iter().filter(|(n, _)| n.ends_with(&suffix)) {
-            match flume_json(&["status", place, "--json"]) {
-                Ok(answer) => match answer["status"]["places"].get(0) {
-                    Some(at) if at["mark"] == mark => return Ok(Some(place.clone())),
-                    Some(_) => {}
-                    None => unread = Some(format!("{place}: its status names no place")),
-                },
-                Err(why) => unread = Some(format!("{place}: {why}")),
+    pub fn of(&self, drive: &DriveId, item: &str) -> Result<Vec<Place>, String> {
+        let not_known =
+            |place: &str, why: String| format!("flume could not say who asked for {place}: {why}");
+        let mut found = Vec::new();
+        for (listed, place) in &self.places {
+            let Some((kind, n)) = named_for(listed, item) else {
+                continue;
+            };
+            let answer =
+                flume_json(&["status", place, "--json"]).map_err(|why| not_known(place, why))?;
+            let at = answer["status"]["places"]
+                .get(0)
+                .ok_or_else(|| not_known(place, "its status names no place".into()))?;
+            if let Some(repository) = at["mark"].as_str().and_then(|m| marked(m, drive, item)) {
+                found.push(Place {
+                    place: place.clone(),
+                    kind: kind.to_string(),
+                    name: name(item, n),
+                    n,
+                    repository: repository.to_string(),
+                });
             }
         }
-        match unread {
-            None => Ok(None),
-            Some(why) => Err(format!("flume could not say who asked for {why}")),
-        }
+        found.sort_by_key(|place| place.n);
+        Ok(found)
     }
+}
+
+/// The name of the place of `item`'s send `n`, `<item>--<n>`.
+pub fn name(item: &str, n: i64) -> String {
+    format!("{item}--{n}")
+}
+
+/// The kind and the number of a place that flume lists as `listed`,
+/// `<kind>--<item>--<n>`, or none where it is named for no send of `item`.
+fn named_for<'a>(listed: &'a str, item: &str) -> Option<(&'a str, i64)> {
+    let (rest, n) = listed.rsplit_once("--")?;
+    let kind = rest.strip_suffix(item)?.strip_suffix("--")?;
+    Some((kind, n.parse().ok()?))
+}
+
+/// The mark of the place of `item`'s send `n`, which `rule` asked for in
+/// `repository`. It names the drive, since two drives can each have an item
+/// of one name, and the repository last and as written, so a repository with
+/// a space in it still reads.
+pub fn mark(drive: &DriveId, item: &str, n: i64, rule: &str, repository: &str) -> String {
+    format!(
+        "millpond {} {item} send {n} asked by rule:{rule} in {repository}",
+        drive.as_str()
+    )
+}
+
+/// The repository that `mark` names, where it is a mark of `item` in
+/// `drive`. A rule's name holds no space, so the first ` in ` after it is the
+/// mark's own.
+fn marked<'a>(mark: &'a str, drive: &DriveId, item: &str) -> Option<&'a str> {
+    let rest = mark.strip_prefix(&format!("millpond {} {item} send ", drive.as_str()))?;
+    let (_, asked) = rest.split_once(" asked by rule:")?;
+    Some(asked.split_once(" in ")?.1)
 }
 
 /// A place's target: `place:<kind>:<name>:<repository>`.
@@ -193,11 +256,6 @@ pub fn place_of(target: &str) -> Option<(&str, &str, &str)> {
 /// place, so two targets that name one repository are one there.
 pub fn repository_of(target: &str) -> &str {
     place_of(target).map_or(target, |(_, _, repository)| repository)
-}
-
-/// The number that a place's name ends with, `<item>--<n>`, or none.
-pub fn number_of(name: &str) -> Option<i64> {
-    name.rsplit_once("--")?.1.parse().ok()
 }
 
 /// A repository as a rule names it, `~/` read as the home folder.
@@ -372,6 +430,36 @@ mod tests {
             clone_in(&none, "acme/docs"),
             Err("this host has no clone of acme/docs".into())
         );
+    }
+
+    /// The repository is the mark's last word, whatever it holds.
+    #[test]
+    fn mark_gives_back_its_repository() {
+        let drive = DriveId::new("d1").unwrap();
+        for repository in ["acme/web", "~/Code/my web", "/srv/in in web"] {
+            let mark = mark(&drive, "acme-patches-T", 2, "acme-patches", repository);
+            assert_eq!(marked(&mark, &drive, "acme-patches-T"), Some(repository));
+            let other = DriveId::new("d2").unwrap();
+            assert_eq!(marked(&mark, &other, "acme-patches-T"), None);
+            assert_eq!(marked(&mark, &drive, "acme-patches"), None);
+        }
+    }
+
+    #[test]
+    fn mark_is_read_on_a_place_named_for_the_item() {
+        let item = "acme-patches-T";
+        assert_eq!(
+            named_for("update--acme-patches-T--12", item),
+            Some(("update", 12))
+        );
+        for other in [
+            "update--acme-patches-T-2--1",
+            "update--acme-patches-T--x",
+            "update--acme-patches-T",
+            "acme-patches-T--1",
+        ] {
+            assert_eq!(named_for(other, item), None, "{other}");
+        }
     }
 
     #[test]

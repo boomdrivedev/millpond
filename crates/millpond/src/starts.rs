@@ -5,23 +5,23 @@
 //! places and whatever else asks whether an item is due read one answer, and
 //! a restart changes none of it.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 use weir_capture::SignalId;
 use weir_policy::Outcome;
-use weir_resident::store::DriveId;
 use weir_signals::InboxAt;
 
 use crate::items;
-use crate::send;
+use crate::send::{self, Place};
 use crate::settings::Keeper;
+use crate::store::read::Read;
 
-/// One place to start: the work of one item in one repository.
+/// One place to start: the work of one item in one repository. It has no
+/// number: the start takes one only as it is launched, from [`Held`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Start {
     pub item: String,
-    /// The send's number within its item, from 1. A repository keeps its
-    /// number whatever became of the item's other sends.
-    pub n: i64,
     pub rule: String,
     pub kind: String,
     /// The repository as the rule, or the version's facts, write it.
@@ -33,37 +33,95 @@ pub struct Start {
     pub priority: i64,
 }
 
-impl Start {
-    /// The place's name, `<item>--<n>`.
-    pub fn name(&self) -> String {
-        format!("{}--{}", self.item, self.n)
+/// The numbers and the repositories that an item's sends hold, and the
+/// numbers that its places hold.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Held {
+    numbers: BTreeSet<i64>,
+    repositories: BTreeSet<String>,
+}
+
+impl Held {
+    /// What the sends that `read` holds of `item` hold.
+    pub fn of(read: &Read, item: &str) -> Held {
+        let sends = read.numbers.iter().filter(|((of, _), _)| of == item);
+        let mut held = Held::default();
+        for ((_, target), n) in sends {
+            held.numbers.insert(*n);
+            held.repositories
+                .insert(send::repository_of(target).to_string());
+        }
+        held
     }
 
-    /// The mark of the place, which names the drive: two drives can each
-    /// have an item of one name.
-    pub fn mark(&self, drive: &DriveId) -> String {
-        format!(
-            "millpond {} {} send {} asked by rule:{}",
-            drive.as_str(),
-            self.item,
-            self.n,
-            self.rule
-        )
+    /// Holds the number of each of `places` too, whether or not a send names
+    /// the place.
+    pub fn see(&mut self, places: &[Place]) {
+        self.numbers.extend(places.iter().map(|place| place.n));
+    }
+
+    /// Takes the lowest number that is free. A number stays held for a start
+    /// that flume then refuses, since a refusal does not say that no place
+    /// was made.
+    pub fn take(&mut self) -> i64 {
+        let mut n = 1;
+        while !self.numbers.insert(n) {
+            n += 1;
+        }
+        n
+    }
+
+    /// Whether a send `n` to `repository` can be recorded beside what is
+    /// held, or why not.
+    pub fn admits(&self, n: i64, repository: &str) -> Result<(), String> {
+        if self.repositories.contains(repository) {
+            return Err("the item holds a send there already".into());
+        }
+        if self.numbers.contains(&n) {
+            return Err(format!("the item holds a send of the number {n} already"));
+        }
+        Ok(())
     }
 }
 
-/// The places that the item `item` still has to start, by number: none where
-/// it is open, has no brief, is a person's turn, or its rule is gone or has
-/// no number for its level.
+/// Each of `found`, the places of `item`, that no send of `read` names, with
+/// the number to record it under: the one that its name ends with, or, where
+/// another send or place took that number, the lowest that is free. A place
+/// in a repository that the item holds a send to is none of them, since that
+/// send stands for the work there.
+pub fn unrecorded(read: &Read, item: &str, found: &[Place]) -> Vec<(i64, Place)> {
+    let mut held = Held::of(read, item);
+    let mut free = held.clone();
+    free.see(found);
+    let mut unrecorded = Vec::new();
+    for place in found {
+        if held.repositories.contains(&place.repository) {
+            continue;
+        }
+        let n = if held.numbers.contains(&place.n) {
+            free.take()
+        } else {
+            place.n
+        };
+        held.numbers.insert(n);
+        held.repositories.insert(place.repository.clone());
+        unrecorded.push((n, place.clone()));
+    }
+    unrecorded
+}
+
+/// The places that the item `item` still has to start, in the order of their
+/// repositories: none where it is open, has no brief, is a person's turn, or
+/// its rule is gone or has no number for its level.
 ///
 /// A rule that names its repository starts one place, on every signal, where
 /// the item holds no send. A rule that names none starts one in each
 /// repository that the item's versions are offered to, in the order of their
-/// event times and then as stated, on the versions offered there; the nth
-/// has the number n. A closed item takes no more signals and a capture's
-/// facts never change, so that order stands. An item that was sent to a
-/// repository not among them was sent under an earlier form of its rule, and
-/// starts nothing more.
+/// event times and then as stated, on the versions offered there. That order
+/// can change after the item's first send: another host's take can come to
+/// stand before the close, or before the take of the same key. So no start
+/// has a number here. An item that was sent to a repository not among them
+/// was sent under an earlier form of its rule, and starts nothing more.
 pub fn owed(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Vec<Start> {
     starts(inbox, keeper, item).unwrap_or_default()
 }
@@ -78,9 +136,8 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
     };
     let priority = *keeper.priorities.get(&rule.priority?)?;
     let signals = items::by_time(inbox, item);
-    let start = |n: i64, repository: String, signals: Vec<SignalId>, brief: String| Start {
+    let start = |repository: String, signals: Vec<SignalId>, brief: String| Start {
         item: item.to_string(),
-        n,
         rule: rule.name.clone(),
         kind: kind.clone(),
         repository,
@@ -93,7 +150,7 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
         if at.is_sent() {
             return None;
         }
-        return Some(vec![start(1, repository.clone(), signals, whole.clone())]);
+        return Some(vec![start(repository.clone(), signals, whole.clone())]);
     }
     let mut to: Vec<(String, Vec<SignalId>)> = Vec::new();
     for signal in signals {
@@ -117,12 +174,11 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
         return None;
     }
     Some(
-        (1..)
-            .zip(to)
-            .filter(|(_, (repository, _))| !sent.contains(&repository.as_str()))
-            .map(|(n, (repository, signals))| {
-                let brief = items::excerpts(inbox, &signals);
-                start(n, repository, signals, brief)
+        to.iter()
+            .filter(|(repository, _)| !sent.contains(&repository.as_str()))
+            .map(|(repository, signals)| {
+                let brief = items::excerpts(inbox, signals);
+                start(repository.clone(), signals.clone(), brief)
             })
             .collect(),
     )
@@ -229,19 +285,23 @@ window = "*/10 * * * *"
         host.send(ITEM, n, &target, &format!("2026-12-24T10:11:{n:02}Z"));
     }
 
-    /// The number and the repository of each start that the item owes.
-    fn owes(host: &Host, outcome: &str) -> Vec<(i64, String)> {
+    /// The repository of each start that the item owes.
+    fn owes(host: &Host, outcome: &str) -> Vec<String> {
         owed(&host.head(), &keeper(outcome), ITEM)
             .into_iter()
-            .map(|start| (start.n, start.repository))
+            .map(|start| start.repository)
             .collect()
     }
 
-    fn pairs(expected: &[(i64, &str)]) -> Vec<(i64, String)> {
-        expected
-            .iter()
-            .map(|(n, repository)| (*n, repository.to_string()))
-            .collect()
+    /// The place `n` of the item in `repository`, as flume holds it.
+    fn place(n: i64, repository: &str) -> Place {
+        Place {
+            place: format!("/places/{n}/{repository}"),
+            kind: "update".into(),
+            name: send::name(ITEM, n),
+            n,
+            repository: repository.into(),
+        }
     }
 
     /// The repositories come in the order of their versions' event times,
@@ -255,17 +315,10 @@ window = "*/10 * * * *"
                 lodash(&["acme/web", "acme/api"]),
             ],
         );
-        assert_eq!(
-            owes(&host, EACH),
-            pairs(&[(1, "acme/web"), (2, "acme/api"), (3, "acme/docs")])
-        );
+        assert_eq!(owes(&host, EACH), ["acme/web", "acme/api", "acme/docs"]);
         let first = &owed(&host.head(), &keeper(EACH), ITEM)[0];
-        assert_eq!(first.name(), format!("{ITEM}--1"));
         assert_eq!((first.kind.as_str(), first.priority), ("update", 20));
-        assert_eq!(
-            first.mark(&DriveId::new("d1").unwrap()),
-            format!("millpond d1 {ITEM} send 1 asked by rule:acme-patches")
-        );
+        assert_eq!(first.rule, "acme-patches");
     }
 
     #[test]
@@ -273,9 +326,9 @@ window = "*/10 * * * *"
         let mut host = closed(EACH, &[lodash(&["acme/web", "acme/api", "acme/docs"])]);
         sent(&mut host, 1, "acme/web");
         sent(&mut host, 3, "acme/docs");
-        assert_eq!(owes(&host, EACH), pairs(&[(2, "acme/api")]));
+        assert_eq!(owes(&host, EACH), ["acme/api"]);
         sent(&mut host, 2, "acme/api");
-        assert_eq!(owes(&host, EACH), []);
+        assert!(owes(&host, EACH).is_empty());
     }
 
     #[test]
@@ -284,41 +337,41 @@ window = "*/10 * * * *"
             NAMED,
             &[lodash(&["acme/web", "acme/api"]), zod(&["acme/api"])],
         );
-        assert_eq!(owes(&host, NAMED), pairs(&[(1, "~/Code/web")]));
+        assert_eq!(owes(&host, NAMED), ["~/Code/web"]);
         let inbox = host.head();
         let start = owed(&inbox, &keeper(NAMED), ITEM).remove(0);
         assert_eq!(Some(&start.brief), inbox.item(ITEM).unwrap().brief.as_ref());
         assert_eq!(start.signals.len(), 2);
         sent(&mut host, 1, "~/Code/web");
-        assert_eq!(owes(&host, NAMED), []);
+        assert!(owes(&host, NAMED).is_empty());
     }
 
     #[test]
     fn a_rule_that_dropped_its_repository_owes_nothing() {
         let mut host = closed(NAMED, &[lodash(&["acme/web", "acme/api"])]);
         sent(&mut host, 1, "~/Code/web");
-        assert_eq!(owes(&host, EACH), []);
+        assert!(owes(&host, EACH).is_empty());
     }
 
     #[test]
     fn a_rule_that_gained_a_repository_owes_nothing_more() {
         let mut host = closed(EACH, &[lodash(&["acme/web", "acme/api"])]);
         sent(&mut host, 1, "acme/web");
-        assert_eq!(owes(&host, NAMED), []);
+        assert!(owes(&host, NAMED).is_empty());
     }
 
     #[test]
     fn an_open_item_owes_nothing() {
         let host = open(EACH, &[lodash(&["acme/web"])]);
         assert!(host.head().item(ITEM).is_some());
-        assert_eq!(owes(&host, EACH), []);
+        assert!(owes(&host, EACH).is_empty());
     }
 
     #[test]
     fn a_persons_turn_owes_nothing() {
         let host = closed(PERSON, &[lodash(&["acme/web"])]);
         assert!(host.head().item(ITEM).is_some());
-        assert_eq!(owes(&host, PERSON), []);
+        assert!(owes(&host, PERSON).is_empty());
     }
 
     /// Each place holds the words and the facts of the versions offered to
@@ -364,45 +417,170 @@ window = "*/10 * * * *"
         );
     }
 
+    /// The write at the head refuses a number that the item holds, beside a
+    /// repository that it holds (design 4).
+    #[test]
+    fn a_held_number_or_repository_is_refused() {
+        let mut host = closed(EACH, &[lodash(&["acme/web", "acme/api"])]);
+        sent(&mut host, 1, "acme/web");
+        let held = Held::of(&host.read(), ITEM);
+        assert_eq!(
+            held.admits(2, "acme/web"),
+            Err("the item holds a send there already".into())
+        );
+        assert_eq!(
+            held.admits(1, "acme/api"),
+            Err("the item holds a send of the number 1 already".into())
+        );
+        assert_eq!(held.admits(2, "acme/api"), Ok(()));
+        assert_eq!(Held::of(&host.read(), "acme-patches"), Held::default());
+    }
+
+    /// Each place is recorded under its own number where that is free, else
+    /// under one that no send and no other place has, and one place alone in
+    /// each repository.
+    #[test]
+    fn a_found_place_that_no_send_names_is_recorded() {
+        let mut host = closed(EACH, &[lodash(&["acme/web", "acme/api"])]);
+        sent(&mut host, 1, "acme/web");
+        let found = [
+            place(1, "acme/docs"),
+            place(1, "acme/web"),
+            place(2, "acme/api"),
+            place(3, "acme/api"),
+        ];
+        assert_eq!(
+            unrecorded(&host.read(), ITEM, &found),
+            [(4, place(1, "acme/docs")), (2, place(2, "acme/api"))]
+        );
+    }
+
+    /// What becomes of one launch.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Launched {
+        Recorded,
+        Refused,
+        /// flume made the place and answered with an error.
+        MadeUnderAnError,
+        /// The tick ended before the place was made.
+        CutBefore,
+        /// The tick ended once the place was made.
+        CutAfter,
+    }
+
+    #[derive(Clone, Debug)]
+    enum Step {
+        /// Another version comes to stand before the close, offered to these.
+        Version(Vec<usize>),
+        /// The first version is taken elsewhere with these repositories
+        /// first, and that take comes to stand first.
+        Facts(Vec<usize>),
+        Tick(Vec<Launched>),
+    }
+
+    fn step() -> impl Strategy<Value = Step> {
+        let some = || prop::collection::vec(0usize..6, 1..4);
+        let launched = prop::sample::select(vec![
+            Launched::Recorded,
+            Launched::Refused,
+            Launched::MadeUnderAnError,
+            Launched::CutBefore,
+            Launched::CutAfter,
+        ]);
+        prop_oneof![
+            some().prop_map(Step::Version),
+            some().prop_map(Step::Facts),
+            prop::collection::vec(launched, 6).prop_map(Step::Tick),
+        ]
+    }
+
+    /// The part of a tick that `tick::send_closed` makes of an item, over a
+    /// flume that holds `places`.
+    fn ticks(host: &mut Host, places: &mut Vec<Place>, launches: &[Launched]) {
+        let mut found = places.clone();
+        found.sort_by_key(|place| place.n);
+        for (n, place) in unrecorded(&host.read(), ITEM, &found) {
+            let held = Held::of(&host.read(), ITEM);
+            held.admits(n, &place.repository).unwrap();
+            host.send(ITEM, n, &place.target(), "2026-12-24T10:12:00Z");
+        }
+        let mut held = Held::of(&host.read(), ITEM);
+        held.see(&found);
+        for (start, launched) in owed(&host.head(), &keeper(EACH), ITEM).iter().zip(launches) {
+            let made = place(held.take(), &start.repository);
+            match launched {
+                Launched::Refused => continue,
+                Launched::CutBefore => return,
+                _ => places.push(made.clone()),
+            }
+            match launched {
+                Launched::CutAfter => return,
+                Launched::Recorded => {
+                    let at = Held::of(&host.read(), ITEM);
+                    at.admits(made.n, &made.repository).unwrap();
+                    host.send(ITEM, made.n, &made.target(), "2026-12-24T10:12:00Z");
+                }
+                _ => {}
+            }
+        }
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(48))]
 
-        /// Whatever each version is offered to and whichever starts were
-        /// made, each repository is sent to or owed once, under the number
-        /// that it had before any was made.
+        /// Whatever the list of repositories does between ticks and wherever
+        /// a tick ends, each repository gets one place, each place one send
+        /// that names it, and each send a number of its own.
         #[test]
-        fn each_repository_is_owed_once_under_one_number(
-            offered in prop::collection::vec(prop::collection::vec(0usize..6, 1..6), 1..4),
-            made in prop::collection::vec(any::<bool>(), 6),
+        fn each_repository_gets_one_place_while_the_list_grows_and_moves(
+            first in prop::collection::vec(0usize..6, 1..4),
+            steps in prop::collection::vec(step(), 1..8),
         ) {
             const ALL: [&str; 6] = [
                 "acme/web", "acme/api", "acme/docs", "acme/infra", "acme/site", "acme/jobs",
             ];
-            let lines: Vec<String> = offered
-                .iter()
-                .enumerate()
-                .map(|(n, to)| {
-                    let to: Vec<&str> = to.iter().map(|at| ALL[*at]).collect();
-                    line("lodash", &format!("4.17.{n}"), &format!("2026-12-24T09:0{}:00Z", n % 2), &to)
-                })
-                .collect();
-            let mut host = closed(EACH, &lines);
-            let before = owes(&host, EACH);
-            let numbers: Vec<i64> = before.iter().map(|(n, _)| *n).collect();
-            prop_assert_eq!(numbers, (1..=before.len() as i64).collect::<Vec<_>>());
-            let mut repositories: Vec<&str> = before.iter().map(|(_, to)| to.as_str()).collect();
-            repositories.sort();
-            let mut expected: Vec<&str> = offered.iter().flatten().map(|at| ALL[*at]).collect();
-            expected.sort();
-            expected.dedup();
-            prop_assert_eq!(repositories, expected);
-            let (sends, left): (Vec<_>, Vec<_>) = before
-                .into_iter()
-                .partition(|(n, _)| made[*n as usize - 1]);
-            for (n, repository) in sends.iter().rev() {
-                sent(&mut host, *n, repository);
+            let named = |to: &[usize]| to.iter().map(|at| ALL[*at]).collect::<Vec<_>>();
+            let elsewhere = |line: &str| {
+                Host::new("vega").take_line(line, Some(&settings(EACH)), "2026-12-24T10:03:00Z")
+            };
+            let mut facts = first.clone();
+            let mut offered: BTreeSet<usize> = first.iter().copied().collect();
+            let mut host = closed(EACH, &[lodash(&named(&first))]);
+            let mut places = Vec::new();
+            let clean = [Launched::Recorded; 6];
+            let steps = steps.into_iter().chain([Step::Tick(clean.to_vec())]);
+            for (at, step) in steps.enumerate() {
+                match step {
+                    Step::Version(to) => {
+                        offered.extend(&to);
+                        let time = format!("2026-12-24T0{}:30:00Z", 8 + at % 2);
+                        let zod = line("zod", &format!("3.23.{at}"), &time, &named(&to));
+                        host.sees_before("v1.ItemClosed", &elsewhere(&zod));
+                    }
+                    Step::Facts(to) => {
+                        offered.extend(&to);
+                        facts = to.into_iter().chain(facts).collect();
+                        let again = lodash(&named(&facts));
+                        host.sees_before("v5.CaptureTaken", &elsewhere(&again));
+                    }
+                    Step::Tick(launches) => ticks(&mut host, &mut places, &launches),
+                }
+                let mut repositories: Vec<&str> =
+                    places.iter().map(|place| place.repository.as_str()).collect();
+                repositories.sort();
+                let count = repositories.len();
+                repositories.dedup();
+                prop_assert_eq!(repositories.len(), count, "two places: {:?}", places);
             }
-            prop_assert_eq!(owes(&host, EACH), left);
+            prop_assert!(owes(&host, EACH).is_empty());
+            let read = host.read();
+            let numbers: BTreeSet<i64> = read.numbers.values().copied().collect();
+            prop_assert_eq!(numbers.len(), offered.len());
+            let targets: BTreeSet<String> =
+                read.numbers.keys().map(|(_, target)| target.clone()).collect();
+            let made: BTreeSet<String> = places.iter().map(Place::target).collect();
+            prop_assert_eq!(targets, made);
+            prop_assert_eq!(places.len(), offered.len());
         }
     }
 }

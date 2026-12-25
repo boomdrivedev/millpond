@@ -24,14 +24,14 @@ launch --json` with `--kind` the rule's kind, `--name <item>--1`, and
 The launch SHALL carry the brief of the signals that it starts on by
 `--brief-file`, each such signal's stated facts in event-time order by
 `--params-file`, the number the settings give the rule's level by
-`--priority`, and by `--mark` the inbox, the item, the send's number and
-`rule:<name>` (51, 131; C.5). A rule that names its repository starts on
+`--priority`, and by `--mark` the inbox, the item, the send's number,
+`rule:<name>` and, last, the repository as written (51, 131; C.5). A rule that names its repository starts on
 every signal of the item.
 
 #### Scenario: The parameters and the mark
 
 - **WHEN** the item `family-20261119T101000Z` holds sluice 0.97.0's signal and then flume 0.30.0's
-- **THEN** the parameters file lists sluice's facts, identity, version `0.97.0` and pin `0.95.1`, then flume's, the priority is 20, the number `[priorities]` gives `normal`, and the mark names the item and `rule:family`
+- **THEN** the parameters file lists sluice's facts, identity, version `0.97.0` and pin `0.95.1`, then flume's, the priority is 20, the number `[priorities]` gives `normal`, and the mark names the item, `rule:family` and the rule's repository
 
 ### Requirement: One send per item and repository, recorded after the launch
 
@@ -53,9 +53,9 @@ there in the store's order being passed over (53, 115).
 
 A closed item of a rule that names a place kind and no repository SHALL
 be sent once to each repository that `offered_to` of its signals'
-captures names, in the order of their event times and then as stated.
-The place of the nth SHALL be named `<item>--n`, and its target SHALL
-name the repository as stated
+captures names, in the order of their event times and then as stated. A
+place SHALL be named `<item>--<n>`, n the number of its start, and its
+target SHALL name the repository as stated
 (`a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases`).
 
 #### Scenario: A version that three repositories use
@@ -85,30 +85,75 @@ and of no other, in the order of their event times
 Where flume refuses the launch in one repository or has no clone of it,
 the tick SHALL name the repository and why in its errors, record no send
 there, and go on with the item's other repositories. The next tick SHALL
-try that repository again, under the same place's name.
+try that repository again.
 
 #### Scenario: One launch refused
 
 - **WHEN** flume refuses the launch in `acme/api`, the second of three, and takes it at the next tick
 - **THEN** the first tick sends to `acme/web` and `acme/docs` and names `acme/api` in its errors, and the second sends to `acme/api` alone, named with `--2`
 
+### Requirement: A start takes its number as it is launched
+
+A start SHALL take, as it is launched, the lowest number that no recorded
+send of the item holds, no place that flume holds for the item, and no
+start of the item that the tick already asked flume for. The write of a
+send SHALL be refused where the item holds a send of that number or to
+that repository.
+
+#### Scenario: A version that comes to stand before the close
+
+- **WHEN** `lodash` 4.17.21, offered to `acme/web` and `acme/api`, was sent to `acme/web` as `--1`, the place `--2` was made in `acme/api` and its send not recorded, and another host's take of `zod` 3.23.10 of an earlier time, offered to `acme/docs`, then comes to stand before the item's close
+- **THEN** the next tick records the place in `acme/api` with the number 2 and launches one in `acme/docs` named with `--3`, and each of the three repositories has one place
+
+#### Scenario: Two places of one number
+
+- **WHEN** the item holds the send 1 to `acme/web`, and flume holds a place of the item in `acme/docs` that is named with `--1` and that no send names
+- **THEN** the next tick records the send 2 to `acme/docs`, whose target names that place, launches nothing there, and says no error, and the tick after it records nothing
+
 ### Requirement: A start that was cut off is found and not made again
 
-Before a tick launches a place, it SHALL ask flume for the places that it
-holds, the tidied ones among them. Where one has the place's name and the
-launch's mark, the tick SHALL record its send and launch nothing. Where
-flume does not answer, the tick SHALL launch nothing and say so in its
-errors.
+Before a tick launches a place for an item, it SHALL ask flume for the
+places that it holds, the tidied ones among them. It SHALL record the send
+of each place of the item in a repository that the item holds no send to,
+launch nothing there, and then ask again what the item owes.
 
 #### Scenario: A restart in the middle
 
 - **WHEN** millpond is ended after flume made the second of three places and before its send was recorded, and then ticks again
 - **THEN** the second place's send is recorded, flume is asked to launch the third alone, and across both ticks flume made one place in each repository
 
+#### Scenario: flume makes the place and answers with an error
+
+- **WHEN** flume makes the place `--2` in `acme/api`, the second of three, and answers its launch with an error
+- **THEN** the tick names the error, sends to `acme/docs` as `--3`, and the next tick records the place in `acme/api` and launches nothing
+
+### Requirement: A place is known by its item and its repository
+
+A place that is named for the item, whatever its number, and whose mark is
+of the drive and the item, SHALL be a place of the item in the repository
+that its mark names. Its send SHALL be recorded for that repository and for
+no other, whatever the rule names by then.
+
+#### Scenario: A rule whose repository changed before the record
+
+- **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule
+- **THEN** the next tick records the send to `acme/web`, and no tick launches a place in `acme/api` for the item
+
+### Requirement: Nothing is launched while flume's places are not known
+
+Where flume does not list its places, the tick SHALL launch nothing. Where
+it does not give the mark of a place that is named for an item, the tick
+SHALL launch nothing of that item. The tick's errors SHALL say so.
+
 #### Scenario: flume does not answer
 
 - **WHEN** flume fails to list its places
 - **THEN** the tick launches nothing, its errors give flume's words, and the next tick starts the work
+
+#### Scenario: A place whose mark flume does not give
+
+- **WHEN** flume lists a place that is named for the item and fails to give its status
+- **THEN** the tick launches nothing of the item and its errors name the place, and the next tick that reads the status starts the work
 
 ### Requirement: A repository's address is the host's clone of it
 
@@ -125,9 +170,9 @@ other text as a path. The target SHALL keep the repository as written
 
 ### Requirement: Each repository's landing is its own send's
 
-A landing SHALL be recorded on the send whose number the place's name
-ends with, whatever the order the sends were recorded in, and SHALL leave
-the item's other sends open (55, 117).
+A landing SHALL be recorded under the number of the send whose target
+names the place, whatever the order the sends were recorded in, and SHALL
+leave the item's other sends open (55, 117).
 
 #### Scenario: The third place lands first
 

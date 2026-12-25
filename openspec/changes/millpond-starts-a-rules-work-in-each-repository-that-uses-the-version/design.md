@@ -67,29 +67,31 @@ The rules that bind:
 ### 1. What an item owes
 
 `starts::owed(inbox, keeper, item)` is pure. It answers a list of `Start`: the
-send's number, the item, its rule, the kind, the repository as written, the signals
-that it starts on, the brief, the parameters and the priority. `Start::mark` gives
-its mark in a drive. It answers none where the item is open, has no brief, is a
-person's turn, or its rule is gone or has no number for its level.
+item, its rule, the kind, the repository as written, the signals that it starts on,
+the brief, the parameters and the priority. A `Start` has no number (design 4). It
+answers none where the item is open, has no brief, is a person's turn, or its rule
+is gone or has no number for its level.
 
-- **A rule that names its repository** owes one start, number 1, with the item's
-  whole brief, where the item holds no send. This is today's behaviour.
+- **A rule that names its repository** owes one start, with the item's whole brief,
+  where the item holds no send. This is today's behaviour.
 - **A rule that names none** owes one for each repository. The list is built from
   the item's signals in the order of their event times, then of their names, each
   signal's capture giving `rule.outcome.repositories(&facts)`, each repository
-  once. The nth has the number n. One that the item was already sent to is owed no
-  more.
+  once. One that the item was already sent to is owed no more.
 
-A closed item takes no more signals and a capture's facts never change, so a
-repository keeps its number over a refused launch and a restart.
+**The list can grow and move after the item's first send.** A host that closes and
+sends while the cloud is out of reach has its events laid after those that another
+host pushed meanwhile. So another version's take can come to stand before the close,
+and another host's take of the same key, with other facts, before the one that was
+held. Each changes which repositories the item names and in what order. So the
+order gives no number, and what was started is known by its repository alone.
 
 **A changed rule.** Where the item holds a send to a repository that is not in the
 list, it owes nothing. Without this, leaving the repository out of a rule would
 send every old item of that rule again.
 
-- Not taken: the number as a count of the sends so far. A refused second
-  repository would then give its number to the third, and a restart could make a
-  place under a name that another repository's send holds.
+- Not taken: the number as the place in the list. The list moves, so a repository
+  could get the number, and with it the name, of another's place.
 - Not taken: `--1` in every repository. A send's number is one within its item, in
   the event and in the cloud's table.
 
@@ -137,34 +139,65 @@ commit of its `ItemSent` leaves a place that no send names. Today the next tick
 asks for it again, flume refuses, and so does each tick after, with the landing
 never read. Were the place tidied by then, a second one would be made.
 
-So the tick asks before it launches:
+**A place is known by its item and its repository, never by its number.** The mark
+names both: `millpond <drive> <item> send <n> asked by rule:<rule> in <repository>`,
+the repository as written and last, so one with a space in it still reads. The
+number is only what the place's name ends with.
 
-1. Where some item owes a start whose folder is known, it asks
-   `flume list --all --json`, once for the tick.
-2. For each start it looks for a listed place whose `name` ends with
-   `--<item>--<n>`, as the read of a landing looks for a branch.
-3. For each found, `flume status <place> --json` gives the mark. A mark equal to
-   the start's is this start. Two drives can each have an item of one name, and
-   the mark names the drive.
-4. A start that is found is recorded as sent, with no launch. Its entry of the
-   tick's `sent` holds `found`, the place, in place of `launch` and `flume`.
+So the tick asks before it launches, for each item that owes a start whose folder is
+known:
 
-Where the list or a found place's status cannot be read, nothing is launched for
-the starts that it leaves in doubt, and the error says so. A place that a person
-dropped was started, so it is recorded and not made again.
+1. It asks `flume list --all --json`, once for the tick.
+2. It takes each listed place whose `name` is `<kind>--<item>--<n>`, whatever the
+   kind and the number, and asks `flume status <place> --json` for its mark. A mark
+   of this drive and this item makes it a place of the item. Two drives can each
+   have an item of one name, and the mark names the drive.
+3. It records each such place that no send names, with no launch: in the repository
+   that its mark gives, of the kind and with the number that its name gives. Its
+   entry of the tick's `sent` holds `found`, the place, in place of `params`,
+   `launch` and `flume`. A place in a repository that the item holds a send to is
+   not recorded, since that send stands for the work there.
+4. It reads the inbox and asks `starts::owed` again. A place that was made under an
+   earlier form of the rule is so recorded for the repository that it runs in, and
+   an item that such a place settles owes nothing more.
 
-The points where a stop can fall, each with a test (tasks 3.3):
+**A start takes its number only as it is launched** (`starts::Held`): the lowest that
+no recorded send of the item holds, no found place of it, and no start that this
+tick already asked flume for. The last is needed since a refusal does not say that
+no place was made: were flume to make api's place as 2 and answer with an error,
+docs would take 2 too, and one of the two could not be recorded under its number.
+So a repository that flume refused gets the lowest free number at the next tick.
+
+Where the list cannot be read, nothing is launched. Where flume does not give the
+mark of a place that is named for an item, nothing of that item is launched or
+recorded, and the error says so. A place that a person dropped was started, so it is
+recorded and not made again.
+
+The points where a stop can fall, each with a test (tasks 3.3 and 3.7):
 
 | The stop | What the next tick finds | What it does |
 |---|---|---|
 | after the close, before any launch | no send, no place | launches all |
 | while flume is asked, before the place is made | no send, no place | launches that one and the rest |
 | after the place is made, before its send is recorded | no send, a place with the mark | records it, launches the rest |
+| flume made the place and answered with an error | no send, a place with the mark | records it, launches the rest |
 | after a send is recorded | that send | launches the rest |
 
-The commit forms the send at the head again and refuses where the item holds one
-to that repository, so two ticks at once record one. flume refuses the second of
-two launches of one name.
+The commit forms the send at the head again and refuses where the item holds a send
+to that repository there, or one of that number. So two ticks at once record one,
+and flume refuses the second of two launches of one name in one repository.
+
+**After such a refusal** the place stands and no send names it, or a send stands for
+its repository. The tick names the refusal in its errors and starts nothing there.
+The next tick finds the place by its item and its repository, and settles it once:
+
+- The item holds a send to that repository: there is nothing to record or to start,
+  and nothing is said.
+- Another send holds its number: the place is recorded under the lowest number that
+  is free. Its target still names the place as flume does, so its landing is read
+  from its own branch and recorded under the send's number (design 5).
+
+Neither is refused again for the same reason, so no tick repeats it.
 
 - Not taken: asking flume only after it refuses a launch. It says so in words
   alone, and it takes the launch again once the place was tidied.
@@ -176,9 +209,13 @@ two launches of one name.
 
 `store::read` passes over a send where the item holds one whose target names the
 same repository, by `send::place_of`; a target of another form is compared whole.
-The words become `the item holds a send to acme/web`. The number of an open send is
-the one that its place's name ends with, else its place among the records, so sends
-that were recorded out of order settle by their own number.
+The words become `the item holds a send to acme/web`.
+
+`Read` gives the number of each send as its `ItemSent` records it, by item and
+target, since weir's record of a send holds none. The landing of an open send is
+written under that number. So sends that were recorded out of order settle by their
+own number, and so does one whose number is not the one that its place's name ends
+with (design 4).
 
 An older millpond that reads such a store passes over each send but the first. It
 shows less, and starts nothing by it, since it sends no such item.
@@ -235,12 +272,14 @@ item and repository. Whoever joins the two does this:
 
 - `tick.rs`, `send_closed`: go over the `Start`s of `starts::owed` in place of
   `updates::to_send`, the items in the order of `closed_at` and then of name. Call
-  `updates::judge` with the `Start` once `Places::find` found none and right before
-  `launch.run`, the one launch of the tick. A start that is found was made already:
-  it is recorded and never held.
+  `updates::judge` with the `Start` in the loop over what is still owed once the
+  found places are recorded, before `Held::take` gives it a number and `launch.run`,
+  the one launch of the tick. A place that is found was made already: it is recorded
+  and never held.
 - `tick.rs`, `send_closed`: call `Standing::count` with the start's repository for
-  each place that flume made, launched or found, whether or not the store then
-  takes its send.
+  each place that flume made, launched or found, by the repository that its launch
+  or its mark names, whether or not the store then takes its send. The count is by
+  repository and never by number, so a number that changes moves no count.
 - `updates.rs`: `Standing::read` counts each send of an item, where it now takes the
   first, so a rule that names no repository counts in each one that it starts in.
   `judge`, `open_line`, `Listed` and `take` take a `Start`, whose `signals` name
@@ -276,8 +315,16 @@ so the table shows them once it compares the repository too
   offered them too. The kind ends by itself where the pin holds a newer version.
 - [One window's close starts many places] → The decision accepts it. flume starts
   each as it has room, and the limit of a day's updates bounds each repository.
+- [Two hosts that both send for the policy while neither sees the other can each
+  record a send of the number 1] → One host acts for the policy, so it needs a
+  change of that host while the cloud is out of reach. The read then keeps both
+  sends, and passes over the landing of the second of that number.
+- [A place that was made and not recorded stays unrecorded while its item owes
+  nothing, as where a person changed the rule] → Nothing is started twice. Its
+  landing is not read.
 - [More processes for a tick] → A tick that owes nothing asks flume for no places.
-  One that starts something asks for them once. Each repository that is an address
+  One that starts something asks for them once, and for the status of each place
+  that is named for the item. Each repository that is an address
   is one `flume clone`, for its starts and again for the landings of its open sends.
 
 ## Migration Plan

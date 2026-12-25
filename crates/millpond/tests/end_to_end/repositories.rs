@@ -16,10 +16,11 @@ const THIRD_TICK: &str = "2026-12-24T10:12:30Z";
 const ITEM: &str = "acme-patches-20261224T101000Z";
 const THREE: [&str; 3] = ["acme/web", "acme/api", "acme/docs"];
 
-/// A world with the rule `acme-patches`, of kind `update` and no repository,
-/// over a ten-minute window, and with a clone of each of `clones`.
-fn world(clones: &[&str]) -> World {
-    let world = World::new(&format!(
+/// The settings of the rule `acme-patches`, of kind `update`, over a
+/// ten-minute window, which names `repository` where one is given.
+fn settings(repository: Option<&str>) -> String {
+    let repository = repository.map_or(String::new(), |to| format!("repository = \"{to}\"\n"));
+    format!(
         r#"[policy]
 host = "{HOST}"
 
@@ -30,10 +31,15 @@ normal = 20
 name = "acme-patches"
 when = {{ fact = "source", is = "release" }}
 kind = "update"
-priority = "normal"
+{repository}priority = "normal"
 window = "*/10 * * * *"
 "#
-    ));
+    )
+}
+
+/// A world whose rule names no repository, with a clone of each of `clones`.
+fn world(clones: &[&str]) -> World {
+    let world = World::new(&settings(None));
     for clone in clones {
         world.clone_of(clone);
     }
@@ -112,6 +118,16 @@ fn sends(world: &World) -> Vec<(i64, String)> {
         .collect()
 }
 
+/// The number of each send whose landing the store holds, in its order.
+fn landings(world: &World) -> Vec<i64> {
+    world
+        .acts()
+        .into_iter()
+        .filter(|(name, _)| name == "v1.SendLanded")
+        .map(|(_, args)| args["send"].as_i64().unwrap())
+        .collect()
+}
+
 /// The three sends, by number.
 fn three_sends() -> Vec<(i64, String)> {
     (1..)
@@ -151,7 +167,9 @@ fn each_one_that_uses_the_version_gets_one_place() {
             "launch --json --kind update".to_string(),
             format!("--name {ITEM}--{n} --repository {}", folder.display()),
             "--priority 20".to_string(),
-            format!("--mark millpond local {ITEM} send {n} asked by rule:acme-patches"),
+            format!(
+                "--mark millpond local {ITEM} send {n} asked by rule:acme-patches in {repository}"
+            ),
         ] {
             assert!(launch.contains(&part), "{part}: {launch}");
         }
@@ -326,7 +344,7 @@ fn a_restart_at_any_point_starts_each_once() {
 fn a_restart_leaves_another_drives_place_alone() {
     let world = world(&["acme/web"]);
     land(&world, &[lodash(&["acme/web"])]);
-    let mark = format!("millpond d2 {ITEM} send 1 asked by rule:acme-patches");
+    let mark = format!("millpond d2 {ITEM} send 1 asked by rule:acme-patches in acme/jobs");
     world.flume_holds("jobs", &format!("update--{ITEM}--1"), &mark);
     let first = tick(&world, FIRST_TICK);
     assert_eq!(first["errors"], json!([]), "{first}");
@@ -407,13 +425,7 @@ fn the_third_place_lands_first() {
         third["landed"],
         json!([{"item": ITEM, "onto": "main", "revision": "abc1234"}])
     );
-    let landings: Vec<i64> = world
-        .acts()
-        .into_iter()
-        .filter(|(name, _)| name == "v1.SendLanded")
-        .map(|(_, args)| args["send"].as_i64().unwrap())
-        .collect();
-    assert_eq!(landings, [3]);
+    assert_eq!(landings(&world), [3]);
     let items = world.json(&["items"], THIRD_TICK, "");
     let outcomes: Vec<(&str, &str)> = items["items"][0]["sends"]
         .as_array()
@@ -432,4 +444,150 @@ fn the_third_place_lands_first() {
             ("acme/api", "open"),
         ]
     );
+}
+
+/// The take of `line` on another host that saw none of this world's events.
+fn taken_elsewhere(line: &str) -> (String, Value) {
+    let other = world(&[]);
+    land(&other, &[line.to_string()]);
+    other.acts().pop().unwrap()
+}
+
+/// A world where lodash 4.17.21, offered to web and api, was sent to web,
+/// and api's place was made and its send not recorded.
+fn cut_off_after_api() -> World {
+    let world = world(&THREE);
+    land(&world, &[lodash(&["acme/web", "acme/api"])]);
+    world.flume_ends_the_tick("after 2");
+    let ended = world.millpond(&["tick"], FIRST_TICK, "");
+    assert_eq!(ended.status.signal(), Some(9), "{ended:?}");
+    assert_eq!(sends(&world), three_sends()[..1]);
+    world
+}
+
+/// Lays `take`, another host's, before the first event named `before`, and
+/// holds that the next tick records api's place under its own number and
+/// starts docs under one that no other has.
+fn docs_gets_its_own_place(world: &World, take: (String, Value), before: &str) {
+    let mut acts = world.acts();
+    let at = acts.iter().position(|(name, _)| name == before).unwrap();
+    acts.insert(at, take);
+    world.lay_again(&acts);
+    let second = tick(world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(
+        sent(&second),
+        [target(2, "acme/api"), target(3, "acme/docs")]
+    );
+    assert!(second["sent"][0]["found"].is_string(), "{second}");
+    assert!(second["sent"][1]["launch"].is_array(), "{second}");
+    assert_eq!(world.flume_places(), three_places());
+    assert_eq!(sends(world), three_sends());
+    let third = tick(world, THIRD_TICK);
+    assert_eq!(third["errors"], json!([]), "{third}");
+    assert_eq!(third["sent"], json!([]), "{third}");
+}
+
+/// rule-sends, "A version that comes to stand before the close".
+#[test]
+fn a_number_stands_when_a_version_comes_before_the_close() {
+    let world = cut_off_after_api();
+    let zod = line("zod", "3.23.10", "2026-12-24T08:00:00Z", &["acme/docs"]);
+    docs_gets_its_own_place(&world, taken_elsewhere(&zod), "v1.ItemClosed");
+}
+
+/// Another host's take of the same version, with other facts, comes to
+/// stand first, and is the one held.
+#[test]
+fn a_number_stands_when_the_versions_facts_change() {
+    let world = cut_off_after_api();
+    let other = lodash(&["acme/docs", "acme/web", "acme/api"]);
+    docs_gets_its_own_place(&world, taken_elsewhere(&other), "v5.CaptureTaken");
+}
+
+/// rule-sends, "A rule whose repository changed before the record".
+#[test]
+fn a_place_is_recorded_for_the_repository_that_it_runs_in() {
+    let world = World::new(&settings(Some("acme/web")));
+    world.clone_of("acme/web");
+    world.clone_of("acme/api");
+    land(&world, &[lodash(&THREE)]);
+    world.flume_ends_the_tick("after 1");
+    let ended = world.millpond(&["tick"], FIRST_TICK, "");
+    assert_eq!(ended.status.signal(), Some(9), "{ended:?}");
+    world.set_settings(&settings(Some("acme/api")));
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(sent(&second), [target(1, "acme/web")]);
+    assert!(second["sent"][0]["found"].is_string(), "{second}");
+    let third = tick(&world, THIRD_TICK);
+    assert_eq!(third["sent"], json!([]), "{third}");
+    assert_eq!(world.flume_places(), [format!("web@update--{ITEM}--1")]);
+    assert_eq!(sends(&world), [(1, target(1, "acme/web"))]);
+}
+
+/// Two ticks at once can each give one number, each in its own repository.
+/// The store takes the first send of the two and refuses the other, whose
+/// place the next tick records under a free number, and the place's landing
+/// is read under that number (rule-sends, "Two places of one number").
+#[test]
+fn a_place_whose_number_is_held_is_recorded_under_another() {
+    let world = world(&["acme/web", "acme/docs"]);
+    land(&world, &[lodash(&["acme/web", "acme/docs"])]);
+    world.flume_refuses("acme/docs", true);
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(sent(&first), [target(1, "acme/web")]);
+    world.flume_refuses("acme/docs", false);
+    let mark = format!("millpond local {ITEM} send 1 asked by rule:acme-patches in acme/docs");
+    world.flume_holds("docs", &format!("update--{ITEM}--1"), &mark);
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(sent(&second), [target(1, "acme/docs")]);
+    assert_eq!(
+        sends(&world),
+        [(1, target(1, "acme/web")), (2, target(1, "acme/docs"))]
+    );
+    let place = format!("update/{ITEM}--1");
+    world.sluice_records_in(
+        "clones/acme/docs",
+        &[(
+            "main",
+            json!([{
+                "branch": "main",
+                "from": {"head": place, "worktree": place},
+                "state": "landed",
+                "landed_as": "abc1234",
+            }]),
+        )],
+    );
+    let third = tick(&world, THIRD_TICK);
+    assert_eq!(third["errors"], json!([]), "{third}");
+    assert_eq!(third["sent"], json!([]), "{third}");
+    assert_eq!(landings(&world), [2]);
+    assert_eq!(world.flume_places().len(), 2);
+}
+
+/// While flume does not give the mark of a place that is named for the
+/// item, nothing of the item is started, and the tick after it does starts
+/// all (rule-sends, "A place whose mark flume does not give").
+#[test]
+fn a_place_of_an_unknown_mark_holds_its_item() {
+    let world = landed();
+    let name = format!("update--{ITEM}--4");
+    world.flume_holds("jobs", &name, "");
+    let status = world.path(&format!("out/flume/places/jobs@{name}.status"));
+    let held = std::fs::read(&status).unwrap();
+    std::fs::remove_file(&status).unwrap();
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(first["sent"], json!([]), "{first}");
+    let errors = first["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1, "{first}");
+    let said = errors[0].as_str().unwrap();
+    let asked = format!("{ITEM}: flume could not say who asked for ");
+    assert!(said.starts_with(&asked), "{said}");
+    assert_eq!(world.out("flume/calls"), None);
+    std::fs::write(&status, held).unwrap();
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(sends(&world), three_sends());
 }

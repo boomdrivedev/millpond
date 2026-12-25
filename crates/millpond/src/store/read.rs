@@ -168,6 +168,9 @@ impl Offered {
 #[derive(Clone, Debug)]
 pub struct Read {
     pub inbox: InboxAt,
+    /// The number of each send, by its item and its target, as its event
+    /// records it: weir's record of a send holds none.
+    pub numbers: BTreeMap<(String, String), i64>,
     pub settings: Option<Recorded>,
     pub notes: Position,
     pub offers: Vec<Offered>,
@@ -198,6 +201,7 @@ struct Laid {
     closed: BTreeSet<String>,
     /// Each item with each repository that it holds a send to.
     sent: BTreeSet<(String, String)>,
+    numbers: BTreeMap<(String, String), i64>,
     landed: BTreeSet<(String, i64)>,
     passed_over: Vec<PassedOver>,
 }
@@ -363,7 +367,8 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     continue;
                 }
                 laid.lay(records, &[]);
-                laid.sent.insert((item, to));
+                laid.sent.insert((item.clone(), to));
+                laid.numbers.insert((item, target), send);
             }
             Class::Landing => {
                 let item = text(args, "item");
@@ -409,6 +414,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
         .map_err(|error| format!("the inbox read from the store is refused: {error}"))?;
     Ok(Read {
         inbox,
+        numbers: laid.numbers,
         settings,
         notes,
         offers: Vec::new(),

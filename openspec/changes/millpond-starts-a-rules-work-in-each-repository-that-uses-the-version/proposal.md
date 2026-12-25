@@ -19,8 +19,9 @@ rules ask for never runs.
   landing. One repository that cannot start holds up no other, and is tried
   again at the next tick.
 - A second reading of a version starts nothing. Neither does a restart in the
-  middle: millpond asks flume whether the place was made before it makes one,
-  and records the one that it finds.
+  middle: before millpond makes a place, it asks flume for each place that it
+  made for the item, and records the one that it finds for the repository that
+  the place runs in.
 - A repository named `<owner>/<name>` is found by asking flume for the host's
   clone of it.
 - A rule with no window makes an item for each version, so two versions that

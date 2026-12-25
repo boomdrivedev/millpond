@@ -507,6 +507,21 @@ fi
         })
     }
 
+    /// Makes the drive `local`'s store again of `acts`, in that order, as a
+    /// host's copy is laid again once another host's events come to stand
+    /// among its own.
+    pub fn lay_again(&self, acts: &[(String, Value)]) {
+        fs::remove_dir_all(self.path("home/state/millpond")).unwrap();
+        self.with_stores(|stores| {
+            let held = stores.hold(&local()).unwrap();
+            for (name, args) in acts {
+                held.commit(Event::read(name, args.clone()).unwrap())
+                    .unwrap();
+            }
+            held.shut();
+        });
+    }
+
     /// The names of the drive `local`'s events, in the store's order.
     pub fn events(&self) -> Vec<String> {
         self.with_stores(|stores| {

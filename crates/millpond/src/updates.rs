@@ -23,15 +23,19 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde::Serialize;
-use serde_json::json;
-use weir_capture::{Capture, Key};
+use serde_json::{json, Value};
+use weir_capture::{Capture, Key, SignalId, Wrote};
 use weir_policy::{Outcome, Value as FactValue};
-use weir_signals::InboxAt;
+use weir_resident::store::DriveId;
+use weir_signals::{InboxAt, NewMove, Word};
 
 use crate::clock;
 use crate::items;
 use crate::send::{expand, place_of};
-use crate::settings::Keeper;
+use crate::settings::{Keeper, Settings};
+use crate::store::kept::Kept;
+use crate::store::open::Stores;
+use crate::store::read::Read;
 use crate::take::{Taker, OWN};
 
 /// The source of each line and each act, which are millpond's own.
@@ -193,12 +197,20 @@ pub struct Line {
     pub since: String,
 }
 
+/// A repository's starts of a day, and the repository as the first of them
+/// names it.
+#[derive(Clone, Debug)]
+struct Starts {
+    repository: String,
+    count: u64,
+}
+
 /// How each repository stands, read from one inbox: its starts of the day,
 /// its open line, and each update that an act named. A repository is its
 /// folder, so two spellings of one folder share a count and a line.
 #[derive(Clone, Debug, Default)]
 pub struct Standing {
-    starts: BTreeMap<(PathBuf, Date), u64>,
+    starts: BTreeMap<(PathBuf, Date), Starts>,
     taken: BTreeSet<String>,
     lines: BTreeMap<PathBuf, Line>,
 }
@@ -257,10 +269,13 @@ impl Standing {
 
     /// Counts one start of an update of `repository` at `at`.
     pub fn count(&mut self, repository: &str, at: Timestamp) {
-        *self
-            .starts
+        self.starts
             .entry((expand(repository), day(at)))
-            .or_default() += 1;
+            .or_insert_with(|| Starts {
+                repository: repository.to_string(),
+                count: 0,
+            })
+            .count += 1;
     }
 
     /// Opens `line`, unless its repository has an open line.
@@ -273,8 +288,7 @@ impl Standing {
     pub fn starts(&self, folder: &Path, now: Timestamp) -> u64 {
         self.starts
             .get(&(folder.to_path_buf(), day(now)))
-            .copied()
-            .unwrap_or_default()
+            .map_or(0, |starts| starts.count)
     }
 
     /// The open line of the repository at `folder`.
@@ -422,6 +436,212 @@ pub fn open_line(
     Ok(line)
 }
 
+/// One update as the listing gives it: its item and the versions that it
+/// brings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Listed {
+    pub item: String,
+    pub versions: Vec<Version>,
+}
+
+impl Listed {
+    fn of(send: &ToSend) -> Listed {
+        Listed {
+            item: send.item.clone(),
+            versions: send.versions(),
+        }
+    }
+}
+
+/// One repository as the listing gives it.
+#[derive(Clone, Debug, Serialize)]
+struct RepositoryListed {
+    repository: String,
+    started_today: u64,
+    line: Option<String>,
+    since: Option<String>,
+    waiting: Vec<Listed>,
+    taken: Vec<Listed>,
+}
+
+/// `millpond updates`: the updates of the drive `kept` as [`answer`] gives
+/// them, its store read once, and none where this host keeps no store of
+/// it yet.
+pub fn updates(stores: &Stores, kept: &Kept) -> Result<Value, String> {
+    answer(&kept.drive, &stores.read_kept(kept)?, clock::now())
+}
+
+/// The updates of the drive `drive` as `read` gives them at `now`: the
+/// number of the settings, and each repository with a start today, an open
+/// line, an update that waits, or one that an act named and no tick has
+/// sent, with each of these. Where the keeper's policy is refused no rule
+/// sends anything, so no update is listed, and the answer says why.
+pub fn answer(drive: &DriveId, read: &Read, now: Timestamp) -> Result<Value, String> {
+    let settings = Settings::read(read.settings.as_ref().map(|r| r.text.as_str()))?;
+    let number = settings.updates_a_day;
+    let standing = Standing::read(&read.inbox, now);
+    let mut listed: BTreeMap<PathBuf, RepositoryListed> = BTreeMap::new();
+    let mut entry = |folder: PathBuf, repository: &str, add: &dyn Fn(&mut RepositoryListed)| {
+        let line = standing.line(&folder);
+        add(listed
+            .entry(folder.clone())
+            .or_insert_with(|| RepositoryListed {
+                repository: line
+                    .map_or(repository, |line| line.repository.as_str())
+                    .to_string(),
+                started_today: standing.starts(&folder, now),
+                line: line.map(|line| line.key.to_string()),
+                since: line.map(|line| line.since.clone()),
+                waiting: Vec::new(),
+                taken: Vec::new(),
+            }));
+    };
+    for (folder, line) in &standing.lines {
+        entry(folder.clone(), &line.repository, &|_| {});
+    }
+    for ((folder, on), start) in &standing.starts {
+        if *on == day(now) {
+            entry(folder.clone(), &start.repository, &|_| {});
+        }
+    }
+    let mut refused = None;
+    match &settings.keeper {
+        Err(why) => refused = Some(why),
+        Ok(keeper) => {
+            for send in to_send(&read.inbox, keeper) {
+                let folder = expand(send.repository);
+                if standing.is_taken(&send.item) {
+                    entry(folder, send.repository, &|to| {
+                        to.taken.push(Listed::of(&send))
+                    });
+                } else if let Judged::Wait { .. } = judge(&standing, &send, number, now) {
+                    entry(folder, send.repository, &|to| {
+                        to.waiting.push(Listed::of(&send))
+                    });
+                }
+            }
+        }
+    }
+    let mut answer = json!({
+        "drive": drive.as_str(),
+        "updates_a_day": number,
+        "repositories": listed.into_values().collect::<Vec<_>>(),
+    });
+    if let Some(why) = refused {
+        answer["policy"] = json!({"refused": why});
+    }
+    Ok(answer)
+}
+
+/// What an act that takes `waiting` of `repository` says: how many updates
+/// waited, and each version that they bring.
+fn words_taken(repository: &str, waiting: &[ToSend]) -> String {
+    if waiting.is_empty() {
+        return format!("Taken: no update of {repository} waited.");
+    }
+    let versions: Vec<String> = waiting
+        .iter()
+        .flat_map(|send| &send.releases)
+        .map(|capture| {
+            let named: Vec<String> = ["identity", "version"]
+                .iter()
+                .filter_map(|fact| stated(capture, fact).into_iter().next())
+                .collect();
+            if named.is_empty() {
+                capture.key.to_string()
+            } else {
+                named.join(" ")
+            }
+        })
+        .collect();
+    format!(
+        "Taken: {} of {repository} that waited: {}.",
+        updates_of(waiting.len() as u64),
+        versions.join(", ")
+    )
+}
+
+/// `millpond updates --take <repository>`: a person's act that takes all
+/// that waits of the repository, on any host that keeps the drive. It
+/// writes one capture that names each update that waits, and in the same
+/// event answers the line's signal, where no move moved it, and its own. It
+/// launches nothing: the next tick on the policy's host sends each update
+/// named, and those sends count for nothing. Refused where no line of the
+/// repository is open, and where the keeper's policy is refused, since what
+/// waits is then not known.
+pub fn take(taker: &Taker, repository: &str) -> Result<Value, String> {
+    let held = taker.stores.hold(&taker.inbox.drive)?;
+    let read = held.read()?;
+    let settings = Settings::read(read.settings.as_ref().map(|r| r.text.as_str()))?;
+    let keeper = settings.keeper.as_ref().map_err(Clone::clone)?;
+    let now = clock::now();
+    let folder = expand(repository);
+    let standing = Standing::read(&read.inbox, now);
+    let line = standing
+        .line(&folder)
+        .ok_or_else(|| format!("no update of `{repository}` waits"))?;
+    let act = act_of(&line.key)?;
+    let waiting: Vec<ToSend> = to_send(&read.inbox, keeper)
+        .into_iter()
+        .filter(|send| expand(send.repository) == folder)
+        .filter(|send| {
+            matches!(
+                judge(&standing, send, settings.updates_a_day, now),
+                Judged::Wait { .. }
+            )
+        })
+        .collect();
+    let starts: Vec<&str> = waiting.iter().map(|send| send.item.as_str()).collect();
+    let repository = line.repository.as_str();
+    let mut facts = json!({REPOSITORY: repository});
+    if !starts.is_empty() {
+        facts[STARTS] = json!(starts);
+    }
+    let capture = json!({"capture": {
+        "key": act.as_str(),
+        "source": MILLPOND,
+        "event_at": clock::stamp_of(now),
+        "title": format!("Updates of {repository} taken"),
+        "excerpt": {
+            "text": words_taken(repository, &waiting),
+            "kind": "commitment",
+            "asserted_by": taker.machine,
+            "assertion": format!("The updates of {repository} that waited were taken on {}.", taker.machine),
+            "subjects": ["updates", repository],
+            "argues_with": [],
+            "position": "words",
+        },
+        "facts": facts,
+    }});
+    let wrote = taker.take_own(&held, &capture.to_string(), |left, taken| {
+        [(&line.key, &act), (&act, &line.key)]
+            .into_iter()
+            .map(|(of, by)| (SignalId::new(of.clone(), 1), by))
+            .filter(|(signal, _)| left.signal(signal).is_some() && left.standing(signal).is_none())
+            .map(|(signal, by)| NewMove {
+                signal,
+                word: Word::Answered.as_str().to_string(),
+                target: by.to_string(),
+                note: None,
+                by: taker.machine.to_string(),
+                at: taken.capture.taken_at.clone(),
+                replaces: None,
+            })
+            .collect()
+    })?;
+    held.shut();
+    if wrote == Wrote::Held {
+        return Err(format!("the updates of `{repository}` are taken already"));
+    }
+    Ok(json!({
+        "drive": taker.inbox.drive.as_str(),
+        "repository": repository,
+        "line": line.key.as_str(),
+        "taken_as": act.as_str(),
+        "starts": starts,
+    }))
+}
+
 /// What a tick held of one repository: its line, or none where the store
 /// refused it, and how many of its updates wait.
 #[derive(Clone, Debug, Serialize)]
@@ -433,11 +653,9 @@ pub struct Waiting {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
-
     use super::*;
     use crate::events::Event;
-    use crate::settings::Settings;
+    use crate::host::Inbox;
     use crate::store::drive::local;
     use crate::store::fixture::Host;
     use crate::store::Scratch;
@@ -597,6 +815,15 @@ priority = "normal"
             "source": "millpond",
             "event_at": "2026-12-19T10:10:30Z",
             "title": "Updates of ~/Code/web",
+            "excerpt": {
+                "text": "Each later one waits here until you take it.",
+                "kind": "ask",
+                "asserted_by": "millpond",
+                "assertion": "Updates of ~/Code/web wait until a person takes them.",
+                "subjects": ["updates"],
+                "argues_with": [],
+                "position": "words",
+            },
             "facts": facts,
         }});
         host.take_line(&line.to_string(), None, "2026-12-19T10:10:30Z");
@@ -817,6 +1044,266 @@ priority = "normal"
              To see them: millpond updates --drive d1\n\
              To change the number: updates_a_day in the drive's settings"
         );
+    }
+
+    /// The settings of [`RULES`] at the number `number`, recorded in the
+    /// drive `local`'s store of `scratch`.
+    fn record(scratch: &Scratch, number: u64) {
+        let text = format!("updates_a_day = {number}\n{RULES}");
+        let held = scratch.stores.hold(&local()).unwrap();
+        crate::settings::record(&held, "local", &text, "deneb", "2026-12-19T07:00:00Z").unwrap();
+        held.shut();
+    }
+
+    /// A store at two updates in a day, whose events are those of `deneb`:
+    /// two updates of `~/Code/web` sent on 2026-12-19, and lodash 4.17.21's,
+    /// closed at 10:10:00, on the line that it opened. Gives the item that
+    /// waits.
+    fn one_waits(scratch: &Scratch, deneb: &mut Host) -> String {
+        record(scratch, 2);
+        started(deneb, 1, "2026-12-19T09:00:00Z");
+        started(deneb, 2, "2026-12-19T09:01:00Z");
+        let line = release("web-lodash", "4.17.21", None);
+        let (item, _) = closed(deneb, "web-bumps", &line, "2026-12-19T10:10:00Z");
+        opened(deneb, &item);
+        commit(scratch, &deneb.events());
+        item
+    }
+
+    /// The listing of the drive `local` of `scratch` at `now`.
+    fn listed(scratch: &Scratch, now: &str) -> Value {
+        let read = scratch.stores.read(&local()).unwrap();
+        answer(&local(), &read, at(now)).unwrap()
+    }
+
+    /// Two starts, a line and the version that waits, and once an act names
+    /// it, the same update as taken and no line (update-limit, "What waits").
+    #[test]
+    fn the_list_gives_what_waits_and_what_is_taken() {
+        const NOW: &str = "2026-12-19T10:11:00Z";
+        let scratch = Scratch::new();
+        let mut deneb = Host::new("deneb");
+        let item = one_waits(&scratch, &mut deneb);
+        let update = json!([{
+            "item": item,
+            "versions": [{"identity": "pkg:npm/web-lodash", "version": "4.17.21"}],
+        }]);
+        assert_eq!(
+            listed(&scratch, NOW),
+            json!({"drive": "local", "updates_a_day": 2, "repositories": [{
+                "repository": "~/Code/web",
+                "started_today": 2,
+                "line": line_key(&item).as_str(),
+                "since": "2026-12-19T10:10:30Z",
+                "waiting": update,
+                "taken": [],
+            }]})
+        );
+        let before = deneb.events().len();
+        acted(&mut deneb, &line_key(&item), &[&item]);
+        commit(&scratch, &deneb.events()[before..]);
+        assert_eq!(
+            listed(&scratch, NOW)["repositories"],
+            json!([{
+                "repository": "~/Code/web",
+                "started_today": 2,
+                "line": null,
+                "since": null,
+                "waiting": [],
+                "taken": update,
+            }])
+        );
+    }
+
+    /// `millpond updates --take <repository>` on the host `machine`, over the
+    /// drive `local`'s store of `scratch`.
+    fn take_on(scratch: &Scratch, machine: &str, repository: &str) -> Result<Value, String> {
+        let inbox = Inbox {
+            drive: local(),
+            bank: scratch.dir.path().join("bank"),
+            state: scratch.dir.path().join("adapters"),
+        };
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine,
+            limit: None,
+        };
+        take(&taker, repository)
+    }
+
+    /// The last event of the drive `local`'s store of `scratch`.
+    fn last(scratch: &Scratch) -> (String, Value) {
+        let held = scratch.stores.hold(&local()).unwrap();
+        let (_, name, args) = held.acts().unwrap().pop().unwrap();
+        held.shut();
+        (name, args)
+    }
+
+    /// The act is one capture taken that names the update that waits and
+    /// says its version, and in the same event it answers the line's signal
+    /// and its own, each by the other's key.
+    #[test]
+    fn the_act_names_each_update_that_waits_and_answers_both_signals() {
+        let scratch = Scratch::new();
+        let item = one_waits(&scratch, &mut Host::new("deneb"));
+        let (line, before) = (line_key(&item), scratch.events().len());
+        let act = act_of(&line).unwrap();
+        assert_eq!(
+            take_on(&scratch, "vega", "~/Code/web").unwrap(),
+            json!({
+                "drive": "local",
+                "repository": "~/Code/web",
+                "line": line.as_str(),
+                "taken_as": act.as_str(),
+                "starts": [item],
+            })
+        );
+        assert_eq!(scratch.events().len(), before + 1);
+        let (name, args) = last(&scratch);
+        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(
+            (&args["key"], &args["host"]),
+            (&json!(act.as_str()), &json!("vega"))
+        );
+        assert_eq!(args["join"], Value::Null);
+        let inbox = scratch.stores.read(&local()).unwrap().inbox;
+        let capture = inbox.capture(&act).unwrap();
+        assert_eq!(
+            capture.title.as_deref(),
+            Some("Updates of ~/Code/web taken")
+        );
+        assert_eq!(stated(capture, STARTS), [item.as_str()]);
+        let signal = inbox.signal(&SignalId::new(act.clone(), 1)).unwrap();
+        assert_eq!(
+            signal.excerpt.trim_end(),
+            "Taken: 1 update of ~/Code/web that waited: pkg:npm/web-lodash 4.17.21."
+        );
+        for (of, by) in [(&line, &act), (&act, &line)] {
+            let (_, answered) = inbox.standing(&SignalId::new(of.clone(), 1)).unwrap();
+            assert_eq!(
+                (answered.word, answered.target.as_str()),
+                (Word::Answered, by.as_str())
+            );
+            assert_eq!(answered.by, "vega");
+        }
+    }
+
+    /// A move that curation made of the line's signal stays the one that
+    /// stands, the line is open all the same, and the act answers its own
+    /// signal alone.
+    #[test]
+    fn an_act_leaves_a_move_that_the_lines_signal_has() {
+        let scratch = Scratch::new();
+        let item = one_waits(&scratch, &mut Host::new("deneb"));
+        let line = SignalId::new(line_key(&item), 1);
+        // Curation has no command yet, so an import of no signal carries the
+        // record of its move.
+        let held = scratch.stores.hold(&local()).unwrap();
+        held.write("deneb", "2026-12-19T10:12:00Z", |head| {
+            let write = head
+                .inbox
+                .make_move(&NewMove {
+                    signal: line.clone(),
+                    word: "drop".into(),
+                    target: "read".into(),
+                    note: None,
+                    by: "chuck".into(),
+                    at: "2026-12-19T10:12:00Z".into(),
+                    replaces: None,
+                })
+                .map_err(|refused| refused.to_string())?;
+            let act = crate::store::write::Act::Import {
+                keys: vec!["note/curation/1".into()],
+            };
+            Ok((Some(crate::store::write::Formed { act, write }), ()))
+        })
+        .unwrap();
+        held.shut();
+        let taken = take_on(&scratch, "deneb", "~/Code/web").unwrap();
+        assert_eq!(taken["starts"], json!([item]));
+        let inbox = scratch.stores.read(&local()).unwrap().inbox;
+        let (number, standing) = inbox.standing(&line).unwrap();
+        assert_eq!((number, standing.word), (1, Word::Drop));
+        let act = SignalId::new(act_of(&line.key).unwrap(), 1);
+        assert_eq!(inbox.standing(&act).unwrap().1.word, Word::Answered);
+    }
+
+    /// Two hosts each take one line before either has the other's event:
+    /// the read lays the first and passes over the second, its key held, and
+    /// the update is one to send, taken (update-limit, "Taken twice").
+    #[test]
+    fn two_acts_of_one_line_are_one() {
+        const NOW: &str = "2026-12-19T10:20:00Z";
+        let mut deneb = Host::new("deneb");
+        let (first, second) = (Scratch::new(), Scratch::new());
+        let item = one_waits(&first, &mut deneb);
+        record(&second, 2);
+        commit(&second, &deneb.events());
+        take_on(&first, "deneb", "~/Code/web").unwrap();
+        take_on(&second, "vega", "~/Code/web").unwrap();
+        commit(&first, &[last(&second)]);
+        let read = first.stores.read(&local()).unwrap();
+        let over: Vec<(&str, &str)> = read
+            .passed_over
+            .iter()
+            .map(|over| (over.host.as_str(), over.why.as_str()))
+            .collect();
+        assert_eq!(over, [("vega", "its key is held")]);
+        assert_eq!(judged(&read.inbox, &item, 2, NOW), UNCOUNTED);
+        assert!(read
+            .inbox
+            .unmoved()
+            .iter()
+            .all(|unmoved| { !unmoved.signal.signal.to_string().starts_with("updates/") }));
+    }
+
+    /// A take of a repository with no open line is refused, says so and
+    /// commits nothing, once its line is taken too (update-limit, "Nothing
+    /// waits").
+    #[test]
+    fn a_repository_with_no_line_is_refused_and_commits_nothing() {
+        let scratch = Scratch::new();
+        one_waits(&scratch, &mut Host::new("deneb"));
+        take_on(&scratch, "deneb", "~/Code/web").unwrap();
+        let events = scratch.events();
+        for repository in ["~/Code/api", "~/Code/web"] {
+            assert_eq!(
+                take_on(&scratch, "deneb", repository).unwrap_err(),
+                format!("no update of `{repository}` waits")
+            );
+        }
+        assert_eq!(scratch.events(), events);
+    }
+
+    /// A shell that writes `~/` out hands the folder's whole path, which
+    /// takes the line of `~/Code/web` (update-limit, "The home folder written
+    /// out").
+    #[test]
+    fn the_whole_path_takes_the_line() {
+        let scratch = Scratch::new();
+        let item = one_waits(&scratch, &mut Host::new("deneb"));
+        let whole = expand("~/Code/web").to_string_lossy().into_owned();
+        let taken = take_on(&scratch, "deneb", &whole).unwrap();
+        assert_eq!(taken["repository"], "~/Code/web");
+        assert_eq!(taken["starts"], json!([item]));
+    }
+
+    /// A drive that this host keeps no store of yet lists no repository,
+    /// and the listing makes no folder (update-limit, "A drive with no
+    /// store").
+    #[test]
+    fn a_drive_with_no_store_lists_no_repository() {
+        let scratch = Scratch::new();
+        let kept = Kept {
+            drive: DriveId::new("d1").unwrap(),
+            stored: false,
+        };
+        assert_eq!(
+            updates(&scratch.stores, &kept).unwrap(),
+            json!({"drive": "d1", "updates_a_day": 50, "repositories": []})
+        );
+        assert!(!scratch.stores.state.exists(), "updates made a folder");
     }
 
     /// Commits `events` to the drive `local`'s store of `scratch`, held for

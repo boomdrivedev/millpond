@@ -15,7 +15,7 @@ use millpond::store::drive::{command_drive, read_drive};
 use millpond::store::kept::Kept;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
-use millpond::{clock, items, settings, status, tick};
+use millpond::{clock, items, settings, status, tick, updates};
 
 const VERSION: &str = concat!(
     "revision ",
@@ -87,6 +87,21 @@ enum Command {
     Items {
         #[command(flatten)]
         which: Which,
+        /// Print JSON (the only form)
+        #[arg(long)]
+        json: bool,
+    },
+    /// The updates that a repository takes by itself in a day: how many each
+    /// has had, and what waits for a person, or, with --take, take all that
+    /// waits of one repository
+    Updates {
+        /// The drive, else MILLPOND_DRIVE, else `local`
+        #[arg(long)]
+        drive: Option<String>,
+        /// Take each update of this repository that waits, so that the next
+        /// tick on the policy's host starts it
+        #[arg(long)]
+        take: Option<String>,
         /// Print JSON (the only form)
         #[arg(long)]
         json: bool,
@@ -263,6 +278,22 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             let (_, kept, _) = reach_read(stores, which.drive.as_deref())?;
             items::items(stores, &kept)
         }
+        Command::Updates { drive, take, .. } => match take {
+            Some(repository) => {
+                let (inbox, _, machine) = reach_drive(drive.as_deref())?;
+                let taker = Taker {
+                    inbox: &inbox,
+                    stores,
+                    machine: &machine,
+                    limit: None,
+                };
+                updates::take(&taker, &repository)
+            }
+            None => {
+                let (_, kept, _) = reach_read(stores, drive.as_deref())?;
+                updates::updates(stores, &kept)
+            }
+        },
     }
 }
 

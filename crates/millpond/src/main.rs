@@ -125,7 +125,14 @@ fn main() -> ExitCode {
         }
     };
     let stores = Stores::new(runtime.handle().clone());
-    match command(cli.command, &stores) {
+    let answer = command(cli.command, &stores);
+    // The one end of every command, whatever it answered: the runtime drops
+    // as main returns, before weir could take the record of a read of the
+    // host's key out of `children/`.
+    if let Err(running) = stores.end() {
+        eprintln!("millpond: the read of the host's key did not end: {running}");
+    }
+    match answer {
         Ok(value) => {
             println!("{value}");
             ExitCode::SUCCESS

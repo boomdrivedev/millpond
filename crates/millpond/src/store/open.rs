@@ -17,6 +17,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use livestore_schema::query_builder::OnConflict;
 use livestore_schema::{
@@ -30,13 +31,13 @@ use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{
-    AttachmentError, CallLabels, HostDrives, HostKey, KeyError, KeyName, KeyStore, ACCOUNTS,
+    AttachmentError, CallLabels, HostDrives, HostKey, KeyError, KeyName, KeyStore, Runs, ACCOUNTS,
 };
 use weir_resident::check::Spoken;
 use weir_resident::children::{Children, Halt};
 use weir_resident::store::{Build, DriveId, Folders, OpenError, OpenStore, Opening, STORES};
 use weir_resident::sync::{Attached, AttachedTokens};
-use weir_resident::tasks::Tasks;
+use weir_resident::tasks::{StillRunning, Tasks};
 use weir_signals::Place;
 
 use super::drive::LOCAL;
@@ -58,6 +59,17 @@ const HOST_CALLS_SCHEME: &str = "BoomdriveHost";
 /// The most children that run at one time. The read of the host's key is
 /// the one child started here, and weir runs it beside this limit.
 const ONE_READ: usize = 1;
+
+/// The most that a command waits at its end for its reads of the host's
+/// key: longer than weir takes to end a child, its grace of 2 seconds and
+/// at most 5 more once it is killed.
+const READS_END_WITHIN: Duration = Duration::from_secs(10);
+
+/// The child call that a read of the host's key goes through, made from
+/// this process's children: the children themselves in every build of
+/// millpond, and a stand-in for the credential store's program only where
+/// one of this crate's unit tests gives one.
+type ThroughChildren = fn(Children) -> Arc<dyn Runs>;
 
 /// millpond's state folder: `$XDG_STATE_HOME/millpond`, else
 /// `~/.local/state/millpond`.
@@ -99,6 +111,10 @@ pub fn spoken() -> Spoken {
 /// no-wait-on-another-tool-holds-a-resident-past-its-bounds).
 struct HostCredentials {
     state: PathBuf,
+    /// The tasks that own the children, which [`Accounts::end_reads`]
+    /// stops.
+    tasks: Tasks,
+    through: ThroughChildren,
     children: OnceCell<Children>,
 }
 
@@ -107,7 +123,7 @@ impl HostCredentials {
     /// opened store has made the state folder, and held for each later one.
     async fn children(&self) -> Result<Children, KeyError> {
         self.children
-            .get_or_try_init(|| async { Children::own(&self.state, &Tasks::new(), ONE_READ).await })
+            .get_or_try_init(|| async { Children::own(&self.state, &self.tasks, ONE_READ).await })
             .await
             .cloned()
             .map_err(|error| KeyError::Store {
@@ -132,8 +148,8 @@ impl KeyStore for HostCredentials {
         halt: &'a Halt,
     ) -> Pin<Box<dyn Future<Output = Result<Option<HostKey>, KeyError>> + Send + 'a>> {
         Box::pin(async move {
-            let children = Arc::new(self.children().await?);
-            weir_attach::credential_store(children, halt)
+            let runs = (self.through)(self.children().await?);
+            weir_attach::credential_store(runs, halt)
                 .await?
                 .read(name, halt)
                 .await
@@ -153,6 +169,8 @@ pub struct Accounts {
     configuration: PathBuf,
     folder: PathBuf,
     keys: Arc<dyn KeyStore + Send + Sync>,
+    /// The tasks that own each read of the host's key.
+    reads: Tasks,
 }
 
 impl Accounts {
@@ -160,11 +178,23 @@ impl Accounts {
     /// host's credential store, each read of which is a child recorded in
     /// millpond's state folder `state`.
     pub fn at(configuration: &Path, state: &Path) -> Accounts {
+        Accounts::reading(configuration, state, |children| Arc::new(children))
+    }
+
+    /// The accounts as [`Accounts::at`] gives them, each read of the host's
+    /// key going through `through`.
+    fn reading(configuration: &Path, state: &Path, through: ThroughChildren) -> Accounts {
+        let reads = Tasks::new();
         let keys = HostCredentials {
             state: state.to_path_buf(),
+            tasks: reads.clone(),
+            through,
             children: OnceCell::new(),
         };
-        Accounts::with_keys(configuration, Arc::new(keys))
+        Accounts {
+            reads,
+            ..Accounts::with_keys(configuration, Arc::new(keys))
+        }
     }
 
     /// The accounts of the configuration folder `configuration`, whose
@@ -175,7 +205,16 @@ impl Accounts {
             configuration: configuration.to_path_buf(),
             folder: configuration.join(ACCOUNTS),
             keys,
+            reads: Tasks::new(),
         }
+    }
+
+    /// Stops each read of the host's key and waits until its process has
+    /// ended and its record is gone from `children/`, for at most
+    /// [`READS_END_WITHIN`]. It returns at once where no read runs, and no
+    /// read starts after it.
+    async fn end_reads(&self) -> Result<(), StillRunning> {
+        self.reads.stop(READS_END_WITHIN).await
     }
 
     /// The accounts' folder, `accounts/` of the configuration folder.
@@ -576,6 +615,15 @@ impl Stores {
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         self.runtime.block_on(future)
     }
+
+    /// Ends what a command may leave running once its stores are shut, the
+    /// reads of the host's key: `main` calls it after every command and
+    /// before it returns, since a process that ends first leaves the record
+    /// of its read in `children/`
+    /// (each-process-a-tool-starts-goes-through-weir-residents-child-call).
+    pub fn end(&self) -> Result<(), StillRunning> {
+        self.block_on(self.accounts.end_reads())
+    }
 }
 
 /// Each row of `acts`, in sequence, as LiveStore's leader reads it now: the
@@ -647,8 +695,12 @@ pub fn offers(store: &OpenStore) -> Result<Vec<Offered>, String> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::io;
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
     use livestore_schema::EventInput;
-    use weir_attach::HOST_TOML;
+    use weir_attach::{StoreEnd, StoreRun, HOST_TOML};
     use weir_resident::health::SyncHealth;
     use weir_resident::kit::{self, Kit, Setup};
     use weir_resident::sync::Backend;
@@ -743,6 +795,151 @@ pub(crate) mod tests {
         std::fs::create_dir_all(configuration).unwrap();
         let text = format!("format = \"{}\"\n\n{drives}", weir_attach::OWN_FORMAT);
         std::fs::write(configuration.join(HOST_TOML), text).unwrap();
+    }
+
+    /// A child call that runs the program `credentials` beside the state
+    /// folder in place of the credential store's own, so no test reads a
+    /// key of its host.
+    struct StandIn(Children);
+
+    impl Runs for StandIn {
+        fn run<'a>(
+            &'a self,
+            run: StoreRun,
+            halt: &'a Halt,
+        ) -> Pin<Box<dyn Future<Output = io::Result<StoreEnd>> + Send + 'a>> {
+            let state = self.0.folder().parent().unwrap();
+            let run = StoreRun {
+                program: state.with_file_name("credentials"),
+                args: Vec::new(),
+                ..run
+            };
+            self.0.run(run, halt)
+        }
+    }
+
+    /// A command's stores on a scratch folder, where the store of the drive
+    /// `family` is attached and the credential store's program is a
+    /// stand-in that runs `first`, starts a child of its own, writes both
+    /// pids to `pids` and hangs.
+    struct HungRead {
+        dir: tempfile::TempDir,
+        stores: Stores,
+        _runtime: tokio::runtime::Runtime,
+    }
+
+    impl HungRead {
+        fn new(first: &str) -> HungRead {
+            use std::os::unix::fs::PermissionsExt;
+
+            let dir = tempfile::tempdir().unwrap();
+            let (state, config) = (dir.path().join("state"), dir.path().join("config"));
+            attach(&config.join(ACCOUNTS), "acme", &["family"]);
+            let program = dir.path().join("credentials");
+            let pids = dir.path().join("pids");
+            std::fs::write(
+                &program,
+                format!(
+                    "#!/bin/sh\n{first}\nsleep 300 &\necho $$ $! > '{0}.new'\nmv '{0}.new' '{0}'\nwait\n",
+                    pids.display()
+                ),
+            )
+            .unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap();
+            let accounts =
+                Accounts::reading(&config, &state, |children| Arc::new(StandIn(children)));
+            let stores = Stores::at(&state, accounts, runtime.handle().clone());
+            HungRead {
+                dir,
+                stores,
+                _runtime: runtime,
+            }
+        }
+
+        /// The names of the records in `children/`, none where no read
+        /// made the folder.
+        fn records(&self) -> Vec<String> {
+            std::fs::read_dir(self.stores.state.join("children"))
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect()
+        }
+
+        /// The pids of the stand-in and of its child, once it hangs.
+        async fn hangs(&self) -> Vec<String> {
+            let until = Instant::now() + Duration::from_secs(9);
+            loop {
+                if let Ok(pids) = std::fs::read_to_string(self.dir.path().join("pids")) {
+                    return pids.split_whitespace().map(str::to_string).collect();
+                }
+                assert!(Instant::now() < until, "no read of the key began");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    }
+
+    /// Whether the process `pid` runs.
+    fn runs(pid: &str) -> bool {
+        Command::new("/bin/kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    }
+
+    /// A command that wrote to a store that syncs, whose read of the host's
+    /// key hangs through a stand-in that begins with `first`, leaves no
+    /// record in `children/` and no process at its end.
+    fn a_hung_read_is_gone_at_the_end(first: &str) {
+        let hung = HungRead::new(first);
+        let family = DriveId::new("family").unwrap();
+        let command = hung.stores.holding(&family, async |store| {
+            store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
+            let pids = hung.hangs().await;
+            assert_eq!(hung.records(), [pids[0].clone()]);
+            Ok(pids)
+        });
+        let pids = hung.stores.block_on(command).unwrap();
+        assert_eq!(hung.stores.end(), Ok(()));
+        assert_eq!(hung.records(), Vec::<String>::new());
+        assert_eq!(pids.len(), 2, "{pids:?}");
+        // The host's first process reaps the stand-in's own child, a moment
+        // after its group is killed.
+        let until = Instant::now() + Duration::from_secs(5);
+        while pids.iter().any(|pid| runs(pid)) {
+            assert!(Instant::now() < until, "one of {pids:?} still runs");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The stand-in ends half a second after `SIGTERM`, so a command that
+    /// does not wait for it returns first.
+    #[test]
+    fn a_hung_read_that_takes_sigterm_is_gone_at_the_commands_end() {
+        a_hung_read_is_gone_at_the_end("trap 'sleep 0.5; exit 0' TERM");
+    }
+
+    #[test]
+    fn a_hung_read_that_ignores_sigterm_is_gone_at_the_commands_end() {
+        a_hung_read_is_gone_at_the_end("trap '' TERM");
+    }
+
+    /// A command whose store has no backend reads no key, so its end finds
+    /// nothing to wait for.
+    #[test]
+    fn a_command_that_read_no_key_ends_with_nothing_to_wait_for() {
+        let hung = HungRead::new("");
+        hung.stores.read(&local()).unwrap();
+        assert!(hung.stores.accounts.reads.tracker().is_empty());
+        assert_eq!(hung.stores.end(), Ok(()));
+        assert!(!hung.stores.state.join("children").exists());
     }
 
     #[test]

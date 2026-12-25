@@ -257,3 +257,116 @@ fn an_advisory_does_not_wait_and_the_tick_says_so() {
     assert_eq!(past["waiting"], json!([]));
     assert_eq!(own(&world), [""; 0]);
 }
+
+/// Takes what waits of `repository` at `now` on the host `vega`, whose
+/// tick closes and sends nothing of the drive.
+fn take(world: &World, repository: &str, now: &str) -> std::process::Output {
+    let vega = world.path("vega.toml");
+    std::fs::write(&vega, "host = \"vega\"\n").unwrap();
+    world.millpond_with(
+        &["updates", "--take", repository],
+        now,
+        "",
+        &[("MILLPOND_CONFIG", Some(vega.to_str().unwrap()))],
+    )
+}
+
+/// Takes what waits of `~/Code/web` at `now`, and gives the act's answer.
+fn taken(world: &World, now: &str) -> Value {
+    let output = take(world, "~/Code/web", now);
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// One act on another host commits one event and asks flume nothing, the
+/// next tick of the policy's host sends each update that waited, and no
+/// signal of the source `millpond` waits for a move (update-limit, "Taken
+/// on another computer").
+#[test]
+fn one_act_starts_all_that_waits() {
+    let world = three_wait();
+    let before = world.events().len();
+    let waited = [
+        "web-bumps-20261219T100200Z",
+        "web-bumps-20261219T100300Z",
+        "web-bumps-20261219T100400Z",
+    ];
+    let act = taken(&world, "2026-12-19T10:10:00Z");
+    assert_eq!(act["starts"], json!(waited), "{act}");
+    assert_eq!(launches(&world), 2);
+    let acts = world.acts();
+    assert_eq!(acts.len(), before + 1);
+    let (name, args) = acts.last().unwrap();
+    assert_eq!(name, "v5.CaptureTaken");
+    assert_eq!(args["host"], "vega");
+    assert_eq!(
+        args["key"],
+        LINE.replace("updates/waits/", "updates/taken/")
+    );
+    let tick = tick(&world, "2026-12-19T10:10:30Z");
+    assert_eq!(sent(&tick), waited);
+    assert_eq!(tick["waiting"], json!([]));
+    assert_eq!(launches(&world), 5);
+    let status = world.json(&["status"], "2026-12-19T10:11:00Z", "");
+    assert_eq!(status["unmoved"].get("millpond"), None, "{status}");
+}
+
+/// Four updates are taken on the next day and a fifth closes after that:
+/// all five are sent, and the day's count is 1 (update-limit, "Taken the next
+/// day").
+#[test]
+fn what_a_person_takes_counts_for_nothing() {
+    let world = three_wait();
+    land(&world, "npm/vite", "8.0.0", None, "2026-12-20T09:00:00Z");
+    assert_eq!(sent(&tick(&world, "2026-12-20T09:00:30Z")), [""; 0]);
+    let act = taken(&world, "2026-12-20T09:01:00Z");
+    assert_eq!(act["starts"].as_array().unwrap().len(), 4, "{act}");
+    land(&world, "npm/astro", "6.0.0", None, "2026-12-20T09:02:00Z");
+    let tick = tick(&world, "2026-12-20T09:02:30Z");
+    assert_eq!(sent(&tick).len(), 5, "{tick}");
+    let listed = world.json(&["updates", "--json"], "2026-12-20T09:03:00Z", "");
+    assert_eq!(
+        listed,
+        json!({"drive": "local", "updates_a_day": 2, "repositories": [{
+            "repository": "~/Code/web",
+            "started_today": 1,
+            "line": null,
+            "since": null,
+            "waiting": [],
+            "taken": [],
+        }]})
+    );
+}
+
+/// The act on the day of the number leaves the day's count at the number:
+/// the next update waits on a second line (update-limit, "More on the day of
+/// the act").
+#[test]
+fn a_second_line_opens_on_the_day_of_the_act() {
+    let world = three_wait();
+    taken(&world, "2026-12-19T10:10:00Z");
+    land(&world, "npm/vite", "8.0.0", None, "2026-12-19T10:11:00Z");
+    let tick = tick(&world, "2026-12-19T10:11:30Z");
+    assert_eq!(sent(&tick).len(), 3, "{tick}");
+    let second = "updates/waits/20261219T101130Z/web-bumps-20261219T101100Z";
+    assert_eq!(
+        tick["waiting"],
+        json!([{"repository": "~/Code/web", "line": second, "updates": 1}])
+    );
+    let act = LINE.replace("updates/waits/", "updates/taken/");
+    assert_eq!(own(&world), [LINE, &act, second]);
+}
+
+/// A take of a repository with no open line exits 1, says so and commits
+/// nothing (update-limit, "Nothing waits").
+#[test]
+fn a_take_of_nothing_exits_1() {
+    let world = three_wait();
+    let events = world.events();
+    let output = take(&world, "~/Code/api", "2026-12-19T10:10:00Z");
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("no update of `~/Code/api` waits"), "{said}");
+    assert_eq!(world.events(), events);
+}

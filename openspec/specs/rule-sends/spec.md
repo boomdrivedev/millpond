@@ -43,8 +43,7 @@ the item's record and its brief (130, 131; weir 129).
 A closed item with a brief and no send, of a rule that names a place kind
 and a repository and whose level has a number, SHALL be sent by `flume
 launch --json` with `--kind` the rule's kind, `--name <item>--1`, and
-`--repository` the rule's repository, `~/` read as the home folder (52;
-C.5).
+`--repository` the folder of the rule's repository (52; C.5).
 
 #### Scenario: The family's item launched
 
@@ -53,29 +52,31 @@ C.5).
 
 ### Requirement: What the launch carries
 
-The launch SHALL carry the item's brief by `--brief-file`, each signal's
-stated facts in event-time order by `--params-file`, the number the
-settings give the rule's level by `--priority`, and by `--mark` the inbox,
-the item, the send's number and `rule:<name>` (51, 131; C.5).
+The launch SHALL carry the brief of the signals that it starts on by
+`--brief-file`, each such signal's stated facts in event-time order by
+`--params-file`, the number the settings give the rule's level by
+`--priority`, and by `--mark` the inbox, the item, the send's number,
+`rule:<name>` and, last, the repository as written (51, 131; C.5). A rule that names its repository starts on
+every signal of the item.
 
 #### Scenario: The parameters and the mark
 
 - **WHEN** the item `family-20261119T101000Z` holds sluice 0.97.0's signal and then flume 0.30.0's
-- **THEN** the parameters file lists sluice's facts, identity, version `0.97.0` and pin `0.95.1`, then flume's, the priority is 20, the number `[priorities]` gives `normal`, and the mark names the item and `rule:family`
+- **THEN** the parameters file lists sluice's facts, identity, version `0.97.0` and pin `0.95.1`, then flume's, the priority is 20, the number `[priorities]` gives `normal`, and the mark names the item, `rule:family` and the rule's repository
 
-### Requirement: One send per item, recorded after the launch
+### Requirement: One send per item and repository, recorded after the launch
 
 A send SHALL be recorded on the item, as the target
 `place:<kind>:<name>:<repository>`, in one `ItemSent`, only after flume
 launched the place, the store shut while flume launches; a launch flume
 refuses SHALL be named in the tick's errors and record nothing; and an
-item that holds a send SHALL never be sent again, a later send of it in
-the store's order being passed over (53, 115).
+item SHALL never be sent twice to one repository, a later send of it
+there in the store's order being passed over (53, 115).
 
 #### Scenario: A second tick
 
 - **WHEN** the item was sent and the next tick runs
-- **THEN** nothing is sent, flume was called once, the store holds one `ItemSent`, and the item is listed as sent with its send open
+- **THEN** nothing is sent, flume was asked for one launch, the store holds one `ItemSent`, and the item is listed as sent with its send open
 
 ### Requirement: The landing read from sluice's record, once
 
@@ -119,13 +120,169 @@ and sluice's words among its errors (117).
 - **WHEN** sluice cannot read main's record and no bolt's record shows the place's landing
 - **THEN** the tick writes no landing and its errors give sluice's words for main; once the bolt's record shows the landing, the next tick writes it with no error
 
-### Requirement: An item of a rule whose kind names no repository is not sent
+### Requirement: A rule that names no repository starts its work in each one
 
 A closed item of a rule that names a place kind and no repository SHALL
-not be sent: the tick SHALL ask flume nothing for it and record no send,
-and the item SHALL stay closed with no send.
+be sent once to each repository that `offered_to` of its signals'
+captures names, in the order of their event times and then as stated. A
+place SHALL be named `<item>--<n>`, n the number of its start, and its
+target SHALL name the repository as stated
+(`a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases`).
 
-#### Scenario: A rule of kind update that names no repository
+#### Scenario: A version that three repositories use
 
-- **WHEN** the policy's host ticks after the window of the rule `acme-patches`, of kind `update` and no repository, has closed its item
-- **THEN** flume is asked nothing, the store holds no `ItemSent`, and `millpond items` lists the item closed with no send
+- **WHEN** `lodash` 4.17.21, offered to `acme/web`, `acme/api` and `acme/docs`, joins the item `acme-patches-20261224T101000Z` of a rule of kind `update` with no repository, and the policy's host ticks after its window
+- **THEN** flume launches one `update` in each of the three, named with `--1`, `--2` and `--3`, and the store holds three `ItemSent`
+
+#### Scenario: The same version read again
+
+- **WHEN** the adapter offers `lodash` 4.17.21 again, and the next tick runs
+- **THEN** the capture is held, flume is asked for no launch, and the store holds no new event
+
+### Requirement: Each place holds only the versions offered to its repository
+
+The launch in a repository that a version's facts name SHALL carry the
+excerpts and the facts of the item's versions offered to that repository,
+and of no other, in the order of their event times
+(`a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases`).
+
+#### Scenario: Two versions of one window
+
+- **WHEN** an item holds `lodash` 4.17.21, offered to `acme/web` and `acme/api`, and then `zod` 3.23.10, offered to `acme/web`
+- **THEN** the place in `acme/web` holds the words and the facts of both, and the place in `acme/api` those of `lodash` alone
+
+### Requirement: A repository that cannot start holds up no other
+
+Where flume refuses the launch in one repository or has no clone of it,
+the tick SHALL name the repository and why in its errors, record no send
+there, and go on with the item's other repositories. The next tick SHALL
+try that repository again.
+
+#### Scenario: One launch refused
+
+- **WHEN** flume refuses the launch in `acme/api`, the second of three, and takes it at the next tick
+- **THEN** the first tick sends to `acme/web` and `acme/docs` and names `acme/api` in its errors, and the second sends to `acme/api` alone, named with `--2`
+
+### Requirement: A start takes its number as it is launched
+
+A start SHALL take, as it is launched, the lowest number that no recorded
+send of the item holds, no place that flume holds for the item, and no
+start of the item that the tick already asked flume for. The write of a
+send SHALL be refused where the item holds a send of that number or to
+that repository.
+
+#### Scenario: A version that comes to stand before the close
+
+- **WHEN** `lodash` 4.17.21, offered to `acme/web` and `acme/api`, was sent to `acme/web` as `--1`, the place `--2` was made in `acme/api` and its send not recorded, and another host's take of `zod` 3.23.10 of an earlier time, offered to `acme/docs`, then comes to stand before the item's close
+- **THEN** the next tick records the place in `acme/api` with the number 2 and launches one in `acme/docs` named with `--3`, and each of the three repositories has one place
+
+#### Scenario: Two places of one number
+
+- **WHEN** the item holds the send 1 to `acme/web`, and flume holds a place of the item in `acme/docs` that is named with `--1` and that no send names
+- **THEN** the next tick records the send 2 to `acme/docs`, whose target names that place, launches nothing there, and says no error, and the tick after it records nothing
+
+### Requirement: A start that was cut off is found and not made again
+
+Before a tick launches a place for an item, it SHALL ask flume for the
+places that it holds, the tidied ones among them. It SHALL record the send
+of each place of the item in a repository that the item holds no send to,
+launch nothing there, and then ask again what the item owes.
+
+#### Scenario: A restart in the middle
+
+- **WHEN** millpond is ended after flume made the second of three places and before its send was recorded, and then ticks again
+- **THEN** the second place's send is recorded, flume is asked to launch the third alone, and across both ticks flume made one place in each repository
+
+#### Scenario: flume makes the place and answers with an error
+
+- **WHEN** flume makes the place `--2` in `acme/api`, the second of three, and answers its launch with an error
+- **THEN** the tick names the error, sends to `acme/docs` as `--3`, and the next tick records the place in `acme/api` and launches nothing
+
+### Requirement: A place is known by its item and its repository
+
+A place named for the item, whatever its number, whose mark is of the drive
+and the item, SHALL be the item's place in the repository that its mark
+names. Where a stopped tick left it with no send, the next tick that can
+start work of that item on this host SHALL record its send, for that
+repository alone. A start whose repository has no folder here does not
+count. Until one can be made, millpond does not know the place, and `flume
+list` shows it.
+
+#### Scenario: A rule whose repository changed before the record
+
+- **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule
+- **THEN** the next tick records the send to `acme/web`, and no tick launches a place in `acme/api` for the item
+
+#### Scenario: A rule whose new repository has no clone here
+
+- **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule, of which this host has no clone
+- **THEN** the next tick gives the error of the missing clone of `acme/api` alone and records nothing, the first tick after that clone stands records the send to `acme/web` and launches nothing in `acme/api`, and the tick after it does nothing
+
+#### Scenario: A rule that leaves nothing to start
+
+- **WHEN** millpond is ended after flume made the item's place and before its send was recorded, and the item's rule is then a person's turn
+- **THEN** no tick asks flume for its places or records a send of the item, and `flume list` shows the place
+
+### Requirement: Nothing is launched while flume's places are not known
+
+Where flume does not list its places, the tick SHALL launch nothing. Where
+it does not give the mark of a place that is named for an item, the tick
+SHALL launch nothing of that item. The tick's errors SHALL say so.
+
+#### Scenario: flume does not answer
+
+- **WHEN** flume fails to list its places
+- **THEN** the tick launches nothing, its errors give flume's words, and the next tick starts the work
+
+#### Scenario: A place whose mark flume does not give
+
+- **WHEN** flume lists a place that is named for the item and fails to give its status
+- **THEN** the tick launches nothing of the item and its errors name the place, and the next tick that reads the status starts the work
+
+### Requirement: A repository's address is the host's clone of it
+
+Where a repository is written `<owner>/<name>`, millpond SHALL take the
+folder that `flume clone <owner>/<name> --json` answers, for a launch and
+for the read of a landing. `~/` SHALL be read as the home folder, and any
+other text as a path. The target SHALL keep the repository as written
+(`flume-hosts-clone-is-the-hosts-one-clone-of-a-repository`).
+
+#### Scenario: No clone on this host
+
+- **WHEN** flume answers no folder for `acme/docs`
+- **THEN** nothing is launched there, and the tick's errors say that this host has no clone of `acme/docs`, read as `<owner>/<name>`, and how a folder is written
+
+### Requirement: Each repository's landing is its own send's
+
+A landing SHALL be recorded under the number of the send whose target
+names the place, whatever the order the sends were recorded in, and SHALL
+leave the item's other sends open (55, 117). It SHALL be laid on the send of
+the target and the time that its records name, so two sends of one number
+each take their own. A tick SHALL write a landing only where the inbox, with
+it laid, holds that send landed.
+
+#### Scenario: The third place lands first
+
+- **WHEN** an item was sent to `acme/web` and `acme/docs` as `--1` and `--3`, then to `acme/api` as `--2`, and sluice's record in `acme/docs` shows its place landed on main as `abc1234`
+- **THEN** the tick writes one `SendLanded` with the number 3, and the sends to `acme/web` and `acme/api` stay open
+
+#### Scenario: Two sends of one number that both landed
+
+- **WHEN** the item holds two sends of the number 1, to `acme/api` and to `acme/web`, and sluice's records show both places landed
+- **THEN** the next tick writes two `SendLanded`, each send shows its own landing, and no later tick writes another
+
+#### Scenario: A landing that the read passed over
+
+- **WHEN** two hosts each sent the item to `acme/web` as 1, the read passed over the second host's send and its landing, and sluice's record shows the place landed
+- **THEN** the next tick writes one `SendLanded` of the send that the item holds, and no later tick writes another
+
+### Requirement: A rule's changed repository starts no old item again
+
+An item that holds a send SHALL be sent on only while its rule names no
+repository and each repository that it was sent to is one that its
+versions are offered to.
+
+#### Scenario: A rule that drops its repository
+
+- **WHEN** an item was sent to `~/Code/web` by its rule, and the settings then leave the repository out of that rule
+- **THEN** no tick sends the item again

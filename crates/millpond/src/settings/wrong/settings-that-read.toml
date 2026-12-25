@@ -1,3 +1,5 @@
+lock_stale = "90m"
+
 [policy]
 host = "deneb"
 

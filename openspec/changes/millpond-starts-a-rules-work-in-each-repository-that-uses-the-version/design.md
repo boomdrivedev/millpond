@@ -235,7 +235,7 @@ item and repository. Whoever joins the two does this:
 
 - `tick.rs`, `send_closed`: go over the `Start`s of `starts::owed` in place of
   `updates::to_send`, the items in the order of `closed_at` and then of name. Call
-  `updates::judge` with the `Start` once `find_start` found none and right before
+  `updates::judge` with the `Start` once `Places::find` found none and right before
   `launch.run`, the one launch of the tick. A start that is found was made already:
   it is recorded and never held.
 - `tick.rs`, `send_closed`: call `Standing::count` with the start's repository for

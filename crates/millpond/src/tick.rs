@@ -309,7 +309,7 @@ fn send_closed(
             name: format!("{name}--{n}"),
             repository: repository.clone(),
             brief: brief.clone(),
-            params: items::params(&inbox, &name),
+            params: items::params(&inbox, &items::by_time(&inbox, &name)),
             priority: *priority,
             mark: format!(
                 "millpond {} {name} send {n} asked by rule:{rule_name}",

@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
+use weir_capture::SignalId;
 use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, MadeBy, Outcome};
 
@@ -100,24 +101,40 @@ pub fn names(inbox: &InboxAt) -> Vec<String> {
         .collect()
 }
 
-/// The stated facts of each of the item's signals' captures, one entry
-/// per signal in the order of their event times: the parameters a rule's
-/// send hands its place, for the kind's stages to read.
-pub fn params(inbox: &InboxAt, item: &str) -> Value {
-    let mut entries: Vec<(Option<Timestamp>, String, Value)> = inbox
+/// The item's signals in the order of their captures' event times, compared
+/// as instants, then of their names, which is the order that weir's close
+/// writes their excerpts in.
+pub fn by_time(inbox: &InboxAt, item: &str) -> Vec<SignalId> {
+    let mut signals: Vec<(Option<Timestamp>, &SignalId)> = inbox
         .item_signals(item)
         .into_iter()
-        .filter_map(|id| {
-            let capture = inbox.capture(&id.key)?;
-            Some((
-                capture.event_at.parse().ok(),
-                id.to_string(),
-                capture.facts.to_json(),
-            ))
-        })
+        .filter_map(|id| Some((inbox.capture(&id.key)?.event_at.parse().ok(), id)))
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    Value::Array(entries.into_iter().map(|(_, _, facts)| facts).collect())
+    signals.sort();
+    signals.into_iter().map(|(_, id)| id.clone()).collect()
+}
+
+/// The stated facts of each of `signals`' captures, one entry per signal in
+/// the order given: the parameters that a rule's send hands its place, for
+/// the kind's stages to read.
+pub fn params(inbox: &InboxAt, signals: &[SignalId]) -> Value {
+    Value::Array(
+        signals
+            .iter()
+            .filter_map(|id| Some(inbox.capture(&id.key)?.facts.to_json()))
+            .collect(),
+    )
+}
+
+/// The excerpts of `signals` in the order given, each after a blank line from
+/// the one before, as weir's close joins those of an item: the brief that a
+/// rule's send hands its place.
+pub fn excerpts(inbox: &InboxAt, signals: &[SignalId]) -> String {
+    signals
+        .iter()
+        .filter_map(|id| Some(inbox.signal(id)?.excerpt.as_str()))
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// The item `name` as a listing gives it: its rule and priority, whether

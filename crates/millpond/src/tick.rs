@@ -347,6 +347,11 @@ fn send_closed(
         let target = launch.target();
         let at = clock::now();
         let sent_at = clock::stamp_of(at);
+        // The place has started, so it counts in this tick even where the
+        // store refuses its send; the next tick asks flume for it again.
+        if counted {
+            standing.count(send.repository, at);
+        }
         let act = Act::Send {
             item: name.clone(),
             send: n,
@@ -372,9 +377,6 @@ fn send_closed(
         });
         match written {
             Ok(()) => {
-                if counted {
-                    standing.count(send.repository, at);
-                }
                 let mut entry = json!({
                     "item": name,
                     "target": target,

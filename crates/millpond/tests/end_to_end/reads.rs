@@ -1,5 +1,5 @@
-//! The three reads, `status`, `items` and `settings` without `--set`,
-//! through the binary: a drive that the host does not keep is refused with
+//! The four reads, `status`, `items`, `updates` without `--take` and
+//! `settings` without `--set`, through the binary: a drive that the host does not keep is refused with
 //! the list of the host's drives, and no read makes a store or a folder
 //! (every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml).
 
@@ -12,8 +12,8 @@ const NOW: &str = "2026-12-22T12:00:00Z";
 /// millpond's state folder in a world.
 const STATE: &str = "home/state/millpond";
 
-/// The three reads.
-const READS: [&str; 3] = ["status", "items", "settings"];
+/// The four reads.
+const READS: [&str; 4] = ["status", "items", "updates", "settings"];
 
 /// Lands sluice 0.97.0's release to the drive `drive` of `world`.
 fn land(world: &World, drive: &str) {
@@ -65,9 +65,9 @@ fn a_read_of_an_unknown_name_leaves_the_state_folder_as_it_was() {
 fn a_listed_drive_with_no_store_reads_as_empty() {
     let world = World::new("");
     world.attach("acc-a", &[("d1", Some("work"))]);
-    let [status, items, settings] =
+    let [status, items, updates, settings] =
         READS.map(|read| world.json(&[read, "--drive", "d1", "--json"], NOW, ""));
-    for answer in [&status, &items, &settings] {
+    for answer in [&status, &items, &updates, &settings] {
         assert_eq!(answer["drive"], "d1", "{answer}");
     }
     assert_eq!(status["unmoved"], json!({}));
@@ -79,6 +79,7 @@ fn a_listed_drive_with_no_store_reads_as_empty() {
     );
     assert_eq!(items["items"], json!([]));
     assert_eq!(items["new_intents"], json!([]));
+    assert_eq!(updates["repositories"], json!([]));
     assert_eq!(settings.get("recorded"), Some(&json!(null)), "{settings}");
     assert!(!world.path(STATE).exists(), "a read made the state folder");
 }
@@ -139,6 +140,11 @@ fn an_unknown_name_with_a_space_is_refused_with_the_hosts_drives() {
         refused(&[read], &[("MILLPOND_DRIVE", Some("my drive"))], list);
     }
     refused(&["land", "--drive", "my drive"], &[], "is not a drive's id");
+    refused(
+        &["updates", "--take", "~/Code/web", "--drive", "my drive"],
+        &[],
+        "is not a drive's id",
+    );
     assert!(
         !world.path(STATE).exists(),
         "a command made the state folder"

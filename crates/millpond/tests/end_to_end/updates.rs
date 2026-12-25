@@ -370,3 +370,172 @@ fn a_take_of_nothing_exits_1() {
     assert!(said.contains("no update of `~/Code/api` waits"), "{said}");
     assert_eq!(world.events(), events);
 }
+
+/// The settings of a drive whose rules each update `~/Code/web`, one for
+/// each package of `packages`, named `<package>-bumps`, at `number` updates
+/// in a day.
+fn a_rule_each(number: u64, packages: &[&str]) -> String {
+    let mut settings = format!(
+        "updates_a_day = {number}\n\n[policy]\nhost = \"{HOST}\"\n\n[priorities]\nnormal = 20\n"
+    );
+    for package in packages {
+        settings.push_str(&format!(
+            r#"
+[[rules]]
+name = "{package}-bumps"
+when = {{ fact = "identity", is = "pkg:npm/{package}" }}
+kind = "update"
+repository = "~/Code/web"
+priority = "normal"
+"#
+        ));
+    }
+    settings
+}
+
+/// A world of the settings `settings`, with the folder of `~/Code/web`.
+fn world_of(settings: &str) -> World {
+    let world = World::new(settings);
+    std::fs::create_dir_all(world.path("home/Code/web")).unwrap();
+    world
+}
+
+/// Has the fake flume run `first`, a line of sh, at the end of its first
+/// launch alone.
+fn at_the_first_launch(world: &World, first: &str) {
+    let flume = std::fs::read_to_string(world.path("fake/flume")).unwrap();
+    world.script(
+        "fake/flume",
+        &format!("{flume}if mkdir \"$FAKE_OUT/first\" 2>/dev/null; then {first}; fi\n"),
+    );
+}
+
+/// One update short of the number, five more close in one tick: one starts,
+/// four wait, and one line opens. The next day's first tick starts none of
+/// them (update-limit, "One tick that passes the number").
+#[test]
+fn one_tick_with_many_starts_only_up_to_the_number() {
+    const MORE: [&str; 5] = ["astro", "lodash", "react", "vue", "zod"];
+    let world = world_of(&a_rule_each(3, &[&["one", "two"][..], &MORE[..]].concat()));
+    for (package, now) in [
+        ("npm/one", "2026-12-19T09:00:00Z"),
+        ("npm/two", "2026-12-19T09:01:00Z"),
+    ] {
+        land(&world, package, "1.0.0", None, now);
+        assert_eq!(sent(&tick(&world, now)).len(), 1);
+    }
+    for package in MORE {
+        let package = format!("npm/{package}");
+        land(&world, &package, "1.0.0", None, "2026-12-19T23:59:00Z");
+    }
+    let many = tick(&world, "2026-12-19T23:59:59Z");
+    assert_eq!(many["closed"].as_array().unwrap().len(), 5, "{many}");
+    assert_eq!(sent(&many), ["astro-bumps-20261219T235900Z"]);
+    let line = "updates/waits/20261219T235959Z/lodash-bumps-20261219T235900Z";
+    let waiting = json!([{"repository": "~/Code/web", "line": line, "updates": 4}]);
+    assert_eq!(many["waiting"], waiting);
+    assert_eq!(own(&world), [line]);
+    let next = tick(&world, "2026-12-20T00:00:00Z");
+    assert_eq!(
+        (sent(&next).len(), &next["waiting"]),
+        (0, &waiting),
+        "{next}"
+    );
+    assert_eq!(launches(&world), 3);
+}
+
+/// With no line open, the number is a new one from the first second of the
+/// next day by UTC.
+#[test]
+fn the_days_turn_by_utc_counts_from_none() {
+    let world = world(1);
+    for (package, now) in [
+        ("npm/react", "2026-12-19T23:59:59Z"),
+        ("npm/vue", "2026-12-20T00:00:00Z"),
+    ] {
+        land(&world, package, "1.0.0", None, now);
+        assert_eq!(sent(&tick(&world, now)).len(), 1, "{package}");
+    }
+}
+
+/// A tick that ends between flume's launch and the commit of its send: the
+/// next tick asks flume for the same place again before any update that
+/// closed later, whatever its name, so no second place takes its turn
+/// (update-limit, "A stop between the launch and its send").
+#[test]
+fn a_launch_whose_send_was_not_recorded_goes_first() {
+    let world = world_of(&a_rule_each(1, &["zod", "astro"]));
+    at_the_first_launch(&world, "kill -9 $PPID");
+    land(&world, "npm/zod", "4.2.0", None, "2026-12-19T10:00:00Z");
+    let stopped = world.millpond(&["tick"], "2026-12-19T10:00:30Z", "");
+    assert!(!stopped.status.success());
+    assert_eq!(launches(&world), 1);
+    assert!(!world.events().iter().any(|name| name == "v1.ItemSent"));
+    land(&world, "npm/astro", "6.0.0", None, "2026-12-19T10:01:00Z");
+    let next = tick(&world, "2026-12-19T10:01:30Z");
+    assert_eq!(sent(&next), ["zod-bumps-20261219T100000Z"]);
+    assert_eq!(next["waiting"][0]["updates"], 1, "{next}");
+    let calls = world.out("flume/calls").unwrap();
+    assert!(!calls.contains("astro-bumps"), "{calls}");
+}
+
+/// A launch whose send the store refuses has started a place, so it counts
+/// for the rest of its tick (update-limit, "A send that the store refuses").
+#[test]
+fn a_launch_whose_send_is_refused_counts_in_its_tick() {
+    let world = world_of(&a_rule_each(1, &["astro", "zod"]));
+    let stores = world.path("home/state/millpond/stores");
+    at_the_first_launch(
+        &world,
+        &format!("mv '{0}' '{0}.kept'; : > '{0}'", stores.display()),
+    );
+    for package in ["npm/astro", "npm/zod"] {
+        land(&world, package, "1.0.0", None, "2026-12-19T10:00:00Z");
+    }
+    world.millpond(&["tick"], "2026-12-19T10:00:30Z", "");
+    assert_eq!(launches(&world), 1);
+    std::fs::remove_file(&stores).unwrap();
+    std::fs::rename(stores.with_extension("kept"), &stores).unwrap();
+    let next = tick(&world, "2026-12-19T10:01:30Z");
+    assert_eq!(sent(&next), ["astro-bumps-20261219T100000Z"]);
+    assert_eq!(next["waiting"][0]["updates"], 1, "{next}");
+}
+
+/// An update that closes between the listing and the act is in the act. One
+/// that an act named, and one that waited, whose rule is gone by the next
+/// tick start nothing and stay in the inbox; once the rule is back the first
+/// starts, and the day's count decides of the other (update-limit, "A rule
+/// removed after the act").
+#[test]
+fn no_update_is_lost_around_an_act() {
+    let world = world_of(&a_rule_each(0, &["react", "vue", "zod"]));
+    land(&world, "npm/react", "1.0.0", None, "2026-12-19T10:00:00Z");
+    tick(&world, "2026-12-19T10:00:30Z");
+    let listed = world.json(&["updates", "--json"], "2026-12-19T10:01:00Z", "");
+    assert_eq!(
+        listed["repositories"][0]["waiting"][0]["item"],
+        "react-bumps-20261219T100000Z"
+    );
+    land(&world, "npm/vue", "1.0.0", None, "2026-12-19T10:02:00Z");
+    tick(&world, "2026-12-19T10:02:30Z");
+    let act = taken(&world, "2026-12-19T10:03:00Z");
+    let named = ["react-bumps-20261219T100000Z", "vue-bumps-20261219T100200Z"];
+    assert_eq!(act["starts"], json!(named));
+    land(&world, "npm/zod", "1.0.0", None, "2026-12-19T10:04:00Z");
+    world.set_settings(&a_rule_each(0, &["react", "zod"]));
+    let without = tick(&world, "2026-12-19T10:04:30Z");
+    assert_eq!(sent(&without), [named[0]]);
+    assert_eq!(without["waiting"][0]["updates"], 1, "{without}");
+    let items = world.json(&["items"], "2026-12-19T10:05:00Z", "");
+    let vue = items["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["item"] == named[1])
+        .unwrap();
+    assert_eq!(vue["state"], "proposed");
+    world.set_settings(&a_rule_each(0, &["react", "vue", "zod"]));
+    let back = tick(&world, "2026-12-19T10:06:30Z");
+    assert_eq!(sent(&back), [named[1]]);
+    assert_eq!(back["waiting"][0]["updates"], 1, "{back}");
+}

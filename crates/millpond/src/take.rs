@@ -29,8 +29,13 @@ pub const OWN: &str = "updates";
 
 /// Whether `key` is millpond's own, which no adapter, no caller of the
 /// intake and no import writes, so no source says that an update was taken.
+/// The case of its letters says nothing: a disk that folds case keeps each
+/// spelling as one folder of the bank. The capitals are compared, since such
+/// a disk folds each letter of one capital, `s` and `\u{17f}` among them.
 pub fn is_own(key: &str) -> bool {
-    key.split('/').next() == Some(OWN)
+    key.split('/')
+        .next()
+        .is_some_and(|first| first.to_uppercase() == OWN.to_uppercase())
 }
 
 /// Why a capture under `key`, millpond's own, is refused from any other
@@ -692,6 +697,29 @@ priority = "low"
         assert_eq!((again.held, again.refused.len()), (0, 1), "{again:?}");
         assert!(banked.exists(), "a refused line removed what was banked");
         assert_eq!(scratch.events(), ["v5.CaptureTaken", "v5.CaptureTaken"]);
+    }
+
+    /// A key under `updates` is millpond's own in any case of its letters,
+    /// since a disk that folds case keeps `Updates/` and `updates/` as one
+    /// folder of the bank, and `\u{17f}` as an `s` (intake, "Another case of
+    /// letters").
+    #[test]
+    fn a_key_under_updates_in_any_case_is_millponds_own() {
+        for first in ["updates", "Updates", "UPDATES", "uPdAtEs", "update\u{17f}"] {
+            assert!(is_own(&format!("{first}/taken/x")), "{first}");
+        }
+        for first in ["update", "updates-of", "release"] {
+            assert!(!is_own(&format!("{first}/updates/x")), "{first}");
+        }
+        let scratch = Scratch::new();
+        let inbox = inbox(&scratch);
+        let mut offered: Value = serde_json::from_str(&line("sluice", "0.97.0")).unwrap();
+        offered["capture"]["key"] = json!(ACT.replacen("updates", "Updates", 1));
+        let report = taker(&scratch, &inbox)
+            .take_lines(&[offered.to_string()], None, CameIn::Intake)
+            .unwrap();
+        assert_eq!((report.taken.len(), report.refused.len()), (0, 1));
+        assert!(scratch.events().is_empty());
     }
 
     /// An import under `updates` is refused by its line, and the import of

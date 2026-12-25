@@ -20,23 +20,27 @@ use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, MadeBy, Outcome};
 
 use crate::offers::FACT;
+use crate::settings::Settings;
+use crate::starts;
 use crate::store::kept::Kept;
 use crate::store::open::Stores;
+use crate::store::read::Read;
 
 /// `millpond items`: the items of the drive `kept` as [`answer`] gives
 /// them, its store read once and never waited on, and none where this host
 /// keeps no store of it yet.
 pub fn items(stores: &Stores, kept: &Kept) -> Result<Value, String> {
     let read = stores.read_kept(kept)?;
-    Ok(answer(&kept.drive, &read.inbox))
+    Ok(answer(&kept.drive, &read))
 }
 
-/// The drive `drive`, its inbox's [`listing`] and its [`new_intents`].
-pub fn answer(drive: &DriveId, inbox: &InboxAt) -> Value {
+/// The drive `drive`, the [`listing`] of the inbox that `read` holds and
+/// its [`new_intents`].
+pub fn answer(drive: &DriveId, read: &Read) -> Value {
     json!({
         "drive": drive.as_str(),
-        "items": listing(inbox),
-        "new_intents": new_intents(inbox),
+        "items": listing(read),
+        "new_intents": new_intents(&read.inbox),
     })
 }
 
@@ -138,8 +142,10 @@ pub fn excerpts(inbox: &InboxAt, signals: &[SignalId]) -> String {
 }
 
 /// The item `name` as a listing gives it: its rule and priority, whether
-/// closed, its signals, weight, brief and sends with what became of each.
-pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
+/// closed, its signals, weight, brief and sends with what became of each,
+/// and, for a closed item of a rule that names a kind, what is still to come
+/// under `settings`, as [`starts::to_come`] gives it.
+fn item_json(inbox: &InboxAt, settings: Option<&Settings>, name: &str) -> Option<Value> {
     let at = inbox.item(name)?;
     let signals: Vec<String> = inbox
         .item_signals(name)
@@ -177,7 +183,7 @@ pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
             })
         })
         .collect();
-    Some(json!({
+    let mut listed = json!({
         "item": name,
         "rule": at.item.rule,
         "priority": at.item.priority.map(|p| p.as_str()),
@@ -189,13 +195,25 @@ pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
         "weight": weight,
         "brief": at.brief,
         "sends": sends,
-    }))
+    });
+    if let Some(to_come) = settings.and_then(|settings| starts::to_come(inbox, settings, name)) {
+        listed["offered_to"] = json!(to_come.offered_to);
+        listed["owed"] = json!(to_come.owed);
+    }
+    Some(listed)
 }
 
 /// Every item with signals, or made from a conclusion, as a listing gives
 /// it; an item left with no signals is left out, and no other item may
-/// take its name.
-pub fn listing(inbox: &InboxAt) -> Value {
+/// take its name. Settings that are refused start nothing, so they leave out
+/// what is still to come.
+fn listing(read: &Read) -> Value {
+    let inbox = &read.inbox;
+    let recorded = read
+        .settings
+        .as_ref()
+        .map(|recorded| recorded.text.as_str());
+    let settings = Settings::read(recorded).ok();
     Value::Array(
         names(inbox)
             .iter()
@@ -205,7 +223,7 @@ pub fn listing(inbox: &InboxAt) -> Value {
                         .item(name)
                         .is_some_and(|at| matches!(at.item.made_by, MadeBy::Conclusion(_)))
             })
-            .filter_map(|name| item_json(inbox, name))
+            .filter_map(|name| item_json(inbox, settings.as_ref(), name))
             .collect(),
     )
 }

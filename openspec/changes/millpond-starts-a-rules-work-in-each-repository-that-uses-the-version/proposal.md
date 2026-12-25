@@ -24,6 +24,8 @@ rules ask for never runs.
   the place runs in.
 - A repository named `<owner>/<name>` is found by asking flume for the host's
   clone of it.
+- `millpond items` says where a closed item still starts work: `offered_to`, each
+  repository that its versions name, and `owed`, each where the next tick starts.
 - A rule with no window makes an item for each version, so two versions that
   come in one run are two updates.
 - A version that no repository uses starts nothing. It stays in the Inbox with
@@ -57,6 +59,7 @@ None.
   host's clone.
 - `drive-store`: the read keeps one send of an item for each repository, where
   it kept one for each item.
+- `command-line`: `millpond items` gives `offered_to` and `owed` of a closed item.
 - `keeper-policy`: a rule with no window makes an item for each version, and a
   version offered to no repository moves nothing.
 

@@ -250,8 +250,21 @@ both moves. The one place then holds both versions, and loses neither.
 
 `sent` has an entry for each repository, as today for each item. `errors` names the
 item and the repository: `acme-patches-20261224T101000Z in acme/docs: this host has
-no clone of acme/docs`. `millpond items` lists each send with its target and its
-outcome, which needs no change.
+no clone of acme/docs`.
+
+`millpond items` lists each send with its target and its outcome. For a closed item
+of a rule that names a kind it also gives what is still to come, by
+`starts::to_come`:
+
+- `offered_to`: each repository that the item's versions name, read from their facts
+  whatever the rule says now.
+- `owed`: each repository where the next tick starts work, by `starts::owed`, the
+  tick's own function, and none where the settings hand the items to a planner.
+
+A repository in the first with neither a send nor a place in `owed` was left out by
+its rule. The tick reports no error for it, since a person changed the rule. A place
+that was made and not yet recorded is still in `owed`: only flume knows of it, and a
+read asks flume nothing.
 
 ### 8. The other planned changes
 
@@ -262,7 +275,8 @@ the tick that a timer starts each minute. So it can be built first. That plan's
 design 12 expects this change to use its read of triggers and to name the row that
 marks work as started. The row is `v1.ItemSent`, one for each repository, and
 nothing else is needed, since a tick starts work from the inbox's rows alone. Its
-function of what is due asks `starts::owed` for its reason of a closed item to send.
+function of what is due asks `starts::owed` for its reason of a closed item to send,
+as `millpond items` does.
 
 **The most updates in a day**
 (`a-repository-takes-at-most-fifty-updates-a-day-by-itself`, built and read at
@@ -334,7 +348,8 @@ rule with a kind and no repository.
 
 Where a drive has such a rule today, its closed items with no send start at the
 first tick of the new build, each version that waited in each repository that it
-was offered to. `millpond items` lists them before: `closed_at` with no `sends`. A
+was offered to. `millpond items` lists them before, with their repositories in
+`owed`, and the site's page and the README say so to a user. A
 version that a newer one has passed ends by itself with nothing to do.
 
 The policy's host takes the new build first. To go back, the older build reads the

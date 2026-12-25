@@ -618,3 +618,43 @@ fn a_place_of_an_unknown_mark_holds_its_item() {
     assert_eq!(second["errors"], json!([]), "{second}");
     assert_eq!(sends(&world), three_sends());
 }
+
+/// The `offered_to` and the `owed` that `millpond items` gives the item.
+fn to_come(world: &World) -> (Value, Value) {
+    let items = world.json(&["items"], THIRD_TICK, "");
+    let item = &items["items"][0];
+    assert_eq!(item["item"], ITEM, "{items}");
+    (item["offered_to"].clone(), item["owed"].clone())
+}
+
+/// command-line, "What a closed item still starts".
+#[test]
+fn items_say_where_the_next_tick_starts_work() {
+    let world = landed();
+    assert_eq!(to_come(&world), (Value::Null, Value::Null), "an open item");
+    world.flume_fails_to_list();
+    tick(&world, FIRST_TICK);
+    assert_eq!(to_come(&world), (json!(THREE), json!(THREE)));
+    world.flume_refuses("acme/api", true);
+    tick(&world, SECOND_TICK);
+    assert_eq!(to_come(&world), (json!(THREE), json!(["acme/api"])));
+    // The rule leaves api out, which a person chose: no tick says an error,
+    // and the listing shows it with neither a send nor a place in `owed`.
+    world.set_settings(&settings(Some("acme/web")));
+    let third = tick(&world, THIRD_TICK);
+    assert_eq!(third["errors"], json!([]), "{third}");
+    assert_eq!(third["sent"], json!([]));
+    assert_eq!(to_come(&world), (json!(THREE), json!([])));
+}
+
+/// An inbox whose items go to a planner starts none, so none is owed.
+#[test]
+fn items_that_go_to_a_planner_are_owed_no_start() {
+    let world = landed();
+    let planner = format!("items = \"planner\"\n{}", settings(None));
+    world.set_settings(&planner);
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(first["closed"], json!([ITEM]));
+    assert_eq!(first["sent"], json!([]));
+    assert_eq!(to_come(&world), (json!(THREE), json!([])));
+}

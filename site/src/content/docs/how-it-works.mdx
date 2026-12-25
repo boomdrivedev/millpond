@@ -326,6 +326,22 @@ A version read twice starts nothing the second time, and neither does a
 restart. Before a tick starts a place, it asks flume whether that place
 was made already. If it was, the tick records it and starts no other.
 
+The first tick starts the work of every closed item that was never sent,
+one place in each repository. That holds for items that closed before
+your millpond could start this work too. `millpond items` lists them
+beforehand, so you can read what a tick is about to start:
+
+```json
+{"item": "acme-patches-20261224T101000Z", "closed_at": "2026-12-24T10:10:30Z", "sends": [], "offered_to": ["acme/web", "acme/api"], "owed": ["acme/web", "acme/api"]}
+```
+
+`offered_to` holds each repository that the item's versions name. `owed`
+holds each repository where the next tick starts work. Both are there once
+an item of a rule with a `kind` has closed. A repository that is in
+`offered_to`, but has no send and isn't in `owed`, was left out by the
+rule, such as after you gave the rule another `repository`. The tick
+reports no error for it.
+
 An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a
 chore or a unit. Planning across items is crew's, and Boomdrive's later,

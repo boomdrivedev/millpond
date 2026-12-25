@@ -14,8 +14,63 @@ use weir_signals::InboxAt;
 
 use crate::items;
 use crate::send::{self, Place};
-use crate::settings::Keeper;
+use crate::settings::{ItemsGo, Keeper, Settings};
 use crate::store::read::Read;
+
+/// What is still to come of a closed item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToCome {
+    /// Each repository that the item's versions name, whatever its rule
+    /// says now. One with neither a send nor a place in `owed` was left out
+    /// by the rule.
+    pub offered_to: Vec<String>,
+    /// Each repository where the next tick of the policy's host starts work.
+    pub owed: Vec<String>,
+}
+
+/// What is still to come of `item`, or none where it is open or its rule is
+/// gone or names no place kind.
+pub fn to_come(inbox: &InboxAt, settings: &Settings, item: &str) -> Option<ToCome> {
+    let keeper = settings.keeper.as_ref().ok()?;
+    let at = inbox.item(item)?;
+    at.item.closed_at.as_ref()?;
+    let rule = keeper.rule(at.item.rule.as_deref()?)?;
+    let Outcome::Launch { kind, .. } = &rule.outcome else {
+        return None;
+    };
+    let each = Outcome::Launch {
+        kind: kind.clone(),
+        repository: None,
+    };
+    let owed = match settings.items_go {
+        ItemsGo::Sends => owed(inbox, keeper, item),
+        ItemsGo::Planner => Vec::new(),
+    };
+    let repositories = |to: Vec<(String, Vec<SignalId>)>| to.into_iter().map(|(to, _)| to);
+    Some(ToCome {
+        offered_to: repositories(offered(inbox, &each, item)).collect(),
+        owed: owed.into_iter().map(|start| start.repository).collect(),
+    })
+}
+
+/// Each repository where `outcome` runs for a version of `item`, with the
+/// signals of those versions, in the order of their event times and then as
+/// stated.
+fn offered(inbox: &InboxAt, outcome: &Outcome, item: &str) -> Vec<(String, Vec<SignalId>)> {
+    let mut to: Vec<(String, Vec<SignalId>)> = Vec::new();
+    for signal in items::by_time(inbox, item) {
+        let Some(capture) = inbox.capture(&signal.key) else {
+            continue;
+        };
+        for repository in outcome.repositories(&capture.facts) {
+            match to.iter_mut().find(|(listed, _)| *listed == repository) {
+                Some((_, signals)) => signals.push(signal.clone()),
+                None => to.push((repository, vec![signal.clone()])),
+            }
+        }
+    }
+    to
+}
 
 /// One place to start: the work of one item in one repository. It has no
 /// number: the start takes one only as it is launched, from [`Held`].
@@ -135,7 +190,6 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
         return None;
     };
     let priority = *keeper.priorities.get(&rule.priority?)?;
-    let signals = items::by_time(inbox, item);
     let start = |repository: String, signals: Vec<SignalId>, brief: String| Start {
         item: item.to_string(),
         rule: rule.name.clone(),
@@ -150,20 +204,13 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
         if at.is_sent() {
             return None;
         }
-        return Some(vec![start(repository.clone(), signals, whole.clone())]);
+        return Some(vec![start(
+            repository.clone(),
+            items::by_time(inbox, item),
+            whole.clone(),
+        )]);
     }
-    let mut to: Vec<(String, Vec<SignalId>)> = Vec::new();
-    for signal in signals {
-        let Some(capture) = inbox.capture(&signal.key) else {
-            continue;
-        };
-        for repository in rule.outcome.repositories(&capture.facts) {
-            match to.iter_mut().find(|(listed, _)| *listed == repository) {
-                Some((_, signals)) => signals.push(signal.clone()),
-                None => to.push((repository, vec![signal.clone()])),
-            }
-        }
-    }
+    let to = offered(inbox, &rule.outcome, item);
     let sent: Vec<&str> = at
         .sends
         .iter()

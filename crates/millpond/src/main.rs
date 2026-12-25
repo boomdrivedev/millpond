@@ -83,7 +83,7 @@ enum Command {
         json: bool,
     },
     /// The drive and its inbox's items, with their signals, weight, briefs
-    /// and sends
+    /// and sends, and each repository where a closed item still starts work
     Items {
         #[command(flatten)]
         which: Which,

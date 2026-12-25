@@ -58,17 +58,26 @@ the cloud while an account's `host.toml` names the drive, and the drive
 millpond land --drive family < captures.jsonl   # each capture, one event
 MILLPOND_DRIVE=family millpond status --json     # the drive, its store and its sync
 millpond settings --drive family --set settings.toml
+millpond updates --drive family                  # what each repository started today, and what waits
+millpond updates --drive family --take '~/Code/web'
 ```
 
-`status`, `items` and `settings` without `--set` refuse a drive that the
-host does not keep: one with no store on the host that no `host.toml` of
-the host lists. The refusal lists the host's drives. These reads make no
-store, and a listed drive with no store reads as empty.
+`status`, `items`, `updates` without `--take` and `settings` without
+`--set` refuse a drive that the host does not keep: one with no store on
+the host that no `host.toml` of the host lists. The refusal lists the
+host's drives. These reads make no store, and a listed drive with no
+store reads as empty.
+
+A repository takes at most 50 updates in a day that no person started,
+and each later one waits as one line of the drive's Inbox. `--take`
+starts all that waits of a repository, and a version that answers a
+security advisory never waits.
 
 The settings are the inbox's, recorded whole, and the newest stand:
 
 ```toml
 limit = 4096
+updates_a_day = 50
 
 [adapters.releases]
 host = "deneb"

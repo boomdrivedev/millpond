@@ -39,6 +39,11 @@ folder or not, or the requirement, the page and the comments of `starts::ToCome`
 `send_closed` say that a start with no folder here does not count. A test holds
 whichever it is.
 
+**Design 7 says "its repository is in neither" of a place whose rule changed before
+its record.** `offered_to` is read from the versions' facts whatever the rule says,
+so in the probe above it does hold `acme/web`; `owed` alone does not. The page says
+this rightly. Only the design's words are wrong.
+
 ## Checks
 
 `sluice exec bolt/millpond-acts-as-soon-as-news-comes`, run once, exited 0:
@@ -162,3 +167,49 @@ requirement's last sentence.
 - **Each tick went over every send for every item.** Settled by reading the code:
   `send_closed` passes an item that owes nothing by before `unrecorded` and
   `Held::of`, and `Read::numbers` is kept by item. No time was measured here.
+
+## The mend since `90b47032`, read again
+
+Temporary tests ran through sluice and were then removed. "main" is the read at
+`4ee73b8`: its path, which lays one landing for each item and number as it stands,
+was made again in the test over weir's own read.
+
+**1. What the read does with each shape of a landing.** weir compares a target and a
+time as text, and its read refuses the whole inbox for a landing that names no send.
+
+| the landing | main | now |
+|---|---|---|
+| as millpond writes it, its target a folder `~/Code/web` | laid on its send | the same |
+| written twice | the first laid | the same |
+| its target the same folder in other words | the whole inbox refused | passed over, the send open |
+| its time of another precision, or another offset | the whole inbox refused | passed over, the send open |
+| before its send in the store's order | the whole inbox refused | passed over, the send open |
+| records that are not recutils, or of a later format | the whole inbox refused | passed over, the send open |
+| of another item, or two landings of one send | the whole inbox refused | the same |
+| the send beside it, and an `ItemSent` of that send | the whole inbox refused | the same |
+| the send beside it, and no `ItemSent` of it | both laid | passed over, so the item holds no send |
+
+The last row is the one landing that main lays and this read does not. No millpond
+writes it: `store::write::records` has left out what the head holds since the
+first commit that writes a landing (`47b5c33c`), so a landing's event holds the
+landing alone, and its send has an event of its own. The stores on this host hold no
+event, so no real landing was read.
+
+**2. Another host's landing between the read and the write.** `is_laid` reads the
+store's events again and not those that the write was formed over. So a landing that a
+sync brought before it is seen, and the write is refused: `the send holds a landing`.
+One that comes between `is_laid` and the commit leaves two events, and the read passes
+over the later. In both the send is settled, so no later tick writes again.
+
+**3. The error of a landing that was not written.** Both cases over five ticks write
+what they say, with no error. The refusal needs the store to change under the write.
+The next tick reads the changed store, where the send is settled or is another host's,
+so it does not give that error again. By reading: `lands` and `settle_send` find a send
+by the same text, so no landing is formed for ever that the read then passes over.
+
+**4. An item that owes nothing.** Passed by with nothing lost. `starts::owed` gives a
+start for each item that main's tick launched, and main's tick recorded no found place.
+At `90b47032` flume was asked only where a start was owed, so nothing was recorded for
+such an item there either.
+
+**5. The words.** They say what the code does, but for the two under "Open".

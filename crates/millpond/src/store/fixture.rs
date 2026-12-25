@@ -36,7 +36,7 @@ normal = 20
 
 [[rules]]
 name = "family"
-when = { fact = "identity", contains = "pkg:github/boomdrivedev/" }
+match = { identity = { contains = "pkg:github/boomdrivedev/" } }
 kind = "boomdrive-update"
 repository = "~/Code/boomdrive"
 priority = "normal"

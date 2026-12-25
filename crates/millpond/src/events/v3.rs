@@ -49,7 +49,6 @@ impl ::std::convert::From<::std::string::String> for At {
     Debug
 )]
 #[event(name = "v3.CaptureRead")]
-#[serde(deny_unknown_fields)]
 pub struct CaptureRead {
     pub at: At,
     pub host: Host,
@@ -67,7 +66,6 @@ pub struct CaptureRead {
     Debug
 )]
 #[event(name = "v3.CursorMoved")]
-#[serde(deny_unknown_fields)]
 pub struct CursorMoved {
     pub adapter: Adapter,
     pub at: At,
@@ -137,7 +135,6 @@ impl ::std::convert::From<::std::vec::Vec<RecordsItem>> for Records {
 }
 ///One place's records.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct RecordsItem {
     ///The place's path, under `inbox/`, as weir's layout gives it.
     pub place: ::std::string::String,

@@ -14,6 +14,7 @@ use std::time::Duration;
 use serde::Serialize;
 use toml::{Table, Value};
 use weir_cadence::Schedule;
+use weir_duration::{parse_duration, DurationOptions};
 use weir_policy::{Outcome, People, Policy, Priority};
 
 use crate::events::{v1, Event};
@@ -29,6 +30,13 @@ pub const LIMIT: usize = 8192;
 
 /// How old a lock grows before it is stale, when the settings give none.
 pub const LOCK_STALE: Duration = Duration::from_secs(3600);
+
+/// What `lock_stale` takes: at least one second, since with no time at all
+/// each run would break the lock of another that runs
+/// (a-length-of-time-is-a-whole-number-and-one-unit).
+const LOCK_STALE_FORM: DurationOptions = DurationOptions::new()
+    .min(Duration::from_secs(1))
+    .suggest_seconds();
 
 /// Where an inbox's items go: to the sends millpond makes, or to a planner
 /// that takes them.
@@ -140,11 +148,8 @@ impl Settings {
         };
         let lock_stale = match table.get("lock_stale") {
             None => LOCK_STALE,
-            Some(Value::Integer(n)) if *n > 0 => Duration::from_secs(*n as u64),
-            Some(_) => {
-                return Err(format!(
-                    "{SETTINGS}: `lock_stale` is not a count of seconds"
-                ))
+            Some(value) => {
+                lock_stale(value).map_err(|why| format!("{SETTINGS}: `lock_stale`{why}"))?
             }
         };
         let mut adapters = BTreeMap::new();
@@ -163,6 +168,27 @@ impl Settings {
             adapters,
             keeper: keeper(text, &table),
         })
+    }
+}
+
+/// The length of time that `value`, the settings' `lock_stale`, gives, read
+/// by weir's one reader (a-rule-two-tools-apply-has-one-owner), or why it
+/// gives none and what to write, in words that follow the key's name. A
+/// bare number is refused as its digits, with the same text to write in
+/// quotes.
+fn lock_stale(value: &Value) -> Result<Duration, String> {
+    match value {
+        Value::String(text) => {
+            parse_duration(text, &LOCK_STALE_FORM).map_err(|error| format!(": {error}"))
+        }
+        Value::Integer(number) => match parse_duration(&number.to_string(), &LOCK_STALE_FORM) {
+            Ok(time) => Ok(time),
+            Err(error) => Err(format!(": {error}, in quotes")),
+        },
+        _ => Err(
+            " is not a length of time: write a whole number and one unit in quotes, such as `\"1h\"`"
+                .into(),
+        ),
     }
 }
 
@@ -264,9 +290,10 @@ fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
 }
 
 /// What `settings` holds, as `millpond settings` answers it: the limit,
-/// where items go, the lock's age, each adapter's host and why its
-/// schedule is refused where it is, and the policy's rules and host, or
-/// why it is refused.
+/// where items go, the lock's age as a number of seconds, which its field
+/// names (a-length-of-time-is-a-whole-number-and-one-unit), each adapter's
+/// host and why its schedule is refused where it is, and the policy's rules
+/// and host, or why it is refused.
 pub fn summary(settings: &Settings) -> serde_json::Value {
     let adapters: serde_json::Map<String, serde_json::Value> = settings
         .adapters
@@ -288,7 +315,7 @@ pub fn summary(settings: &Settings) -> serde_json::Value {
     serde_json::json!({
         "limit": settings.limit,
         "items": settings.items_go,
-        "lock_stale": settings.lock_stale.as_secs(),
+        "lock_stale_seconds": settings.lock_stale.as_secs(),
         "adapters": adapters,
         "policy": policy,
     })
@@ -347,8 +374,10 @@ pub fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::Inbox;
     use crate::store::drive::local;
     use crate::store::Scratch;
+    use crate::take::Taker;
 
     /// Each case of `wrong/`, settings given to `millpond settings --set`
     /// with one kind of refusal, or with a refused policy, which is
@@ -419,12 +448,95 @@ mod tests {
     }
 
     #[test]
+    fn a_locks_age_is_answered_in_seconds() {
+        let scratch = Scratch::new();
+        let none = newest(&scratch);
+        assert_eq!(none["settings"]["lock_stale_seconds"], 3600);
+        assert_eq!(none["settings"].get("lock_stale"), None);
+        set(&scratch, "lock_stale = \"90m\"\n", "2026-11-19T09:00:00Z").unwrap();
+        let given = newest(&scratch);
+        assert_eq!(given["settings"]["lock_stale_seconds"], 5400);
+        assert_eq!(given["settings"].get("lock_stale"), None);
+    }
+
+    /// Settings recorded in an old form, as an earlier millpond recorded
+    /// them, are refused as the same text is at a save, and no older ones
+    /// stand in their place, until a person saves new ones
+    /// (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
+    #[test]
+    fn an_old_form_recorded_stands_refused_until_saved_again() {
+        let scratch = Scratch::new();
+        let old = "limit = 2048\nlock_stale = 3600\n";
+        let held = scratch.stores.hold(&local()).unwrap();
+        for (text, at) in [
+            ("limit = 4096\n", "2026-11-19T09:00:00Z"),
+            (old, "2026-11-19T09:05:00Z"),
+        ] {
+            held.commit(Event::SettingsSet(v1::SettingsSet {
+                at: v1::At(at.into()),
+                host: v1::Host("deneb".into()),
+                text: text.into(),
+            }))
+            .unwrap();
+        }
+        held.shut();
+
+        let inbox = Inbox::of(local());
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        let refused = taker.settings().unwrap_err();
+        assert!(refused.contains("`lock_stale`"), "{refused}");
+        assert!(refused.contains("`3600s`"), "{refused}");
+        let answer = newest(&scratch);
+        assert_eq!(answer["recorded"]["text"], old);
+        assert_eq!(answer["refused"], refused);
+        assert_eq!(answer.get("settings"), None);
+
+        let new = old.replace("3600", "\"3600s\"");
+        let saved = set(&scratch, &new, "2026-11-19T09:10:00Z").unwrap();
+        assert_eq!(saved.get("refused"), None);
+        assert_eq!(newest(&scratch), saved);
+        assert_eq!(saved["recorded"]["text"], new);
+        let settings = taker.settings().unwrap();
+        assert_eq!(settings.limit, 2048);
+        assert_eq!(settings.lock_stale, Duration::from_secs(3600));
+    }
+
+    /// A refused policy is recorded, and the answer says why: a level that
+    /// has no number, and each condition of the old form, with the key to
+    /// change and what to write (every-condition-is-a-match-in-one-form).
+    #[test]
     fn a_refused_policy_is_recorded_and_says_why() {
         let scratch = Scratch::new();
-        let text = "[[rules]]\nname = \"family\"\nwhen = { fact = \"identity\", contains = \"pkg:\" }\nkind = \"update\"\nrepository = \"~/a\"\npriority = \"normal\"\n";
-        let answer = set(&scratch, text, "2026-11-19T09:00:00Z").unwrap();
-        let refused = answer["settings"]["policy"]["refused"].as_str().unwrap();
-        assert!(refused.contains("the policy is refused"), "{refused}");
-        assert_eq!(scratch.events(), ["v1.SettingsSet"]);
+        let conditions: [(&str, &[&str]); 3] = [
+            (
+                "match = { identity = { contains = \"pkg:\" } }",
+                &["`rules[0].priority`", "`[priorities]` gives no number"],
+            ),
+            (
+                "when = { fact = \"level\", is = \"patch\" }",
+                &["`rules[0].when`", "write the condition under `match`"],
+            ),
+            (
+                "match = { fact = \"level\", is = \"patch\" }",
+                &["`rules[0].match.fact`", "`level = \"patch\"`"],
+            ),
+        ];
+        for (n, (condition, words)) in conditions.into_iter().enumerate() {
+            let text = format!(
+                "[[rules]]\nname = \"family\"\n{condition}\nkind = \"update\"\nrepository = \"~/a\"\npriority = \"normal\"\n"
+            );
+            let answer = set(&scratch, &text, &format!("2026-11-19T09:0{n}:00Z")).unwrap();
+            let refused = answer["settings"]["policy"]["refused"].as_str().unwrap();
+            assert!(refused.contains("the policy is refused"), "{refused}");
+            for word in words {
+                assert!(refused.contains(word), "{refused}");
+            }
+            assert_eq!(scratch.events(), vec!["v1.SettingsSet"; n + 1]);
+        }
     }
 }

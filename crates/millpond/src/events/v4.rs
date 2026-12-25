@@ -89,7 +89,6 @@ impl ::std::convert::From<::std::string::String> for Item {
     Debug
 )]
 #[event(name = "v4.ItemHanded")]
-#[serde(deny_unknown_fields)]
 pub struct ItemHanded {
     ///When the item was closed, its record's `closed_at`.
     pub at: At,
@@ -107,7 +106,6 @@ pub struct ItemHanded {
 }
 ///One place of the item's work.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ItemHandedPlacesItem {
     pub brief: Brief,
     pub parameters: Parameters,
@@ -116,7 +114,6 @@ pub struct ItemHandedPlacesItem {
 }
 ///The rule's priority: its level, and the whole number the settings give that level.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct ItemHandedPriority {
     pub level: Level,
     ///The whole number the settings give the level.
@@ -198,7 +195,6 @@ impl ::std::convert::From<::std::vec::Vec<RecordsItem>> for Records {
 }
 ///One place's records.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct RecordsItem {
     ///The place's path, under `inbox/`, as weir's layout gives it.
     pub place: ::std::string::String,

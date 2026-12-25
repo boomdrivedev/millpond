@@ -49,7 +49,7 @@ the store SHALL hold raw material (14 to 16, 19, 82, 103; C.3).
 
 `millpond land` SHALL take capture-contract lines on standard input, with
 `--raw-dir` naming the folder their raw files are in, and print weir's
-report, `weir-report/1`, of what it took, held and refused, keeping no
+report, `weir-report/2`, of what it took, held and refused, keeping no
 cursor and no adapter's status (27, 106; C.1).
 
 #### Scenario: Weir's conformance pack as a host

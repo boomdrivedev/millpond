@@ -305,9 +305,12 @@ pub async fn settle(store: &OpenStore) {
 
 #[cfg(test)]
 mod tests {
+    use std::future::Future;
+    use std::pin::Pin;
     use std::sync::Arc;
 
     use weir_attach::{HostKey, KeyError, KeyName, KeyStore};
+    use weir_resident::children::Halt;
     use weir_resident::kit::{self, Kit, Setup};
 
     use super::*;
@@ -325,8 +328,12 @@ mod tests {
             Ok(())
         }
 
-        fn read(&self, _: &KeyName) -> Result<Option<HostKey>, KeyError> {
-            Ok(None)
+        fn read<'a>(
+            &'a self,
+            _: &'a KeyName,
+            _: &'a Halt,
+        ) -> Pin<Box<dyn Future<Output = Result<Option<HostKey>, KeyError>> + Send + 'a>> {
+            Box::pin(async { Ok(None) })
         }
     }
 
@@ -337,7 +344,7 @@ mod tests {
             kit.state(),
             &local(),
             None,
-            crate::store::SPEAKS_EVERY_VERSION,
+            crate::store::SPEAKS_EVERY_EVENT,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )

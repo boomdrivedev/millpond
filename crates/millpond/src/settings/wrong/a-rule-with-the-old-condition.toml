@@ -1,0 +1,12 @@
+[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "family"
+when = { fact = "level", is = "patch" }
+kind = "boomdrive-update"
+repository = "~/Code/boomdrive"
+priority = "normal"

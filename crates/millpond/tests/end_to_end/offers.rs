@@ -471,7 +471,7 @@ urgent = 50
 
 [[rules]]
 name = "marked"
-when = {{ fact = "new_intent", is = true }}
+match = {{ new_intent = true }}
 kind = "{kind}"
 repository = "{}"
 priority = "normal"

@@ -320,9 +320,10 @@ fi
             .enable_all()
             .build()
             .unwrap();
+        let state = self.path("home/state/millpond");
         let stores = Stores::at(
-            &self.path("home/state/millpond"),
-            Accounts::at(&self.path("home/config/flume")),
+            &state,
+            Accounts::at(&self.path("home/config/flume"), &state),
             runtime.handle().clone(),
         );
         act(&stores)
@@ -430,7 +431,7 @@ urgent = 50
 
 [[rules]]
 name = "family"
-when = {{ fact = "identity", contains = "pkg:github/boomdrivedev/" }}
+match = {{ identity = {{ contains = "pkg:github/boomdrivedev/" }} }}
 kind = "{kind}"
 repository = "{}"
 priority = "normal"

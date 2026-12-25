@@ -68,7 +68,7 @@ fn a_first_tick_asks_from_the_start() {
 
 /// A send answered while millpond speaks versions 1 and 5 of its store, as
 /// every build does: weir refuses its `v2.SendRead`, so the tick's errors
-/// name the send, the store and version 2, nothing is committed or banked,
+/// name the send, the store and the event, nothing is committed or banked,
 /// and the next tick asks from the same position
 /// (each-tool-offers-only-schema-versions-the-cloud-speaks).
 #[test]
@@ -91,7 +91,7 @@ fn a_send_while_version_2_is_unspoken_is_not_read() {
         "Boom's sends: the send of the entry 42 is not read",
         "millpond_local",
         "v2.SendRead",
-        "version 2",
+        "none of the event names that the cloud speaks",
     ] {
         assert!(error.contains(words), "{error}");
     }

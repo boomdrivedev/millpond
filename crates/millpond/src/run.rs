@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use weir_capture::declaration::CAPTURE_CONFIG;
+use weir_capture::declaration::{CAPTURE_CONFIG, CAPTURE_TRIGGER};
 use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
 
 use crate::clock;
@@ -150,12 +150,15 @@ pub fn run(
     fs::write(&config_file, config.to_string()).map_err(|error| error.to_string())?;
     let invocation = declared
         .declaration
-        .invocation(raw.path(), kept.cursor.as_deref());
+        .invocation(raw.path(), kept.cursor.as_deref(), None);
+    // No trigger started the run, so its environment holds no number of
+    // one, whatever millpond's own environment holds.
     let mut command = Command::new(&invocation.args[0]);
     command
         .args(&invocation.args[1..])
         .current_dir(&declared.beside)
         .env(CAPTURE_CONFIG, &config_file)
+        .env_remove(CAPTURE_TRIGGER)
         .stdin(Stdio::null());
     for (secret, value) in &values {
         command.env(secret, value);

@@ -15,7 +15,9 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use livestore_schema::query_builder::OnConflict;
 use livestore_schema::{
@@ -25,19 +27,22 @@ use livestore_schema::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::runtime::Handle;
+use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{
-    AttachmentError, CallLabels, HostDrives, HostKey, KeyError, KeyName, KeyStore, ACCOUNTS,
+    AttachmentError, CallLabels, HostDrives, HostKey, KeyError, KeyName, KeyStore, Runs, ACCOUNTS,
 };
 use weir_resident::check::Spoken;
+use weir_resident::children::{Children, Halt};
 use weir_resident::store::{Build, DriveId, Folders, OpenError, OpenStore, Opening, STORES};
 use weir_resident::sync::{Attached, AttachedTokens};
+use weir_resident::tasks::{StillRunning, Tasks};
 use weir_signals::Place;
 
 use super::drive::LOCAL;
 use super::read::Offered;
-use super::{MAKERS, SPOKEN};
+use super::{MAKERS, SPEAKS};
 use crate::events::{self, v1, v2, v3, v4, v5};
 use crate::host::xdg;
 
@@ -50,6 +55,21 @@ const HOST_CALLS_WORD: &str = "boomdrive";
 
 /// The scheme of the header of each call the host signs to the cloud.
 const HOST_CALLS_SCHEME: &str = "BoomdriveHost";
+
+/// The most children that run at one time. The read of the host's key is
+/// the one child started here, and weir runs it beside this limit.
+const ONE_READ: usize = 1;
+
+/// The most that a command waits at its end for its reads of the host's
+/// key: longer than weir takes to end a child, its grace of 2 seconds and
+/// at most 5 more once it is killed.
+const READS_END_WITHIN: Duration = Duration::from_secs(10);
+
+/// The child call that a read of the host's key goes through, made from
+/// this process's children: the children themselves in every build of
+/// millpond, and a stand-in for the credential store's program only where
+/// one of this crate's unit tests gives one.
+type ThroughChildren = fn(Children) -> Arc<dyn Runs>;
 
 /// millpond's state folder: `$XDG_STATE_HOME/millpond`, else
 /// `~/.local/state/millpond`.
@@ -70,13 +90,13 @@ pub fn store_id(drive: &DriveId) -> String {
 
 /// millpond's store as the cloud speaks it, given beside its schema at each
 /// opening of every build of millpond, so weir checks each event of a
-/// commit as the cloud would check its push: the versions [`SPOKEN`] lists,
-/// the generated check, and [`MAKERS`]. weir refuses an event of a version
-/// [`SPOKEN`] does not list, naming the version, and commits nothing of
-/// its commit.
+/// commit as the cloud would check its push: the events [`SPEAKS`] names,
+/// the generated check, and [`MAKERS`]. weir refuses an event that
+/// [`SPEAKS`] does not name, naming the event, and commits nothing of its
+/// commit.
 pub fn spoken() -> Spoken {
     Spoken {
-        versions: SPOKEN,
+        names: SPEAKS,
         check: events::check,
         makers: MAKERS,
     }
@@ -84,16 +104,56 @@ pub fn spoken() -> Spoken {
 
 /// The host's credential store, reached at each ask for a sync token and
 /// at no other time, so no opening, and no store with no backend, reads
-/// it.
-struct HostCredentials;
+/// it. A read runs the credential store's program through weir's child
+/// call, as a child of this process recorded in millpond's state folder,
+/// and ends at weir's limit or once the store shuts
+/// (each-process-a-tool-starts-goes-through-weir-residents-child-call,
+/// no-wait-on-another-tool-holds-a-resident-past-its-bounds).
+struct HostCredentials {
+    state: PathBuf,
+    /// The tasks that own the children, which [`Accounts::end_reads`]
+    /// stops.
+    tasks: Tasks,
+    through: ThroughChildren,
+    children: OnceCell<Children>,
+}
+
+impl HostCredentials {
+    /// This process's children, owned at the first read of a key, once the
+    /// opened store has made the state folder, and held for each later one.
+    async fn children(&self) -> Result<Children, KeyError> {
+        self.children
+            .get_or_try_init(|| async { Children::own(&self.state, &self.tasks, ONE_READ).await })
+            .await
+            .cloned()
+            .map_err(|error| KeyError::Store {
+                run: "the read of the host's key".into(),
+                why: format!("could not start a child: {error}"),
+            })
+    }
+}
 
 impl KeyStore for HostCredentials {
-    fn keep(&self, name: &KeyName, key: &HostKey) -> Result<(), KeyError> {
-        weir_attach::credential_store()?.keep(name, key)
+    /// Refused: millpond attaches no host, so it keeps no key.
+    fn keep(&self, _: &KeyName, _: &HostKey) -> Result<(), KeyError> {
+        Err(KeyError::Store {
+            run: "millpond".into(),
+            why: "reads the host's key and keeps none".into(),
+        })
     }
 
-    fn read(&self, name: &KeyName) -> Result<Option<HostKey>, KeyError> {
-        weir_attach::credential_store()?.read(name)
+    fn read<'a>(
+        &'a self,
+        name: &'a KeyName,
+        halt: &'a Halt,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<HostKey>, KeyError>> + Send + 'a>> {
+        Box::pin(async move {
+            let runs = (self.through)(self.children().await?);
+            weir_attach::credential_store(runs, halt)
+                .await?
+                .read(name, halt)
+                .await
+        })
     }
 }
 
@@ -109,13 +169,32 @@ pub struct Accounts {
     configuration: PathBuf,
     folder: PathBuf,
     keys: Arc<dyn KeyStore + Send + Sync>,
+    /// The tasks that own each read of the host's key.
+    reads: Tasks,
 }
 
 impl Accounts {
     /// The accounts of the configuration folder `configuration`, with the
-    /// host's credential store.
-    pub fn at(configuration: &Path) -> Accounts {
-        Accounts::with_keys(configuration, Arc::new(HostCredentials))
+    /// host's credential store, each read of which is a child recorded in
+    /// millpond's state folder `state`.
+    pub fn at(configuration: &Path, state: &Path) -> Accounts {
+        Accounts::reading(configuration, state, |children| Arc::new(children))
+    }
+
+    /// The accounts as [`Accounts::at`] gives them, each read of the host's
+    /// key going through `through`.
+    fn reading(configuration: &Path, state: &Path, through: ThroughChildren) -> Accounts {
+        let reads = Tasks::new();
+        let keys = HostCredentials {
+            state: state.to_path_buf(),
+            tasks: reads.clone(),
+            through,
+            children: OnceCell::new(),
+        };
+        Accounts {
+            reads,
+            ..Accounts::with_keys(configuration, Arc::new(keys))
+        }
     }
 
     /// The accounts of the configuration folder `configuration`, whose
@@ -126,7 +205,16 @@ impl Accounts {
             configuration: configuration.to_path_buf(),
             folder: configuration.join(ACCOUNTS),
             keys,
+            reads: Tasks::new(),
         }
+    }
+
+    /// Stops each read of the host's key and waits until its process has
+    /// ended and its record is gone from `children/`, for at most
+    /// [`READS_END_WITHIN`]. It returns at once where no read runs, and no
+    /// read starts after it.
+    async fn end_reads(&self) -> Result<(), StillRunning> {
+        self.reads.stop(READS_END_WITHIN).await
     }
 
     /// The accounts' folder, `accounts/` of the configuration folder.
@@ -465,7 +553,7 @@ pub async fn open(
 pub struct Stores {
     pub state: PathBuf,
     pub accounts: Accounts,
-    /// The versions every store opens speaking, against which weir checks
+    /// The events every store opens speaking, against which weir checks
     /// each event before it commits it: [`spoken`] in every build of
     /// millpond, and others only where one of this crate's unit tests
     /// gives them.
@@ -479,11 +567,9 @@ impl Stores {
     /// The stores of this host: millpond's state folder and flume's
     /// accounts as the environment places them, on `runtime`.
     pub fn new(runtime: Handle) -> Stores {
-        Stores::at(
-            &state_folder(),
-            Accounts::at(&configuration_folder()),
-            runtime,
-        )
+        let state = state_folder();
+        let accounts = Accounts::at(&configuration_folder(), &state);
+        Stores::at(&state, accounts, runtime)
     }
 
     /// The stores of the state folder `state` and the accounts `accounts`,
@@ -501,7 +587,7 @@ impl Stores {
 
     /// The same stores, each opened speaking `spoken` in place of
     /// [`spoken`]. Only this crate's unit tests reach it, to commit events
-    /// of a version [`SPOKEN`] does not list yet; no build of millpond has
+    /// that [`SPEAKS`] does not name yet; no build of millpond has
     /// it.
     #[cfg(test)]
     pub(crate) fn speaking(mut self, spoken: Spoken) -> Stores {
@@ -509,7 +595,7 @@ impl Stores {
         self
     }
 
-    /// The versions each store opens speaking.
+    /// The events each store opens speaking.
     pub fn spoken(&self) -> Spoken {
         self.spoken
     }
@@ -528,6 +614,15 @@ impl Stores {
     /// outside it.
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         self.runtime.block_on(future)
+    }
+
+    /// Ends what a command may leave running once its stores are shut, the
+    /// reads of the host's key: `main` calls it after every command and
+    /// before it returns, since a process that ends first leaves the record
+    /// of its read in `children/`
+    /// (each-process-a-tool-starts-goes-through-weir-residents-child-call).
+    pub fn end(&self) -> Result<(), StillRunning> {
+        self.block_on(self.accounts.end_reads())
     }
 }
 
@@ -600,8 +695,12 @@ pub fn offers(store: &OpenStore) -> Result<Vec<Offered>, String> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::io;
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
     use livestore_schema::EventInput;
-    use weir_attach::HOST_TOML;
+    use weir_attach::{StoreEnd, StoreRun, HOST_TOML};
     use weir_resident::health::SyncHealth;
     use weir_resident::kit::{self, Kit, Setup};
     use weir_resident::sync::Backend;
@@ -610,7 +709,7 @@ pub(crate) mod tests {
     use crate::events::Event;
     use crate::store::drive::{local, LOCAL};
     use crate::store::fixture::{capture_line, mcp_offer, palette_offer, Host, KEY, MCP, PALETTE};
-    use crate::store::SPEAKS_EVERY_VERSION;
+    use crate::store::SPEAKS_EVERY_EVENT;
 
     /// The drive's store of the kit's state folder, speaking each version
     /// of the schema, so a test commits any of its events.
@@ -623,7 +722,7 @@ pub(crate) mod tests {
             kit.state(),
             drive,
             attached,
-            SPEAKS_EVERY_VERSION,
+            SPEAKS_EVERY_EVENT,
             kit.tasks().tracker(),
             kit.tasks().token().child_token(),
         )
@@ -696,6 +795,151 @@ pub(crate) mod tests {
         std::fs::create_dir_all(configuration).unwrap();
         let text = format!("format = \"{}\"\n\n{drives}", weir_attach::OWN_FORMAT);
         std::fs::write(configuration.join(HOST_TOML), text).unwrap();
+    }
+
+    /// A child call that runs the program `credentials` beside the state
+    /// folder in place of the credential store's own, so no test reads a
+    /// key of its host.
+    struct StandIn(Children);
+
+    impl Runs for StandIn {
+        fn run<'a>(
+            &'a self,
+            run: StoreRun,
+            halt: &'a Halt,
+        ) -> Pin<Box<dyn Future<Output = io::Result<StoreEnd>> + Send + 'a>> {
+            let state = self.0.folder().parent().unwrap();
+            let run = StoreRun {
+                program: state.with_file_name("credentials"),
+                args: Vec::new(),
+                ..run
+            };
+            self.0.run(run, halt)
+        }
+    }
+
+    /// A command's stores on a scratch folder, where the store of the drive
+    /// `family` is attached and the credential store's program is a
+    /// stand-in that runs `first`, starts a child of its own, writes both
+    /// pids to `pids` and hangs.
+    struct HungRead {
+        dir: tempfile::TempDir,
+        stores: Stores,
+        _runtime: tokio::runtime::Runtime,
+    }
+
+    impl HungRead {
+        fn new(first: &str) -> HungRead {
+            use std::os::unix::fs::PermissionsExt;
+
+            let dir = tempfile::tempdir().unwrap();
+            let (state, config) = (dir.path().join("state"), dir.path().join("config"));
+            attach(&config.join(ACCOUNTS), "acme", &["family"]);
+            let program = dir.path().join("credentials");
+            let pids = dir.path().join("pids");
+            std::fs::write(
+                &program,
+                format!(
+                    "#!/bin/sh\n{first}\nsleep 300 &\necho $$ $! > '{0}.new'\nmv '{0}.new' '{0}'\nwait\n",
+                    pids.display()
+                ),
+            )
+            .unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap();
+            let accounts =
+                Accounts::reading(&config, &state, |children| Arc::new(StandIn(children)));
+            let stores = Stores::at(&state, accounts, runtime.handle().clone());
+            HungRead {
+                dir,
+                stores,
+                _runtime: runtime,
+            }
+        }
+
+        /// The names of the records in `children/`, none where no read
+        /// made the folder.
+        fn records(&self) -> Vec<String> {
+            std::fs::read_dir(self.stores.state.join("children"))
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect()
+        }
+
+        /// The pids of the stand-in and of its child, once it hangs.
+        async fn hangs(&self) -> Vec<String> {
+            let until = Instant::now() + Duration::from_secs(9);
+            loop {
+                if let Ok(pids) = std::fs::read_to_string(self.dir.path().join("pids")) {
+                    return pids.split_whitespace().map(str::to_string).collect();
+                }
+                assert!(Instant::now() < until, "no read of the key began");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    }
+
+    /// Whether the process `pid` runs.
+    fn runs(pid: &str) -> bool {
+        Command::new("/bin/kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    }
+
+    /// A command that wrote to a store that syncs, whose read of the host's
+    /// key hangs through a stand-in that begins with `first`, leaves no
+    /// record in `children/` and no process at its end.
+    fn a_hung_read_is_gone_at_the_end(first: &str) {
+        let hung = HungRead::new(first);
+        let family = DriveId::new("family").unwrap();
+        let command = hung.stores.holding(&family, async |store| {
+            store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
+            let pids = hung.hangs().await;
+            assert_eq!(hung.records(), [pids[0].clone()]);
+            Ok(pids)
+        });
+        let pids = hung.stores.block_on(command).unwrap();
+        assert_eq!(hung.stores.end(), Ok(()));
+        assert_eq!(hung.records(), Vec::<String>::new());
+        assert_eq!(pids.len(), 2, "{pids:?}");
+        // The host's first process reaps the stand-in's own child, a moment
+        // after its group is killed.
+        let until = Instant::now() + Duration::from_secs(5);
+        while pids.iter().any(|pid| runs(pid)) {
+            assert!(Instant::now() < until, "one of {pids:?} still runs");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The stand-in ends half a second after `SIGTERM`, so a command that
+    /// does not wait for it returns first.
+    #[test]
+    fn a_hung_read_that_takes_sigterm_is_gone_at_the_commands_end() {
+        a_hung_read_is_gone_at_the_end("trap 'sleep 0.5; exit 0' TERM");
+    }
+
+    #[test]
+    fn a_hung_read_that_ignores_sigterm_is_gone_at_the_commands_end() {
+        a_hung_read_is_gone_at_the_end("trap '' TERM");
+    }
+
+    /// A command whose store has no backend reads no key, so its end finds
+    /// nothing to wait for.
+    #[test]
+    fn a_command_that_read_no_key_ends_with_nothing_to_wait_for() {
+        let hung = HungRead::new("");
+        hung.stores.read(&local()).unwrap();
+        assert!(hung.stores.accounts.reads.tracker().is_empty());
+        assert_eq!(hung.stores.end(), Ok(()));
+        assert!(!hung.stores.state.join("children").exists());
     }
 
     #[test]
@@ -1018,13 +1262,13 @@ pub(crate) mod tests {
     }
 
     /// A store opened as every build of millpond opens it speaks the
-    /// versions [`SPOKEN`] lists alone, 1 and 5: a commit of a version 1
-    /// event and a `v2.SendRead` is refused naming the store, the event and
-    /// version 2, and the store holds neither
+    /// events [`SPEAKS`] names alone, those of versions 1 and 5: a commit of
+    /// a version 1 event and a `v2.SendRead` is refused naming the store
+    /// and the event, and the store holds neither
     /// (each-tool-offers-only-schema-versions-the-cloud-speaks).
     #[test]
     fn a_commit_of_an_unspoken_version_commits_nothing() {
-        assert_eq!(spoken().versions, [1, 5]);
+        assert_eq!(spoken().names, SPEAKS);
         kit::run(Setup::default(), |kit| async move {
             let store = open(
                 kit.state(),
@@ -1043,7 +1287,10 @@ pub(crate) mod tests {
                 .to_string();
             assert!(refused.contains("millpond_local"), "{refused}");
             assert!(refused.contains("v2.SendRead"), "{refused}");
-            assert!(refused.contains("version 2"), "{refused}");
+            assert!(
+                refused.contains("none of the event names that the cloud speaks"),
+                "{refused}"
+            );
             assert!(acts(&store).unwrap().is_empty());
         });
     }
@@ -1051,7 +1298,7 @@ pub(crate) mod tests {
     #[test]
     fn the_drive_local_has_no_backend_whatever_an_account_names() {
         kit::run(Setup::default(), |kit| async move {
-            let accounts = Accounts::at(&kit.state().join("config"));
+            let accounts = Accounts::at(&kit.state().join("config"), kit.state());
             attach(accounts.folder(), "acc-a", &[LOCAL, "d1"]);
             assert_eq!(accounts.naming(&local()), None);
             let store = opened(&kit, &local(), accounts.attached(&local())).await;
@@ -1063,7 +1310,7 @@ pub(crate) mod tests {
     #[test]
     fn a_drive_syncs_through_the_first_account_that_names_it() {
         kit::run(Setup::default(), |kit| async move {
-            let accounts = Accounts::at(&kit.state().join("config"));
+            let accounts = Accounts::at(&kit.state().join("config"), kit.state());
             let (d1, d2) = (DriveId::new("d1").unwrap(), DriveId::new("d2").unwrap());
             assert_eq!(accounts.naming(&d1), None, "no account is attached yet");
             attach(accounts.folder(), "acc-c", &["d1", "d2"]);
@@ -1097,7 +1344,7 @@ pub(crate) mod tests {
     #[test]
     fn a_drive_whose_stores_list_no_millpond_has_no_backend() {
         kit::run(Setup::default(), |kit| async move {
-            let accounts = Accounts::at(&kit.state().join("config"));
+            let accounts = Accounts::at(&kit.state().join("config"), kit.state());
             attach_listing(accounts.folder(), "acc-a", &["d1"], &["flume", "sluice"]);
             let d1 = DriveId::new("d1").unwrap();
             let store = opened(&kit, &d1, accounts.attached(&d1)).await;
@@ -1114,7 +1361,7 @@ pub(crate) mod tests {
     #[test]
     fn a_host_toml_is_read_whether_or_not_its_drive_holds_stores() {
         kit::run(Setup::default(), |kit| async move {
-            let accounts = Accounts::at(&kit.state().join("config"));
+            let accounts = Accounts::at(&kit.state().join("config"), kit.state());
             for (account, drive) in [
                 ("acc-a", "id = \"d1\"\nstores = [\"flume\", \"millpond\"]\n"),
                 ("acc-b", "id = \"d2\"\n"),
@@ -1149,7 +1396,7 @@ pub(crate) mod tests {
     #[test]
     fn a_drive_no_account_names_has_no_backend() {
         kit::run(Setup::default(), |kit| async move {
-            let accounts = Accounts::at(&kit.state().join("config"));
+            let accounts = Accounts::at(&kit.state().join("config"), kit.state());
             attach(accounts.folder(), "acc-a", &["d1"]);
             let d4 = DriveId::new("d4").unwrap();
             assert_eq!(accounts.naming(&d4), None);
@@ -1165,7 +1412,7 @@ pub(crate) mod tests {
     fn a_drive_of_the_hosts_own_file_has_no_backend() {
         kit::run(Setup::default(), |kit| async move {
             let configuration = kit.state().join("config");
-            let accounts = Accounts::at(&configuration);
+            let accounts = Accounts::at(&configuration, kit.state());
             attach(accounts.folder(), "acc-a", &["d1"]);
             own(&configuration, "[[drives]]\nid = \"d2\"\n");
             let d2 = DriveId::new("d2").unwrap();

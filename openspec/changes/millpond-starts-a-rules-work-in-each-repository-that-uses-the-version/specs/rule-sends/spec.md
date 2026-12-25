@@ -129,18 +129,23 @@ launch nothing there, and then ask again what the item owes.
 
 ### Requirement: A place is known by its item and its repository
 
-A place that is named for the item, whatever its number, and whose mark is
-of the drive and the item, SHALL be a place of the item in the repository
-that its mark names. Where a stopped tick left it with no send, the next
-tick that still has work of that item to start SHALL record its send, for
-that repository and for no other. Where the rule changed so that nothing of
-the item is left to start, millpond does not know the place, and `flume
+A place named for the item, whatever its number, whose mark is of the drive
+and the item, SHALL be the item's place in the repository that its mark
+names. Where a stopped tick left it with no send, the next tick that can
+start work of that item on this host SHALL record its send, for that
+repository alone. A start whose repository has no folder here does not
+count. Until one can be made, millpond does not know the place, and `flume
 list` shows it.
 
 #### Scenario: A rule whose repository changed before the record
 
 - **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule
 - **THEN** the next tick records the send to `acme/web`, and no tick launches a place in `acme/api` for the item
+
+#### Scenario: A rule whose new repository has no clone here
+
+- **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule, of which this host has no clone
+- **THEN** the next tick gives the error of the missing clone of `acme/api` alone and records nothing, the first tick after that clone stands records the send to `acme/web` and launches nothing in `acme/api`, and the tick after it does nothing
 
 #### Scenario: A rule that leaves nothing to start
 

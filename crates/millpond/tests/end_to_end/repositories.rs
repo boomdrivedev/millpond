@@ -620,6 +620,42 @@ fn a_place_is_recorded_for_the_repository_that_it_runs_in() {
     assert_eq!(sends(&world), [(1, target(1, "acme/web"))]);
 }
 
+/// A start whose repository has no clone here does not have flume asked for
+/// its places, so a place that a stopped tick left with no send is recorded
+/// only once that clone stands (rule-sends, "A rule whose new repository has
+/// no clone here").
+#[test]
+fn a_place_is_recorded_once_its_items_start_has_a_clone() {
+    let world = World::new(&settings(Some("acme/web")));
+    world.clone_of("acme/web");
+    land(&world, &[lodash(&THREE)]);
+    world.flume_ends_the_tick("after 1");
+    let ended = world.millpond(&["tick"], FIRST_TICK, "");
+    assert_eq!(ended.status.signal(), Some(9), "{ended:?}");
+    world.set_settings(&settings(Some("acme/api")));
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(
+        second["errors"],
+        json!([format!(
+            "{ITEM} in acme/api: this host has no clone of acme/api, read as \
+             <owner>/<name>; write a folder as ~/Code/web or /srv/web"
+        )])
+    );
+    assert_eq!(second["sent"], json!([]));
+    assert_eq!(sends(&world), []);
+    assert_eq!(to_come(&world), (json!(THREE), json!(["acme/api"])));
+    world.clone_of("acme/api");
+    let third = tick(&world, THIRD_TICK);
+    assert_eq!(third["errors"], json!([]), "{third}");
+    assert_eq!(sent(&third), [target(1, "acme/web")]);
+    assert!(third["sent"][0]["found"].is_string(), "{third}");
+    let fourth = tick(&world, "2026-12-24T10:13:30Z");
+    assert_eq!(fourth["errors"], json!([]), "{fourth}");
+    assert_eq!(fourth["sent"], json!([]), "{fourth}");
+    assert_eq!(world.flume_places(), [format!("web@update--{ITEM}--1")]);
+    assert_eq!(sends(&world), [(1, target(1, "acme/web"))]);
+}
+
 /// A place that a stopped tick left with no send, once the rule leaves
 /// nothing of its item to start, is not known: no tick asks flume for its
 /// places (rule-sends, "A rule that leaves nothing to start").

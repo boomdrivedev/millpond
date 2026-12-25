@@ -150,8 +150,10 @@ names both: `millpond <drive> <item> send <n> asked by rule:<rule> in <repositor
 the repository as written and last, so one with a space in it still reads. The
 number is only what the place's name ends with.
 
-So the tick asks before it launches, for each item that owes a start whose folder is
-known:
+So the tick asks before it launches, for each item that it can start work of on this
+host. A start whose repository has no folder here does not count, so until one can be
+made millpond does not know a place that a stopped tick left with no send, and `flume
+list` shows it. For each such item:
 
 1. It asks `flume list --all --json`, once for the tick.
 2. It takes each listed place whose `name` is `<kind>--<item>--<n>`, whatever the
@@ -284,8 +286,11 @@ of a rule that names a kind it also gives what is still to come, by
 A repository in the first with no send and not in `owed` was left out by its rule. The
 tick reports no error for it, since a person changed the rule. A place that was made
 and not yet recorded is still in `owed` while its item has work to start there: only
-flume knows of it, and a read asks flume nothing. Where the rule changed before the
-next tick recorded it, its repository is in neither, and `flume list` shows the place.
+flume knows of it, and a read asks flume nothing. Where the rule changed before a tick
+recorded it, its repository is not in `owed`. `offered_to` can still hold it, since
+that is read from the versions. The next tick that can start work of the item on this
+host records the place. A start whose repository has no folder here does not count, so
+until one can be made millpond does not know the place, and `flume list` shows it.
 
 ### 8. The other planned changes
 
@@ -355,10 +360,11 @@ so the table shows them once it compares the repository too
   change of that host while the cloud is out of reach. The read then keeps
   both sends where they are to two repositories, and each takes its own landing. The
   cloud's table keys a send and its landing by the item and the number.
-- [A place that was made and not recorded stays unrecorded while its item owes
-  nothing, as where a person changed the rule] → Nothing is started twice. Its
-  landing is not read, and `flume list` shows it. To find it, each tick would ask
-  flume for all its places, for a stop and a changed rule within one minute.
+- [A place that was made and not recorded stays unrecorded while no work of its item
+  can start on this host, as where a person changed the rule so that nothing is owed,
+  or only a repository with no clone here] → Nothing is started twice. Its landing is
+  not read, and `flume list` shows it. To find it, each tick would ask flume for all
+  its places, for as long as the clone is missing.
 - [An inbox of many items] → An item that owes nothing asks neither for its places nor
   for its numbers, and `Read` keeps the numbers under each item.
 - [More processes for a tick] → A tick that owes nothing asks flume for no places.

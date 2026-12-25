@@ -15,12 +15,18 @@ An update is an item that a rule sends to a place in a repository and that
 holds a signal of a capture whose source is `release`. The tick SHALL send no
 update of a repository that has had as many starts that day as the settings'
 `updates_a_day` says. It SHALL hold no other item, and no update of another
-repository, for that.
+repository, for that. It SHALL take closed items in the order that they closed,
+and those of one time by name.
 
 #### Scenario: The fifty-first in a day
 
 - **WHEN** 50 updates of `~/Code/web` were sent on 2026-12-19, and a tick closes one more update of `~/Code/web` and one of `~/Code/api`
 - **THEN** the tick sends the update of `~/Code/api`, asks flume nothing for the other, and records no send of it
+
+#### Scenario: One tick that passes the number
+
+- **WHEN** 49 updates of `~/Code/web` were sent on 2026-12-19, and one tick closes five more
+- **THEN** it sends one, four wait, and one line opens
 
 #### Scenario: A rule's work on something else
 
@@ -32,7 +38,8 @@ repository, for that.
 The starts of a repository in a day SHALL be the sends of its updates that the
 drive's store records with a time on that day by UTC, save each that a person
 took. No count SHALL be kept anywhere else. A landing, a failed launch and an
-event that the read passes over SHALL count for nothing.
+event that the read passes over SHALL count for nothing. A launch that flume
+made and whose send the store refuses SHALL count for the rest of its tick.
 
 #### Scenario: A restart between
 
@@ -49,6 +56,16 @@ event that the read passes over SHALL count for nothing.
 - **WHEN** `updates_a_day` is 1 and flume refuses the day's first update of `~/Code/web`
 - **THEN** the store records no send of it, and the next tick asks flume for it again
 
+#### Scenario: A stop between the launch and its send
+
+- **WHEN** `updates_a_day` is 1, a tick ends after flume launched the update `zod-bumps-20261219T100000Z` and before its send is recorded, and `astro-bumps-20261219T100100Z` of the same repository then closes
+- **THEN** the next tick asks flume for `zod-bumps-20261219T100000Z--1` again and records its send, and the other waits
+
+#### Scenario: A send that the store refuses
+
+- **WHEN** `updates_a_day` is 1, two updates of `~/Code/web` closed, and the store refuses the send of the first after flume launched it
+- **THEN** the tick asks flume nothing for the second
+
 ### Requirement: What waits is one line in the Inbox
 
 When the tick first holds an update of a repository with no open line, it SHALL
@@ -56,7 +73,8 @@ take one capture of the source `millpond`, keyed
 `updates/waits/<time>/<item>`, whose own signal stays unmoved while the line is
 open. Later updates of the repository SHALL join that line and make no capture.
 The keeper's policy SHALL not read the capture. A line is open until an act
-takes it.
+takes it. The tick SHALL read a line and an act only from a capture of the
+source `millpond` that came by no run and no import.
 
 #### Scenario: Three that wait
 
@@ -73,13 +91,19 @@ takes it.
 - **WHEN** the policy holds a rule that matches the source `millpond`, and a line is written
 - **THEN** the line's signal stands unmoved, and no item lists it
 
+#### Scenario: An act that a source wrote
+
+- **WHEN** `updates_a_day` is 0, an update of `~/Code/web` closed, and another host pushes a capture of the source `feed` keyed as an act and naming that update
+- **THEN** the tick holds the update
+
 ### Requirement: The line says what waits and what a person can do
 
 The line's capture SHALL be titled `Updates of <repository> wait for you`. Its
 words SHALL say that they wait until a person takes them, name the command that
 takes them and the one that lists them, each with its drive, and give the number
 together with the field of the settings that changes it. It SHALL name no
-version, since more can join.
+version, since more can join. The command SHALL hand a shell the repository's
+whole name as one word, on one line that holds no control character.
 
 #### Scenario: The words of a line
 
@@ -90,6 +114,11 @@ version, since more can join.
 
 - **WHEN** `updates_a_day` is 0 and an update of `~/Code/web` is held
 - **THEN** the line's words begin `The drive's settings let no update of ~/Code/web start by itself.`
+
+#### Scenario: A name that a shell would read
+
+- **WHEN** a rule's repository is named `~/it's $(id)`, and another's name holds a newline and then `rm -rf x`
+- **THEN** the first line's command ends `--take '~/it'\''s $(id)'`, the second's writes the newline as `\x0a` inside `$'...'`, and each line's words are four lines
 
 ### Requirement: What waits stays waiting at the day's turn
 
@@ -118,7 +147,8 @@ line is taken, the count of the day SHALL decide again.
 update of the repository that waits then, and in the same event answer the
 line's signal and its own. It SHALL work on any host that keeps the drive, and
 SHALL launch nothing itself: the next tick on the policy's host SHALL send each
-update named. Those sends SHALL count for nothing.
+update named. Those sends SHALL count for nothing. An act SHALL free an update
+only while its rule sends to the act's repository.
 
 #### Scenario: Taken on another computer
 
@@ -140,6 +170,16 @@ update named. Those sends SHALL count for nothing.
 - **WHEN** a rule names `~/Code/web` and a shell hands `--take` the whole path of that folder
 - **THEN** the act takes the line of `~/Code/web`
 
+#### Scenario: A rule changed after the act
+
+- **WHEN** an act of `~/Code/web` names an update, and before the next tick its rule's repository becomes `~/Code/api`, which has had its number of the day
+- **THEN** the tick holds the update on a line of `~/Code/api`
+
+#### Scenario: A rule removed after the act
+
+- **WHEN** an act names an update, and its rule is removed before the next tick and later recorded again
+- **THEN** the update stays in the inbox with no send while the rule is gone, and the first tick after its return sends it, uncounted
+
 ### Requirement: A version that answers an advisory does not wait
 
 The tick SHALL send, whatever the count and whatever line is open, an update
@@ -152,6 +192,11 @@ each advisory. Its send SHALL count as any other that no person started.
 
 - **WHEN** the number of the day is reached, and an update closes whose capture states the advisories `["GHSA-35jh-r3h4-6jhm"]`
 - **THEN** the tick sends it, and its entry's `said` is `started past the day's number: it answers GHSA-35jh-r3h4-6jhm`
+
+#### Scenario: One release of two
+
+- **WHEN** the number is reached, and an update closes that holds two releases, one stating `none` and one `["GHSA-35jh-r3h4-6jhm"]`
+- **THEN** the tick sends it, and its entry's `said` names `GHSA-35jh-r3h4-6jhm`
 
 #### Scenario: Nothing said of advisories
 

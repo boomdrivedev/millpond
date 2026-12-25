@@ -103,9 +103,14 @@ on that day by UTC, less each item that an act's `starts` names.
   neither counted nor held.
 - An item is one start, however many versions its window gathered.
 
-The tick reads the inbox once, as today, and adds each send that it recorded
-itself. One host sends, and one tick of a drive after another, so nobody else
-adds a start meanwhile.
+The tick reads the inbox once, as today, and adds each place that flume made for
+it, even where the store then refuses the send. One host sends, and one tick of a
+drive after another, so nobody else adds a start meanwhile.
+
+The tick takes items in the order that they closed. A tick that stopped between
+flume's launch and the commit of its send left an item that closed before any
+later one, so the next tick asks for that same place first and no other update
+takes its turn of the day.
 
 - Not taken: the 24 hours before now. A person cannot say when it lets go.
 - Not taken: the drive's or the computer's own time zone. The store holds none.
@@ -116,7 +121,7 @@ adds a start meanwhile.
 instant. For one closed item it answers, in this order:
 
 1. no update: **start**;
-2. named by an act's `starts`: **start**, uncounted;
+2. named by the `starts` of an act of its repository: **start**, uncounted;
 3. it answers an advisory: **start**, counted, with words where 4 or 5 would
    have held it;
 4. its repository's line is open: **wait** on that line;
@@ -171,6 +176,11 @@ Two hosts that take one line write one key, so the read lays the first and
 passes over the second whole. An update that reaches the store between the
 listing and the act is not in `starts`; the day's count judges it next.
 
+An act frees an update only in the act's own repository. Where the rule names
+another one by the next tick, that one's day and line decide. An update whose
+rule is gone starts nothing, as any item of a rule that is gone: `millpond items`
+lists it as proposed, and an act that named it still stands if the rule returns.
+
 It records the host and no person, as `settings --set` does: a host's event
 names no member (`an-event-that-names-its-maker-is-pushed-by-its-maker`).
 
@@ -182,9 +192,23 @@ older. The kind ends by itself where the pin already holds a newer version.
 
 The facts of a capture come from its source, so a source could say that an
 update was taken. `take_lines_in`'s inbox and bank refuse a key whose first
-segment is `updates`, and `import` does too. The line and the act go through a
+segment is `updates` in any case of its letters, and `import` does too. A disk
+that folds case keeps `Updates/` and `updates/` as one folder of the bank. The line and the act go through a
 function of their own, `Taker::take_own`, with no policy, since a rule that
 matches every capture would move the line's signal into an item.
+
+A capture that another host pushed cannot be refused: it is in the store when this
+host reads it, and a millpond of before this change refuses no key. So the read
+takes a line and an act only from a capture of the source `millpond` that came by
+no run and no import. What stands after that:
+
+- A person or program that can write to the drive's store can write such a capture
+  by hand through an older millpond, or an event of its own. No event is signed by
+  its host, so no reader can tell. That party can launch work and change the
+  settings already.
+- A capture of any source under the key of a line's act still ends that line,
+  since the act's key is then held. It starts nothing: the day's count judges each
+  update that waited, and a new line opens where the number is reached.
 
 ### 7. What each surface says
 
@@ -215,6 +239,13 @@ To see them: millpond updates --drive d1
 To change the number: updates_a_day in the drive's settings
 ```
 
+The repository's name is a person's text. The command writes it as one word in
+quotes, each `'` and each backslash outside them, which sh, bash, zsh and fish
+read alike. A name with a control character, which could end the line or the paste,
+is written as `$'...'` with that character by its number, in the command and
+wherever else the line and the act name it. A name that begins with `-` follows
+`--take=`.
+
 Once taken it reads as answered, and the act stands beside it:
 `Taken: 1 update of ~/Code/web that waited: pkg:npm/lodash 4.17.21.`
 
@@ -231,8 +262,9 @@ limit"; a high number says it.
   is unmoved and counted there, and advisories still go through.
 - [A take of many versions starts as many places] → `millpond updates` shows them
   first, and flume starts each as it has room.
-- [A stop between flume's launch and the commit of its send loses one count] →
-  As today: the next tick asks flume for the same place again.
+- [A stop between flume's launch and the commit of its send] → The next tick asks
+  flume for the same place again, first, and counts it then. Over the day's turn it
+  counts on the day that its send is recorded.
 - [Two names of one repository that are not one folder, such as `acme/web` and
   `~/Code/web`, have two counts] → One drive's rules name a repository in one way.
 - [An agent on the host can run the act] → As it can run `settings --set`. The

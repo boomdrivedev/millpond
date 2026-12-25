@@ -58,6 +58,9 @@ Out of scope, each with what it waits on:
 - `rule-sends`: a closed item is sent unless the limit holds it.
 - `inbox-settings`: the field `updates_a_day`.
 - `intake`: a line keyed under `updates/` is refused.
+- `drive-store`: `updates` without `--take` takes a drive by its name, as each
+  other read does.
+- `command-line`: `updates` takes its drive and names it.
 
 ## Impact
 

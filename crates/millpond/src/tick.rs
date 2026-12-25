@@ -145,11 +145,10 @@ fn open_sends(read: &Read) -> Vec<OpenSend> {
                     !settled.contains(&(record.target.clone(), record.sent_at.clone()))
                 })
                 .filter_map(|record| {
-                    let key = (name.clone(), record.target.clone());
                     Some(OpenSend {
-                        send: *read.numbers.get(&key)?,
-                        item: key.0,
-                        target: key.1,
+                        send: *read.numbers.get(&name)?.get(&record.target)?,
+                        item: name.clone(),
+                        target: record.target.clone(),
                         sent_at: record.sent_at.clone(),
                     })
                 })
@@ -160,7 +159,8 @@ fn open_sends(read: &Read) -> Vec<OpenSend> {
 
 /// Reads sluice's record of each open send's branch, the store let go,
 /// and then writes each landing found, once, each one event: the landing
-/// closes the send, so no later tick reads its branch again. Each
+/// closes the send, so no later tick reads its branch again, and one that
+/// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
 /// of its open sends.
 fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, String> {
@@ -277,9 +277,10 @@ fn close_due(
 /// it runs in, and what the item owes is asked again. A start takes its
 /// number only as it is launched. One that flume refuses, or whose repository
 /// has no folder here, is named in `errors` and holds up no other; the next
-/// tick tries it again. While flume does not say which places it holds,
-/// nothing is launched, and while it does not say who asked for a place that
-/// is named for an item, nothing of that item is.
+/// tick tries it again. An item that owes nothing is passed by, so a place of
+/// it that no send names is not known. While flume does not say which places
+/// it holds, nothing is launched, and while it does not say who asked for a
+/// place that is named for an item, nothing of that item is.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
@@ -295,6 +296,9 @@ fn send_closed(
     let mut sent = Vec::new();
     for item in items::names(&read.inbox) {
         let mut owed = starts::owed(&read.inbox, keeper, &item);
+        if owed.is_empty() {
+            continue;
+        }
         let mut found = None;
         if owed
             .iter()

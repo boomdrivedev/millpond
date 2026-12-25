@@ -128,6 +128,42 @@ fn landings(world: &World) -> Vec<i64> {
         .collect()
 }
 
+/// Has sluice's record in `repository` show the item's nth place landed on
+/// main as `revision`.
+fn place_landed(world: &World, repository: &str, n: i64, revision: &str) {
+    let place = format!("update/{ITEM}--{n}");
+    let record = json!([{
+        "branch": "main",
+        "from": {"head": place, "worktree": place},
+        "state": "landed",
+        "landed_as": revision,
+    }]);
+    world.sluice_records_in(&format!("clones/{repository}"), &[("main", record)]);
+}
+
+/// The repository of each of the item's sends with its outcome, as `millpond
+/// items` lists them.
+fn outcomes(world: &World) -> Vec<String> {
+    let items = world.json(&["items"], THIRD_TICK, "");
+    let sends = items["items"][0]["sends"].as_array().unwrap();
+    sends
+        .iter()
+        .map(|send| {
+            let text = |field: &str| send[field].as_str().unwrap();
+            let repository = text("target").rsplit(':').next().unwrap();
+            format!("{repository} {}", text("outcome"))
+        })
+        .collect()
+}
+
+/// The event's arguments `args` with `now` in place of each `was`, one or
+/// more.
+fn written_again(args: &Value, was: &str, now: &str) -> Value {
+    let text = args.to_string();
+    assert!(text.contains(was), "{text}");
+    serde_json::from_str(&text.replace(was, now)).unwrap()
+}
+
 /// The three sends, by number.
 fn three_sends() -> Vec<(i64, String)> {
     (1..)
@@ -407,19 +443,7 @@ fn the_third_place_lands_first() {
     tick(&world, SECOND_TICK);
     let numbers: Vec<i64> = sends(&world).into_iter().map(|(n, _)| n).collect();
     assert_eq!(numbers, [1, 3, 2]);
-    let place = format!("update/{ITEM}--3");
-    world.sluice_records_in(
-        "clones/acme/docs",
-        &[(
-            "main",
-            json!([{
-                "branch": "main",
-                "from": {"head": place, "worktree": place},
-                "state": "landed",
-                "landed_as": "abc1234",
-            }]),
-        )],
-    );
+    place_landed(&world, "acme/docs", 3, "abc1234");
     let third = tick(&world, THIRD_TICK);
     assert_eq!(third["errors"], json!([]), "{third}");
     assert_eq!(
@@ -427,24 +451,93 @@ fn the_third_place_lands_first() {
         json!([{"item": ITEM, "onto": "main", "revision": "abc1234"}])
     );
     assert_eq!(landings(&world), [3]);
-    let items = world.json(&["items"], THIRD_TICK, "");
-    let outcomes: Vec<(&str, &str)> = items["items"][0]["sends"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|send| {
-            let text = |field: &str| send[field].as_str().unwrap();
-            (text("target").rsplit(':').next().unwrap(), text("outcome"))
-        })
-        .collect();
     assert_eq!(
-        outcomes,
+        outcomes(&world),
         [
-            ("acme/web", "open"),
-            ("acme/docs", "landing main abc1234"),
-            ("acme/api", "open"),
+            "acme/web open",
+            "acme/docs landing main abc1234",
+            "acme/api open",
         ]
     );
+}
+
+/// Ticks five times a minute apart, and gives what each tick said landed.
+fn five_ticks(world: &World) -> Vec<Value> {
+    (11..16)
+        .map(|minute| {
+            let tick = tick(world, &format!("2026-12-24T10:{minute}:30Z"));
+            assert_eq!(tick["errors"], json!([]), "{tick}");
+            tick["landed"].clone()
+        })
+        .collect()
+}
+
+/// Two hosts that did not see each other each recorded a send of the number
+/// 1, each to its own repository. Each landing is laid on its own send, and
+/// is written once (rule-sends, "Two sends of one number that both landed").
+#[test]
+fn two_sends_of_one_number_each_land_once() {
+    let world = world(&["acme/web", "acme/api"]);
+    land(&world, &[lodash(&["acme/web", "acme/api"])]);
+    tick(&world, FIRST_TICK);
+    let mut acts = world.acts();
+    let (name, args) = acts.pop().unwrap();
+    let mut args = written_again(&args, &format!("{ITEM}--2"), &format!("{ITEM}--1"));
+    args["send"] = json!(1);
+    acts.push((name, args));
+    world.lay_again(&acts);
+    assert_eq!(
+        sends(&world),
+        [(1, target(1, "acme/web")), (1, target(1, "acme/api"))]
+    );
+    place_landed(&world, "acme/web", 1, "abc1234");
+    place_landed(&world, "acme/api", 1, "def5678");
+    let landed = five_ticks(&world);
+    let none = json!([]);
+    assert_eq!(landed[0].as_array().unwrap().len(), 2, "{landed:?}");
+    assert!(
+        landed[1..].iter().all(|landed| *landed == none),
+        "{landed:?}"
+    );
+    assert_eq!(landings(&world), [1, 1]);
+    assert_eq!(
+        outcomes(&world),
+        [
+            "acme/web landing main abc1234",
+            "acme/api landing main def5678"
+        ]
+    );
+}
+
+/// Two hosts each recorded a send to one repository, and the second its
+/// landing too. The read passes over both of the second's, and the next tick
+/// writes the landing of the send that the item holds, once (rule-sends, "A
+/// landing that the read passed over").
+#[test]
+fn a_landing_that_the_read_passed_over_is_written_once_more() {
+    let world = world(&["acme/web"]);
+    land(&world, &[lodash(&["acme/web"])]);
+    tick(&world, FIRST_TICK);
+    place_landed(&world, "acme/web", 1, "abc1234");
+    let mut acts = world.acts();
+    let (_, sent) = acts.last().unwrap().clone();
+    tick(&world, SECOND_TICK);
+    let (_, landed) = world.acts().pop().unwrap();
+    let elsewhere = "2026-12-24T10:10:40Z";
+    for (name, args) in [("v1.ItemSent", sent), ("v1.SendLanded", landed)] {
+        acts.push((name.into(), written_again(&args, FIRST_TICK, elsewhere)));
+    }
+    world.lay_again(&acts);
+    assert_eq!(outcomes(&world), ["acme/web open"]);
+    let landed = five_ticks(&world);
+    let none = json!([]);
+    assert_eq!(landed[0].as_array().unwrap().len(), 1, "{landed:?}");
+    assert!(
+        landed[1..].iter().all(|landed| *landed == none),
+        "{landed:?}"
+    );
+    assert_eq!(landings(&world), [1, 1]);
+    assert_eq!(outcomes(&world), ["acme/web landing main abc1234"]);
 }
 
 /// The take of `line` on another host that saw none of this world's events.
@@ -527,6 +620,27 @@ fn a_place_is_recorded_for_the_repository_that_it_runs_in() {
     assert_eq!(sends(&world), [(1, target(1, "acme/web"))]);
 }
 
+/// A place that a stopped tick left with no send, once the rule leaves
+/// nothing of its item to start, is not known: no tick asks flume for its
+/// places (rule-sends, "A rule that leaves nothing to start").
+#[test]
+fn a_place_is_not_known_once_its_rule_leaves_nothing_to_start() {
+    let world = world(&["acme/web"]);
+    land(&world, &[lodash(&["acme/web"])]);
+    world.flume_ends_the_tick("after 1");
+    let ended = world.millpond(&["tick"], FIRST_TICK, "");
+    assert_eq!(ended.status.signal(), Some(9), "{ended:?}");
+    let person = settings(None).replace("kind = \"update\"", "person = \"look at it\"");
+    world.set_settings(&person);
+    let asked = world.out("flume/asks");
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(second["sent"], json!([]));
+    assert_eq!(world.out("flume/asks"), asked);
+    assert_eq!(sends(&world), []);
+    assert_eq!(world.flume_places(), [format!("web@update--{ITEM}--1")]);
+}
+
 /// Two ticks at once can each give one number, each in its own repository.
 /// The store takes the first send of the two and refuses the other, whose
 /// place the next tick records under a free number, and the place's landing
@@ -548,19 +662,7 @@ fn a_place_whose_number_is_held_is_recorded_under_another() {
         sends(&world),
         [(1, target(1, "acme/web")), (2, target(1, "acme/docs"))]
     );
-    let place = format!("update/{ITEM}--1");
-    world.sluice_records_in(
-        "clones/acme/docs",
-        &[(
-            "main",
-            json!([{
-                "branch": "main",
-                "from": {"head": place, "worktree": place},
-                "state": "landed",
-                "landed_as": "abc1234",
-            }]),
-        )],
-    );
+    place_landed(&world, "acme/docs", 1, "abc1234");
     let third = tick(&world, THIRD_TICK);
     assert_eq!(third["errors"], json!([]), "{third}");
     assert_eq!(third["sent"], json!([]), "{third}");

@@ -131,13 +131,21 @@ launch nothing there, and then ask again what the item owes.
 
 A place that is named for the item, whatever its number, and whose mark is
 of the drive and the item, SHALL be a place of the item in the repository
-that its mark names. Its send SHALL be recorded for that repository and for
-no other, whatever the rule names by then.
+that its mark names. Where a stopped tick left it with no send, the next
+tick that still has work of that item to start SHALL record its send, for
+that repository and for no other. Where the rule changed so that nothing of
+the item is left to start, millpond does not know the place, and `flume
+list` shows it.
 
 #### Scenario: A rule whose repository changed before the record
 
 - **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule
 - **THEN** the next tick records the send to `acme/web`, and no tick launches a place in `acme/api` for the item
+
+#### Scenario: A rule that leaves nothing to start
+
+- **WHEN** millpond is ended after flume made the item's place and before its send was recorded, and the item's rule is then a person's turn
+- **THEN** no tick asks flume for its places or records a send of the item, and `flume list` shows the place
 
 ### Requirement: Nothing is launched while flume's places are not known
 
@@ -172,12 +180,25 @@ other text as a path. The target SHALL keep the repository as written
 
 A landing SHALL be recorded under the number of the send whose target
 names the place, whatever the order the sends were recorded in, and SHALL
-leave the item's other sends open (55, 117).
+leave the item's other sends open (55, 117). It SHALL be laid on the send of
+the target and the time that its records name, so two sends of one number
+each take their own. A tick SHALL write a landing only where the inbox, with
+it laid, holds that send landed.
 
 #### Scenario: The third place lands first
 
 - **WHEN** an item was sent to `acme/web` and `acme/docs` as `--1` and `--3`, then to `acme/api` as `--2`, and sluice's record in `acme/docs` shows its place landed on main as `abc1234`
 - **THEN** the tick writes one `SendLanded` with the number 3, and the sends to `acme/web` and `acme/api` stay open
+
+#### Scenario: Two sends of one number that both landed
+
+- **WHEN** the item holds two sends of the number 1, to `acme/api` and to `acme/web`, and sluice's records show both places landed
+- **THEN** the next tick writes two `SendLanded`, each send shows its own landing, and no later tick writes another
+
+#### Scenario: A landing that the read passed over
+
+- **WHEN** two hosts each sent the item to `acme/web` as 1, the read passed over the second host's send and its landing, and sluice's record shows the place landed
+- **THEN** the next tick writes one `SendLanded` of the send that the item holds, and no later tick writes another
 
 ### Requirement: A rule's changed repository starts no old item again
 

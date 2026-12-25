@@ -21,8 +21,9 @@ use crate::store::read::Read;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToCome {
     /// Each repository that the item's versions name, whatever its rule
-    /// says now. One with neither a send nor a place in `owed` was left out
-    /// by the rule.
+    /// says now. One with no send and not in `owed` was left out by the rule.
+    /// A place can stand there that a stopped tick left with no send before
+    /// the rule changed: millpond does not know it, and `flume list` shows it.
     pub offered_to: Vec<String>,
     /// Each repository where the next tick of the policy's host starts work.
     pub owed: Vec<String>,
@@ -99,9 +100,8 @@ pub struct Held {
 impl Held {
     /// What the sends that `read` holds of `item` hold.
     pub fn of(read: &Read, item: &str) -> Held {
-        let sends = read.numbers.iter().filter(|((of, _), _)| of == item);
         let mut held = Held::default();
-        for ((_, target), n) in sends {
+        for (target, n) in read.numbers.get(item).into_iter().flatten() {
             held.numbers.insert(*n);
             held.repositories
                 .insert(send::repository_of(target).to_string());
@@ -621,10 +621,10 @@ window = "*/10 * * * *"
             }
             prop_assert!(owes(&host, EACH).is_empty());
             let read = host.read();
-            let numbers: BTreeSet<i64> = read.numbers.values().copied().collect();
+            let sends = &read.numbers[ITEM];
+            let numbers: BTreeSet<i64> = sends.values().copied().collect();
             prop_assert_eq!(numbers.len(), offered.len());
-            let targets: BTreeSet<String> =
-                read.numbers.keys().map(|(_, target)| target.clone()).collect();
+            let targets: BTreeSet<String> = sends.keys().cloned().collect();
             let made: BTreeSet<String> = places.iter().map(Place::target).collect();
             prop_assert_eq!(targets, made);
             prop_assert_eq!(places.len(), offered.len());

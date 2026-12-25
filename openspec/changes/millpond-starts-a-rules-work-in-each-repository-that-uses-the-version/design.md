@@ -217,11 +217,24 @@ Neither is refused again for the same reason, so no tick repeats it.
 same repository, by `send::place_of`; a target of another form is compared whole.
 The words become `the item holds a send to acme/web`.
 
-`Read` gives the number of each send as its `ItemSent` records it, by item and
+`Read` gives the number of each send as its `ItemSent` records it, by item and then
 target, since weir's record of a send holds none. The landing of an open send is
 written under that number. So sends that were recorded out of order settle by their
 own number, and so does one whose number is not the one that its place's name ends
 with (design 4).
+
+**A landing is laid on the send that it is of.** Its event holds the item and the
+number, and two sends can both be 1 (Risks). Its records name the send as weir does,
+by its target and its time. So the read finds the send there, in what it laid of the
+item's sends. It passes the landing over where that send holds one, or where the item
+holds no such send, as where the send itself was passed over. weir's read would refuse
+the whole inbox for a landing of a send that it does not hold.
+
+**A landing is written once.** Before it commits a landing, `store::write` lays the
+store's events with the new one after them, and refuses the write where the read
+passes it over, whatever the reason. The tick then names the landing in its errors and
+writes nothing. This is one more lay of the store for each landing written, and none
+for any other tick.
 
 An older millpond that reads such a store passes over each send but the first. It
 shows less, and starts nothing by it, since it sends no such item.
@@ -268,10 +281,11 @@ of a rule that names a kind it also gives what is still to come, by
 - `owed`: each repository where the next tick starts work, by `starts::owed`, the
   tick's own function, and none where the settings hand the items to a planner.
 
-A repository in the first with neither a send nor a place in `owed` was left out by
-its rule. The tick reports no error for it, since a person changed the rule. A place
-that was made and not yet recorded is still in `owed`: only flume knows of it, and a
-read asks flume nothing.
+A repository in the first with no send and not in `owed` was left out by its rule. The
+tick reports no error for it, since a person changed the rule. A place that was made
+and not yet recorded is still in `owed` while its item has work to start there: only
+flume knows of it, and a read asks flume nothing. Where the rule changed before the
+next tick recorded it, its repository is in neither, and `flume list` shows the place.
 
 ### 8. The other planned changes
 
@@ -338,11 +352,15 @@ so the table shows them once it compares the repository too
   each as it has room, and the limit of a day's updates bounds each repository.
 - [Two hosts that both send for the policy while neither sees the other can each
   record a send of the number 1] → One host acts for the policy, so it needs a
-  change of that host while the cloud is out of reach. The read then keeps both
-  sends, and passes over the landing of the second of that number.
+  change of that host while the cloud is out of reach. The read then keeps
+  both sends where they are to two repositories, and each takes its own landing. The
+  cloud's table keys a send and its landing by the item and the number.
 - [A place that was made and not recorded stays unrecorded while its item owes
   nothing, as where a person changed the rule] → Nothing is started twice. Its
-  landing is not read.
+  landing is not read, and `flume list` shows it. To find it, each tick would ask
+  flume for all its places, for a stop and a changed rule within one minute.
+- [An inbox of many items] → An item that owes nothing asks neither for its places nor
+  for its numbers, and `Read` keeps the numbers under each item.
 - [More processes for a tick] → A tick that owes nothing asks flume for no places.
   One that starts something asks for them once, and for the status of each place
   that is named for the item. Each repository that is an address

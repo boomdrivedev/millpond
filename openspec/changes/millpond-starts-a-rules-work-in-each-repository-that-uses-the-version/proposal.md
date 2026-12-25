@@ -58,7 +58,7 @@ None.
   repository; a start that was cut off is found; a repository's address is the
   host's clone.
 - `drive-store`: the read keeps one send of an item for each repository, where
-  it kept one for each item.
+  it kept one for each item, and lays a landing on the send that its records name.
 - `command-line`: `millpond items` gives `offered_to` and `owed` of a closed item.
 - `keeper-policy`: a rule with no window makes an item for each version, and a
   version offered to no repository moves nothing.
@@ -66,7 +66,7 @@ None.
 ## Impact
 
 - `crates/millpond`: a new module `starts`; `tick`, `send`, `take`, `items` and
-  `store/read` change.
+  `store/read` and `store/write` change.
 - `site/src/content/docs/how-it-works.mdx` and `README.md`.
 - No new event, no new version of the store, no new dependency and no new
   setting.

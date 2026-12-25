@@ -1,0 +1,269 @@
+# Design
+
+## Context
+
+See proposal.md for why. What stands today, in millpond at `4ee73b8`, which is
+main's newest and the bolt's:
+
+- weir's take reads the policy in the capture's write. For a rule with a kind and
+  no repository it makes no move where `offered_to` names none, and a join
+  otherwise (weir at `d9d6029e`, `crates/weir-capture/src/take.rs`, `rule_move`).
+- `weir_policy::Outcome::repositories` gives the repositories where a rule's
+  outcome runs for a capture's facts: the rule's own, else each text of
+  `offered_to`, once, in order. millpond never calls it.
+- `tick::send_closed` passes over an item whose rule names no repository, and an
+  item that holds a send. It names each place `<item>--1`.
+- `store::read` lays the first `v1.ItemSent` of an item and passes over the rest.
+- `v1.ItemSent` holds the item, a number and the target, so one item can have
+  many sends with no new event.
+
+What headwater states, read in its code at `09d07ba3`: `offered_to` lists each
+repository whose pin is older and whose `[updates] ignore` leaves the package
+out, as `<owner>/<name>` from its clone's `origin`
+(`crates/headwater-core/src/drive.rs`, `plugins/boomdrive/src/lib.rs`). Its rule
+`release-channel-bump` names no repository and has no window. Its script reads
+only each version's identity, version and steps from the parameters, and takes
+the pin from its own checkout, so facts stated for several repositories mislead
+none of them.
+
+What flume does, checked on 2026-12-24 in its code at `993407c2` and by asking
+the installed one:
+
+- `flume launch` takes a folder, and finds no clone by an address.
+- `flume clone <owner>/<name> --json` gives the host's clone as `clone.folder`,
+  or null with exit 0 where `[host] clones` is not set or no clone stands.
+- `flume list --all --json` gives each place that flume keeps, with `place`,
+  `name` as `<kind>--<name>` and `repository`, the tidied ones among them.
+- `flume status <place> --json` gives a place's `mark`, a tidied one's too.
+- A second launch of a repository, kind and name is refused while the place or
+  its branch stands, and is taken again once flume tidied it.
+
+The rules that bind:
+`a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases@cb717293239a`,
+`a-releases-work-runs-in-each-repository-that-takes-it@f37018c316e4`,
+`a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict@1318b128211e`,
+`headwaters-plugin-carries-the-whole-update-path-as-one-package@b9608965aa55`,
+`flume-hosts-clone-is-the-hosts-one-clone-of-a-repository@687b55780d3a`,
+`a-launch-carries-its-callers-settings-holds-recipients-and-mark@a29d9c4bb2e4` and
+`a-millpond-command-opens-its-store-only-to-read-or-write-it@234c174a8eae`.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One pure function says which starts an item still owes. The tick asks it, and so
+  does whatever later asks whether a closed item is due.
+- What was started is read from the store and from flume. millpond keeps no note
+  of its own on the host.
+
+**Non-Goals:**
+
+- Finding who uses a version. headwater states it, and weir reads the fact.
+- A start for a repository that began to use the package after the version landed.
+  A capture is held once with its facts. The next version names that repository.
+
+## Decisions
+
+### 1. What an item owes
+
+`starts::owed(inbox, keeper, item)` is pure. It answers a list of `Start`: the
+send's number, the kind, the repository as written, the brief, the parameters, the
+priority and the mark. It answers none where the item is open, has no brief, is a
+person's turn, or its rule is gone or has no number for its level.
+
+- **A rule that names its repository** owes one start, number 1, with the item's
+  whole brief, where the item holds no send. This is today's behaviour.
+- **A rule that names none** owes one for each repository. The list is built from
+  the item's signals in the order of their event times, then of their names, each
+  signal's capture giving `rule.outcome.repositories(&facts)`, each repository
+  once. The nth has the number n. One that the item was already sent to is owed no
+  more.
+
+A closed item takes no more signals and a capture's facts never change, so a
+repository keeps its number over a refused launch and a restart.
+
+**A changed rule.** Where the item holds a send to a repository that is not in the
+list, it owes nothing. Without this, leaving the repository out of a rule would
+send every old item of that rule again.
+
+- Not taken: the number as a count of the sends so far. A refused second
+  repository would then give its number to the third, and a restart could make a
+  place under a name that another repository's send holds.
+- Not taken: `--1` in every repository. A send's number is one within its item, in
+  the event and in the cloud's table.
+
+### 2. What each place holds
+
+For one repository, the signals are those whose capture names it. The brief is
+their excerpts, joined by a blank line as weir's close joins them, and the
+parameters are their facts. Where every signal of the item names the repository,
+the brief is the item's to the byte, which a test holds.
+
+weir's `InboxAt::send` writes the item's whole brief on the send's record. For a
+window whose versions go to different repositories, the record so holds more than
+the place got. What the place got can be read again at any time from the item and
+its facts, since neither changes.
+
+- Not taken: a brief of its own in the record. It needs a change of weir's, for a
+  text that can be made again.
+
+### 3. The folder of a repository
+
+`send::folder(repository)` answers a folder or why there is none:
+
+- `<owner>/<name>`, two parts that are not empty, with neither `~`, `.` nor `..`
+  as the first: `clone.folder` of `flume clone <owner>/<name> --json`. Null is
+  `this host has no clone of acme/docs`.
+- `~/…`: under the home folder, as today.
+- anything else: the path as written.
+
+`Launch::args` and `Landings::read` both go through it. A rule may so name
+`repository = "acme/web"` too, which weir's own example does and which reads today
+as a folder beside the tick's working directory.
+
+The target keeps the address as written, since a folder is one host's, and the
+store is read on every host.
+
+- Not taken: millpond reads `[host] clones` or the folders under it. The rule for
+  where a clone lies is flume's.
+- Not taken: the checkouts that headwater's configuration lists. They are one
+  adapter's settings, and a capture of another adapter states `offered_to` too.
+
+### 4. A restart in the middle
+
+The store is shut while flume launches, so a stop between flume's launch and the
+commit of its `ItemSent` leaves a place that no send names. Today the next tick
+asks for it again, flume refuses, and so does each tick after, with the landing
+never read. Were the place tidied by then, a second one would be made.
+
+So the tick asks before it launches:
+
+1. Where some item owes a start whose folder is known, it asks
+   `flume list --all --json`, once for the tick.
+2. For each start it looks for a listed place whose `name` ends with
+   `--<item>--<n>`, as the read of a landing looks for a branch.
+3. For each found, `flume status <place> --json` gives the mark. A mark equal to
+   the start's is this start. Two drives can each have an item of one name, and
+   the mark names the drive.
+4. A start that is found is recorded as sent, with no launch. Its entry of the
+   tick's `sent` holds `found`, the place, in place of `launch` and `flume`.
+
+Where the list or a found place's status cannot be read, nothing is launched for
+the starts that it leaves in doubt, and the error says so. A place that a person
+dropped was started, so it is recorded and not made again.
+
+The points where a stop can fall, each with a test (tasks 3.3):
+
+| The stop | What the next tick finds | What it does |
+|---|---|---|
+| after the close, before any launch | no send, no place | launches all |
+| while flume is asked, before the place is made | no send, no place | launches that one and the rest |
+| after the place is made, before its send is recorded | no send, a place with the mark | records it, launches the rest |
+| after a send is recorded | that send | launches the rest |
+
+The commit forms the send at the head again and refuses where the item holds one
+to that repository, so two ticks at once record one. flume refuses the second of
+two launches of one name.
+
+- Not taken: asking flume only after it refuses a launch. It says so in words
+  alone, and it takes the launch again once the place was tidied.
+- Not taken: a note on the host before each launch. It says that a launch was
+  asked for, never that it was made, so flume must be asked all the same.
+- Not taken: an event before the launch. No version of the store has one.
+
+### 5. The read keeps one send for each repository
+
+`store::read` passes over a send where the item holds one whose target names the
+same repository, by `send::place_of`; a target of another form is compared whole.
+The words become `the item holds a send to acme/web`. The number of an open send is
+the one that its place's name ends with, else its place among the records, so sends
+that were recorded out of order settle by their own number.
+
+An older millpond that reads such a store passes over each send but the first. It
+shows less, and starts nothing by it, since it sends no such item.
+
+### 6. One item for each version
+
+A rule with no window closes its item at the next tick. weir names that item for
+the second of the take, so two captures of one run join one item, and a repository
+gets one place for two versions. The decision asks for one each.
+
+`take::own_item(inbox, taken, windowless)` gives the take back with its join
+renamed where the rule has no window and the inbox holds an item of that name:
+`-2`, then `-3`, the first that is free. Both inboxes that weir's take writes
+through ask it on the inbox that the write is formed on, before the write and the
+act are formed: `take::StoreInbox` and `notes::SendInbox`.
+
+- Not taken: one place for each version at the send. The item would then have
+  sends by repository and by version, and one item is one start in a repository to
+  the count of a day's updates.
+- Not taken: a finer time in weir's name. It moves the name of every item, for a
+  rule that millpond's own write can keep.
+
+Two hosts that each take a capture for one rule in the same second, neither having
+seen the other's, still make one item, as the read keeps the first record and lays
+both moves. The one place then holds both versions, and loses neither.
+
+### 7. What a tick says
+
+`sent` has an entry for each repository, as today for each item. `errors` names the
+item and the repository: `acme-patches-20261224T101000Z in acme/docs: this host has
+no clone of acme/docs`. `millpond items` lists each send with its target and its
+outcome, which needs no change.
+
+### 8. The other planned changes
+
+**The program that stays up** (`millpond-host-runs-each-source-when-news-of-it-comes`,
+read at `71c2dc08`). This change needs nothing of it. It takes no
+`TriggerReceived`, no end of a run, no socket and no newer weir, and it works under
+the tick that a timer starts each minute. So it can be built first. That plan's
+design 12 expects this change to use its read of triggers and to name the row that
+marks work as started. The row is `v1.ItemSent`, one for each repository, and
+nothing else is needed, since a tick starts work from the inbox's rows alone. Its
+function of what is due asks `starts::owed` for its reason of a closed item to send.
+
+**The most updates in a day**
+(`a-repository-takes-at-most-fifty-updates-a-day-by-itself`, read at `dfde0943`).
+Every start still passes through `tick::send_closed`, right before the launch,
+where that plan judges it. It judges an item; with this change it judges one
+`Start`, by the start's repository. Whichever is built second does that. A start
+that is found was made already, so it is recorded and never held.
+
+Both plans and this one change `rule-sends`, "The send through flume launch", or
+`tick::send_closed`. The one built later takes in the other's words.
+
+**The drive's page.** The cloud's table `sends` keeps the first send of an item
+(`packages/store-tables/src/millpond.ts:492` in boomdrive-cloud), so the page shows
+one repository of several, and never the others' landings. The store holds them all,
+so the table shows them once it compares the repository too. No planned piece of
+work holds this.
+
+## Risks / Trade-offs
+
+- [A host with no `[host] clones` starts none of this work] → The tick names each
+  repository and why. The two pieces of work in proposal.md set the folder.
+- [A repository that this host never clones is an error of every tick] → As with a
+  refused launch today. The item's other repositories start.
+- [A place that was made, landed and forgotten by flume before the next tick is
+  made again] → It needs millpond to be down for all of that time. headwater's
+  script then finds the version in the pin and submits nothing.
+- [Leaving out a rule's `<owner>/<name>` can start an old item in the other
+  repositories that its versions were offered to] → Only where the named one is
+  offered them too. The kind ends by itself where the pin holds a newer version.
+- [One window's close starts many places] → The decision accepts it. flume starts
+  each as it has room, and the limit of a day's updates bounds each repository.
+- [One more process for a tick that starts something] → A tick that owes nothing
+  asks flume nothing.
+
+## Migration Plan
+
+Nothing is switched on: a drive starts this work only where its settings hold a
+rule with a kind and no repository.
+
+Where a drive has such a rule today, its closed items with no send start at the
+first tick of the new build, each version that waited in each repository that it
+was offered to. `millpond items` lists them before: `closed_at` with no `sends`. A
+version that a newer one has passed ends by itself with nothing to do.
+
+The policy's host takes the new build first. To go back, the older build reads the
+same store, shows the first send of each item and starts nothing more.

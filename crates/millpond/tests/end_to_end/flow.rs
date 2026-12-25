@@ -168,7 +168,7 @@ normal = 20
 
 [[rules]]
 name = "acme-patches"
-when = {{ fact = "identity", contains = "pkg:github/boomdrivedev/" }}
+match = {{ identity = {{ contains = "pkg:github/boomdrivedev/" }} }}
 kind = "update"
 priority = "normal"
 window = "*/10 * * * *"
@@ -340,7 +340,7 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     let script = world.script(
         "adapters/releases.sh",
         &format!(
-            "#!/bin/sh\nraw=\"$2\"\nmkdir -p \"$raw/release/github/boomdrivedev/sluice/0.97.0\"\nprintf '## sluice v0.97.0\\n\\n- what changed\\n' > \"$raw/release/github/boomdrivedev/sluice/0.97.0/notes.md\"\ncat <<'LINES'\n{}\n{{\"cursor\": \"2026-11-19\"}}\n{{\"done\": {{\"listed\": 1, \"failed\": []}}}}\nLINES\n",
+            "#!/bin/sh\necho \"${{CAPTURE_TRIGGER-none}}\" > \"$FAKE_OUT/trigger\"\nraw=\"$2\"\nmkdir -p \"$raw/release/github/boomdrivedev/sluice/0.97.0\"\nprintf '## sluice v0.97.0\\n\\n- what changed\\n' > \"$raw/release/github/boomdrivedev/sluice/0.97.0/notes.md\"\ncat <<'LINES'\n{}\n{{\"cursor\": \"2026-11-19\"}}\n{{\"done\": {{\"listed\": 1, \"failed\": []}}}}\nLINES\n",
             release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z")
         ),
     );
@@ -370,8 +370,16 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     // held, and nothing is written.
     let tick = world.json(&["tick"], "2026-11-19T10:04:00Z", "");
     assert_eq!(tick["ran"], serde_json::json!([]));
-    let report = world.json(&["run", "releases"], "2026-11-19T10:06:00Z", "");
+    // No trigger started the run, so the adapter is given no number of one,
+    // though millpond's own environment holds one.
+    let report = world.json_with(
+        &["run", "releases"],
+        "2026-11-19T10:06:00Z",
+        "",
+        &[("CAPTURE_TRIGGER", Some("7"))],
+    );
     assert_eq!(report["held"], 1);
+    assert_eq!(world.out("trigger").as_deref(), Some("none\n"));
 }
 
 #[test]
@@ -437,6 +445,80 @@ fn the_newest_settings_stand_and_set_the_limit() {
     let whole =
         world.path("home/data/millpond/local/release/github/boomdrivedev/sluice/0.97.0/_excerpt");
     assert!(whole.exists(), "{}", whole.display());
+}
+
+/// A capture that states a fact under a word of a condition is refused,
+/// and the refusal names its key and the fact, so it is never lost in
+/// silence: in `millpond land`'s report, in the tick's report of an
+/// adapter's run and in the run's status, while the capture beside it is
+/// taken and the refused one leaves no signal
+/// (every-condition-is-a-match-in-one-form, a-run-is-recorded-whole).
+#[test]
+fn a_capture_with_a_fact_named_by_a_word_of_a_condition_is_refused_by_name() {
+    let world = World::new("");
+    let line = |name: &str, fact: Option<&str>| {
+        let line = release_line(name, "0.97.0", "0.95.1", "2026-11-19T09:58:00Z");
+        let mut line: serde_json::Value = serde_json::from_str(&line).unwrap();
+        line["capture"]["raw"] = serde_json::json!([]);
+        if let Some(fact) = fact {
+            line["capture"]["facts"][fact] = serde_json::json!("x");
+        }
+        line.to_string()
+    };
+    let refused_alone = |report: &serde_json::Value, name: &str, fact: &str| {
+        let refused = report["refused"].as_array().unwrap();
+        assert_eq!(refused.len(), 1, "{report}");
+        assert_eq!(
+            refused[0]["key"],
+            format!("release/github/boomdrivedev/{name}/0.97.0"),
+            "{report}"
+        );
+        let why = refused[0]["reason"].as_str().unwrap();
+        assert!(why.contains(&format!("`facts.{fact}`")), "{why}");
+        assert!(why.contains("give the fact another name"), "{why}");
+    };
+
+    let lines = format!("{}\n{}\n", line("sluice", None), line("boom", Some("any")));
+    let report = world.json(&["land"], LANDED_AT, &lines);
+    assert_eq!(
+        report["taken"],
+        serde_json::json!(["release/github/boomdrivedev/sluice/0.97.0"])
+    );
+    refused_alone(&report, "boom", "any");
+
+    let script = world.script(
+        "adapters/releases.sh",
+        &format!(
+            "#!/bin/sh\ncat <<'LINES'\n{}\n{}\n{{\"done\": {{\"listed\": 2, \"failed\": []}}}}\nLINES\n",
+            line("flume", None),
+            line("weir", Some("soak_time"))
+        ),
+    );
+    std::fs::write(
+        world.path("adapters/adapter.toml"),
+        format!(
+            "[adapter.releases]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = []\n",
+            script.display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(world.path("adapters/config.schema.json"), "{}\n").unwrap();
+    world.set_settings(&format!(
+        "[adapters.releases]\nhost = \"{}\"\nschedule = \"*/5 * * * *\"\n",
+        crate::common::HOST
+    ));
+    let tick = world.json(&["tick"], LANDED_AT, "");
+    let report = &tick["ran"][0]["report"];
+    assert_eq!(
+        report["taken"],
+        serde_json::json!(["release/github/boomdrivedev/flume/0.97.0"]),
+        "{tick}"
+    );
+    refused_alone(report, "weir", "soak_time");
+    let status = world.json(&["status"], LANDED_AT, "");
+    let report = &status["adapters"]["releases"]["status"]["report"];
+    refused_alone(report, "weir", "soak_time");
+    assert_eq!(status["unmoved"]["release"]["count"], 2, "{status}");
 }
 
 #[test]

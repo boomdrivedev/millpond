@@ -222,6 +222,8 @@ mod tests {
             token_refusal: None,
             push_refusal: None,
             last_answer: None,
+            head_refusal: None,
+            proof: None,
         });
         let answer = answer(&inbox(&scratch), "deneb", &backend, &health, &read);
         let sync = &answer["sync"];
@@ -234,7 +236,7 @@ mod tests {
 
     #[test]
     fn status_gives_the_position_in_booms_sends() {
-        let scratch = Scratch::speaking(crate::store::SPEAKS_EVERY_VERSION);
+        let scratch = Scratch::speaking(crate::store::SPEAKS_EVERY_EVENT);
         let answer = status(&scratch.stores, &inbox(&scratch), "deneb").unwrap();
         assert_eq!(answer["notes"], json!({"position": 0, "last": null}));
         let read = crate::store::write::SendRead {

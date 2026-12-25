@@ -101,11 +101,36 @@ millpond settings --drive family --json
 
 ```toml
 limit = 4096
+lock_stale = "1h"
 
 [adapters.releases]
 host = "deneb"
 schedule = "0 * * * *"
+
+[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "small-updates"
+match = { level = ["patch", "minor"] }
+kind = "update"
+repository = "acme/web"
+priority = "normal"
 ```
+
+`lock_stale` is the age at which a run takes over the lock that another
+run of its adapter left. A length of time is a whole number and one
+unit in quotes: `s`, `m`, `h`, `d` or `w`, where a day is 24 hours. A
+rule's condition stands under `match`: each fact is a key, and its test
+is the value.
+
+millpond refuses a key out of its form, naming it and saying why. To
+save refused settings again, copy `recorded.text` from
+`millpond settings --json` into a file, change what the refusal names,
+and record the file with `millpond settings --set`.
 
 ## The seven steps
 
@@ -169,7 +194,7 @@ and names the send in its errors; the next tick asks from the same
 position:
 
 ```json
-{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, the cloud does not speak version 2 of the store's schema; LiveStore took none of its events"]}
+{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, its name is none of the event names that the cloud speaks for the store; LiveStore took none of its events"]}
 ```
 
 ## Words a member offers

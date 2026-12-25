@@ -27,7 +27,7 @@ pub struct Status {
     /// Why it was not run, where it was not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_run: Option<String>,
-    /// The run's `weir-report/1`: what it took, held and refused, and each
+    /// The run's `weir-report/2`: what it took, held and refused, and each
     /// item the adapter named as failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<serde_json::Value>,

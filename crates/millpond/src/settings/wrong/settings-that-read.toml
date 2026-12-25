@@ -1,3 +1,5 @@
+lock_stale = "90m"
+
 [policy]
 host = "deneb"
 
@@ -10,7 +12,7 @@ schedule = "0 * * * *"
 
 [[rules]]
 name = "family"
-when = { fact = "identity", contains = "pkg:github/boomdrivedev/" }
+match = { identity = { contains = "pkg:github/boomdrivedev/" } }
 kind = "boomdrive-update"
 repository = "~/Code/boomdrive"
 priority = "normal"

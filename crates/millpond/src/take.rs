@@ -253,8 +253,8 @@ mod tests {
     const POINT_RELEASES: &str = r#"
 [[rules]]
 name = "point-releases"
-when = { all = [
-  { fact = "level", in = ["patch"] },
+match = { all = [
+  { level = ["patch"] },
   { installation = "production", soak_time = "1d" },
 ] }
 kind = "update"

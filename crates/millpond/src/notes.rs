@@ -556,7 +556,7 @@ mod tests {
     use crate::bank::FolderBank;
     use crate::events::v5;
     use crate::store::drive::local;
-    use crate::store::{Scratch, SPEAKS_EVERY_VERSION};
+    use crate::store::{Scratch, SPEAKS_EVERY_EVENT};
 
     /// The design's answer: one send of the entry 42 by chuck, its one note
     /// on paragraph 2 of `capture-design@5d1e09a2b3c4`, which no
@@ -693,7 +693,7 @@ normal = 20
 
 [[rules]]
 name = "notes"
-when = { fact = "source", is = "note" }
+match = { source = "note" }
 kind = "design"
 repository = "~/Code/millpond"
 priority = "normal"
@@ -752,7 +752,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_of_two_notes_is_one_commit() {
-        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
         set_settings(&scratch, NOTES);
         let send = send_of(
             42,
@@ -800,7 +800,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_of_notes_all_left_moves_the_position() {
-        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
         let send = send_of(
             57,
             vec![
@@ -819,7 +819,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_at_the_position_writes_nothing() {
-        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         take_into(&scratch, &send).unwrap().unwrap();
         assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
@@ -831,7 +831,7 @@ window = "*/10 * * * *"
 
     #[test]
     fn a_send_with_a_refused_note_commits_nothing() {
-        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
         let mut refused = note("0b1c2d3e4f5a", "capture-plan", None);
         refused.words = String::new();
         let send = send_of(
@@ -854,7 +854,7 @@ window = "*/10 * * * *"
 
     /// A send read by a store that speaks versions 1 and 5, as every build
     /// of millpond speaks it, commits nothing: weir refuses its
-    /// `v2.SendRead`, naming the store and version 2, the store holds no
+    /// `v2.SendRead`, naming the store and the event, the store holds no
     /// event, no `v5.CaptureTaken` of the note among them, the position
     /// stays, and what was banked for its note goes (note-intake, "A send
     /// while millpond does not speak version 2";
@@ -862,13 +862,16 @@ window = "*/10 * * * *"
     #[test]
     fn a_send_while_version_2_is_unspoken_commits_nothing() {
         let scratch = Scratch::new();
-        assert_eq!(scratch.stores.spoken().versions, [1, 5]);
+        assert_eq!(scratch.stores.spoken().names, crate::store::SPEAKS);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         let why = take_into(&scratch, &send).expect_err("a send was read");
         assert!(why.contains("the entry 42"), "{why}");
         assert!(why.contains("millpond_local"), "{why}");
         assert!(why.contains("v2.SendRead"), "{why}");
-        assert!(why.contains("version 2"), "{why}");
+        assert!(
+            why.contains("none of the event names that the cloud speaks"),
+            "{why}"
+        );
         let events = scratch.events();
         assert!(
             !events.iter().any(|name| name == v5::CaptureTaken::NAME),

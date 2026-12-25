@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use weir_capture::declaration::CAPTURE_CONFIG;
+use weir_capture::declaration::{CAPTURE_CONFIG, CAPTURE_TRIGGER};
 use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
 
 use crate::clock;
@@ -150,12 +150,15 @@ pub fn run(
     fs::write(&config_file, config.to_string()).map_err(|error| error.to_string())?;
     let invocation = declared
         .declaration
-        .invocation(raw.path(), kept.cursor.as_deref());
+        .invocation(raw.path(), kept.cursor.as_deref(), None);
+    // No trigger started the run, so its environment holds no number of
+    // one, whatever millpond's own environment holds.
     let mut command = Command::new(&invocation.args[0]);
     command
         .args(&invocation.args[1..])
         .current_dir(&declared.beside)
         .env(CAPTURE_CONFIG, &config_file)
+        .env_remove(CAPTURE_TRIGGER)
         .stdin(Stdio::null());
     for (secret, value) in &values {
         command.env(secret, value);
@@ -195,4 +198,81 @@ pub fn run(
     });
     state::write(dir, name, &kept)?;
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+    use crate::host::Inbox;
+    use crate::settings;
+    use crate::store::drive::local;
+    use crate::store::Scratch;
+
+    /// The age that breaks a lock is the recorded settings' `lock_stale`
+    /// (inbox-settings, "A length of time"): with 90 minutes recorded, a run
+    /// beside another holder's lock is refused, naming the holder, while the
+    /// lock is 80 minutes old, and breaks it at 100 minutes and goes on. The
+    /// default, an hour, would break both.
+    #[test]
+    fn a_lock_is_broken_past_the_settings_age_and_not_before() {
+        const MINUTE: Duration = Duration::from_secs(60);
+        let scratch = Scratch::new();
+        let held = scratch.stores.hold(&local()).unwrap();
+        let text = "lock_stale = \"90m\"\n\n[adapters.releases]\nhost = \"deneb\"\nschedule = \"0 * * * *\"\n";
+        settings::record(&held, "local", text, "deneb", "2026-11-19T09:00:00Z").unwrap();
+        held.shut();
+
+        // An adapter that leaves the file `ran` beside its declaration.
+        let beside = scratch.dir.path().join("adapters");
+        fs::create_dir_all(&beside).unwrap();
+        let declaration = beside.join("adapter.toml");
+        fs::write(
+            &declaration,
+            r#"[adapter.releases]
+command = ["sh", "-c", 'touch ran; echo "{\"done\": {\"listed\": 0, \"failed\": []}}"']
+config = "config.schema.json"
+secrets = []
+"#,
+        )
+        .unwrap();
+        fs::write(beside.join("config.schema.json"), "{}\n").unwrap();
+        let ran = beside.join("ran");
+
+        let host = HostConfig {
+            declarations: vec![declaration],
+            ..HostConfig::default()
+        };
+        let inbox = Inbox {
+            drive: local(),
+            bank: scratch.dir.path().join("bank"),
+            state: scratch.dir.path().join("adapters-state"),
+        };
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        fs::create_dir_all(&inbox.state).unwrap();
+        let lock = inbox.state.join("releases.lock");
+        fs::write(&lock, "vega\n").unwrap();
+        let aged = |age: Duration| {
+            let file = fs::File::options().write(true).open(&lock).unwrap();
+            file.set_modified(SystemTime::now() - age).unwrap();
+        };
+
+        aged(80 * MINUTE);
+        let refused = configured(&taker, &host, "releases").unwrap_err();
+        assert_eq!(refused, "releases is running: vega holds its lock");
+        assert_eq!(fs::read_to_string(&lock).unwrap(), "vega\n");
+        assert!(!ran.exists());
+
+        aged(100 * MINUTE);
+        let report = configured(&taker, &host, "releases").unwrap();
+        assert!(report.complete, "{report:?}");
+        assert!(ran.exists());
+        assert!(!lock.exists());
+    }
 }

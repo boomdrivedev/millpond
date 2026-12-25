@@ -6,7 +6,7 @@
 
 use livestore_schema::Event as _;
 
-use crate::events::v5;
+use crate::events::{v1, v5};
 
 pub mod drive;
 #[cfg(test)]
@@ -17,16 +17,26 @@ pub mod open;
 pub mod read;
 pub mod write;
 
-/// The versions of millpond's store that millpond speaks, each one of
-/// [`crate::events::VERSIONS`] that the pinned published copy's
-/// `marks.json` marks stable, listed apart from the versions the copy
-/// holds, so millpond commits no event the cloud would refuse
-/// (each-tool-offers-only-schema-versions-the-cloud-speaks). Version 2, a
-/// send of Boom's read, is in the copy and its Rust, and weir refuses its
-/// event, so no store moves millpond's position in Boom's sends; listing it
-/// is the note intake's own change. Versions 3 and 4 hold events millpond
-/// does not write.
-pub const SPOKEN: &[u32] = &[1, 5];
+/// The events of its store that millpond speaks, each by the name its
+/// generated type carries: every event of versions 1 and 5, which the
+/// pinned published copy's `marks.json` marks stable, listed apart from
+/// the events the copy holds, so millpond commits no event the cloud would
+/// refuse (each-tool-offers-only-schema-versions-the-cloud-speaks,
+/// a-reader-names-each-event-by-its-stores-generated-definition). Version
+/// 2's one event, a send of Boom's read, is in the copy and its Rust, and
+/// weir refuses it, so no store moves millpond's position in Boom's sends;
+/// listing it is the note intake's own change. Versions 3 and 4 hold events
+/// millpond does not write.
+pub const SPEAKS: &[&str] = &[
+    v1::CaptureTaken::NAME,
+    v1::CapturesImported::NAME,
+    v1::ItemClosed::NAME,
+    v1::ItemSent::NAME,
+    v1::SendLanded::NAME,
+    v1::SettingsSet::NAME,
+    v5::CaptureOffered::NAME,
+    v5::CaptureTaken::NAME,
+];
 
 /// Each event that names its maker, `v<N>.<Name>`, with the field that
 /// names it, as the cloud's definition names them: `v5.CaptureOffered`,
@@ -36,15 +46,14 @@ pub const SPOKEN: &[u32] = &[1, 5];
 /// (a-reader-names-each-event-by-its-stores-generated-definition).
 pub const MAKERS: &[(&str, &str)] = &[(v5::CaptureOffered::NAME, "member")];
 
-/// A store that speaks each version of [`crate::events::VERSIONS`], so a
-/// unit test commits any event's example, whatever [`SPOKEN`] lists.
+/// A store that speaks each event of [`crate::events::NAMES`], so a unit
+/// test commits any event's example, whatever [`SPEAKS`] lists.
 #[cfg(test)]
-pub(crate) const SPEAKS_EVERY_VERSION: weir_resident::check::Spoken =
-    weir_resident::check::Spoken {
-        versions: crate::events::VERSIONS,
-        check: crate::events::check,
-        makers: MAKERS,
-    };
+pub(crate) const SPEAKS_EVERY_EVENT: weir_resident::check::Spoken = weir_resident::check::Spoken {
+    names: crate::events::NAMES,
+    check: crate::events::check,
+    makers: MAKERS,
+};
 
 /// A scratch state folder and runtime for a unit test of the crate's
 /// synchronous code over a store, which blocks on the runtime from the
@@ -75,7 +84,7 @@ impl Scratch {
         let dir = tempfile::tempdir().unwrap();
         let stores = open::Stores::at(
             &dir.path().join("state"),
-            open::Accounts::at(&dir.path().join("config")),
+            open::Accounts::at(&dir.path().join("config"), &dir.path().join("state")),
             runtime.handle().clone(),
         )
         .speaking(spoken);
@@ -95,32 +104,40 @@ impl Scratch {
     }
 }
 
-/// The spoken versions held to the generated ones, beside the events.
+/// The spoken events held to the generated ones, beside the events.
 #[cfg(test)]
 mod spoken {
     use super::*;
     use crate::events;
 
-    /// Each version [`SPOKEN`] lists is one the pinned copy holds, and its
-    /// `marks.json` marks it stable
+    /// The versions whose events [`SPEAKS`] lists.
+    const VERSIONS: [u32; 2] = [1, 5];
+
+    /// [`SPEAKS`] lists each event of versions 1 and 5 that the pinned copy
+    /// holds and no other, and the copy's `marks.json` marks both versions
+    /// stable
     /// (each-tool-offers-only-schema-versions-the-cloud-speaks). It reads
     /// the copy, so it fails outside the devenv shell.
     #[test]
     fn each_spoken_version_is_one_the_schema_holds() {
         assert_eq!(events::VERSIONS, [1, 2, 3, 4, 5]);
-        assert_eq!(SPOKEN, [1, 5]);
+        let held: Vec<&str> = events::NAMES
+            .iter()
+            .copied()
+            .filter(|name| {
+                VERSIONS
+                    .iter()
+                    .any(|version| name.starts_with(&format!("v{version}.")))
+            })
+            .collect();
+        assert_eq!(SPEAKS, held);
         let schema = super::check::schema().unwrap_or_else(|why| panic!("{why}"));
         let marks: Vec<serde_json::Value> =
             serde_json::from_slice(&std::fs::read(schema.join("marks.json")).unwrap()).unwrap();
-        for spoken in SPOKEN {
-            assert!(
-                events::VERSIONS.contains(spoken),
-                "version {spoken} is spoken but the schema holds {:?}",
-                events::VERSIONS
-            );
+        for spoken in VERSIONS {
             let mark = marks
                 .iter()
-                .find(|mark| mark["version"] == *spoken)
+                .find(|mark| mark["version"] == spoken)
                 .unwrap_or_else(|| panic!("marks.json marks no version {spoken}"));
             assert_eq!(mark["mark"], "stable", "version {spoken}: {mark}");
         }

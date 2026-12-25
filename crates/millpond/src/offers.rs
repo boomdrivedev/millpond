@@ -448,7 +448,7 @@ normal = 20
 
 [[rules]]
 name = "palette-asks"
-when = { fact = "source", is = "palette" }
+match = { source = "palette" }
 kind = "design"
 repository = "~/Code/millpond"
 priority = "normal"

@@ -29,7 +29,6 @@ impl ::std::convert::From<::std::string::String> for At {
     Debug
 )]
 #[event(name = "v5.CaptureOffered")]
-#[serde(deny_unknown_fields)]
 pub struct CaptureOffered {
     pub at: At,
     ///The client's name as the member's token names it, for `mcp`, and null for `palette`.
@@ -63,7 +62,6 @@ pub enum CaptureOfferedSurface {
     Debug
 )]
 #[event(name = "v5.CaptureTaken")]
-#[serde(deny_unknown_fields)]
 pub struct CaptureTaken {
     ///The adapter whose run offered the capture, or null where the intake took it.
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -86,7 +84,6 @@ pub struct CaptureTaken {
 }
 ///The wait that the capture answers, as its record's `wait_rule` and `wait_signal` name it, or null where it answers none.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct CaptureTakenAnswers {
     ///The rule that waits, the record's `wait_rule`.
     pub rule: Rule,
@@ -95,7 +92,6 @@ pub struct CaptureTakenAnswers {
 }
 ///The move by which the capture's rule joined a signal to the rule's item, or null where no rule joined one.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct CaptureTakenJoin {
     ///The item it joined.
     pub item: Item,
@@ -106,7 +102,6 @@ pub struct CaptureTakenJoin {
 }
 ///The rule's wait that the take handed in place of its move, which millpond keeps until a capture answers it, or null where no rule waits.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct CaptureTakenWait {
     ///The rule that waits.
     pub rule: Rule,
@@ -237,7 +232,6 @@ impl ::std::convert::From<::std::vec::Vec<RecordsItem>> for Records {
 }
 ///One place's records.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct RecordsItem {
     ///The place's path, under `inbox/`, as weir's layout gives it.
     pub place: ::std::string::String,

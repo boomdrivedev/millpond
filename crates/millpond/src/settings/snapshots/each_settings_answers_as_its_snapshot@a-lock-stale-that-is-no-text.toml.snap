@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/a-lock-stale-that-is-no-text.toml
+---
+refused, and nothing is recorded: the settings: `lock_stale` is not a length of time: write a whole number and one unit in quotes, such as `"1h"`

@@ -69,7 +69,6 @@ impl ::std::convert::From<::std::string::String> for Key {
     Debug
 )]
 #[event(name = "v2.SendRead")]
-#[serde(deny_unknown_fields)]
 pub struct SendRead {
     pub at: At,
     ///The send's entry in Boom's log, from 1.

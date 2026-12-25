@@ -22,14 +22,10 @@ capture of the source `release` with the facts `identity`, `version` and
 (`crates/headwater-core/src/report.rs`, `drive.rs`). Its default rules read the
 same four words as "no advisory" (`plugins/boomdrive/rules.toml`).
 
-The first unit of the bolt, `a-line-of-news-runs-each-source-that-waits-for-it`,
-is built before this one. This change stands on its commits and takes no number
-of the news and no end of a run from it.
-
-The plan of the program that stays up, `millpond-host-runs-each-source-when-news-of-it-comes`
-at `71c2dc0`, gives this limit its place in its design 12: before the launch in
-`tick::send_closed`, on one host, in one tick of the drive at a time, counting
-the store's own events, and known to the function of what is due.
+This change needs nothing of a trigger and nothing of a program that stays up. A
+later piece brings the function of what is due, which says why a drive needs a
+tick now. The limit's place is before the launch in `tick::send_closed`, on one
+host, in one tick of the drive at a time, and it counts the store's own events.
 
 ## Goals / Non-Goals
 
@@ -51,7 +47,7 @@ the store's own events, and known to the function of what is due.
 The line that waits and the act that takes it are each a `v5.CaptureTaken`,
 which millpond writes today and the cloud speaks. So nothing is needed first of
 the cloud, the published schemas, weir or headwater, and no store takes a new
-version. Checked on 2026-12-23 in the cloud's code at `081059be98`:
+version. Checked on 2026-12-25 in the cloud's code at `14df96a7da`:
 
 - `packages/store-tables/src/millpond.ts` makes a row of a capture, of its
   signals, and of each record of `moves.rec` that a `v5.CaptureTaken` carries,
@@ -131,9 +127,9 @@ instant. For one closed item it answers, in this order:
 anything counted. `updates::to_send` gives the closed items that a rule would
 send, which the tick and `millpond updates` share.
 
-An item that waits is not due. Where the bolt's first unit gives a function of
-what is due with a reason for a closed item to send, that reason asks `judge`,
-so an update that waits starts no check of its own.
+An item that waits is not due. There is no function of what is due yet. The piece
+that brings it, with its reason for a closed item to send, asks `judge` for that
+reason, so an update that waits is no reason for a tick.
 
 A version is judged by the capture's facts alone. A capture that states no
 `advisories`, or one of the four words, counts as a normal one. A word that

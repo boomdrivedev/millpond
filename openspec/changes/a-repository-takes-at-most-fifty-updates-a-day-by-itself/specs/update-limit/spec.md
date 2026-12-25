@@ -161,7 +161,8 @@ each advisory. Its send SHALL count as any other that no person started.
 ### Requirement: The updates of a drive are listed
 
 `millpond updates --json` SHALL give the drive, `updates_a_day`, and each
-repository with a start today or an open line: its starts today, its line's key
+repository with a start today, an open line, or an update taken that no tick has
+sent: its starts today, its line's key
 and time, each update that waits with its versions, and each one taken that no
 tick has sent. It SHALL be a read as `items` is: it refuses a drive that the
 host does not keep, makes no store, commits nothing and asks no other tool.

@@ -2,9 +2,9 @@
 
 Work in the place on
 `change/a-repository-takes-at-most-fifty-updates-a-day-by-itself`, on the
-commits of `a-line-of-news-runs-each-source-that-waits-for-it`. Run each check
+bolt's newest head with main in it. Run each check
 as written, from the place's root. Each commit cites
-`instant-updates-have-brakes-alerts-and-an-off-switch@c19b22806ce5`. The tests
+`instant-updates-have-brakes-alerts-and-an-off-switch@588bc2826709`. The tests
 use the repositories `~/Code/web` and `~/Code/api`, each by one rule that names
 it and has no window, and captures of the source `release` as headwater states
 them, such as `release/npm/lodash/4.17.21`. "design" is design.md here, and each
@@ -24,7 +24,7 @@ requirement named is of `update-limit` unless its capability is given.
 
 ## 3. The tick
 
-- [ ] 3.1 Hold what waits (design 3 and 7; rule-sends, "The send through flume launch"; "What waits is one line in the Inbox", "The line says what waits and what a person can do", "The tick's answer says what waits"). `tick::send_closed` takes its items from `to_send` and asks `judge` right before the launch, adding each send that it recorded. At the first wait of a repository with no open line it takes the line's capture by `take_own`. The answer gains `waiting`, and an entry of `sent` gains `said`. Where the bolt's first unit has a function of what is due that knows a closed item to send, that reason asks `judge` too. New tests in `updates::tests` for the words, `the_words_of_a_line` and `the_words_of_a_line_at_0`, each comparing the whole text. Check: `sluice exec main -- moon run millpond:test-files -- --lib updates::tests::the_words`.
+- [ ] 3.1 Hold what waits (design 3 and 7; rule-sends, "The send through flume launch"; "What waits is one line in the Inbox", "The line says what waits and what a person can do", "The tick's answer says what waits"). `tick::send_closed` takes its items from `to_send` and asks `judge` right before the launch, adding each send that it recorded. At the first wait of a repository with no open line it takes the line's capture by `take_own`. The answer gains `waiting`, and an entry of `sent` gains `said`. New tests in `updates::tests` for the words, `the_words_of_a_line` and `the_words_of_a_line_at_0`, each comparing the whole text. Check: `sluice exec main -- moon run millpond:test-files -- --lib updates::tests::the_words`.
 - [ ] 3.2 Test it through the binary, in a new `tests/end_to_end/updates.rs`, with `updates_a_day = 2` and each tick a process of its own. New tests: `updates::the_third_update_of_a_day_waits_as_one_line`, with five updates, one line, and no event from three more ticks; `updates::another_repository_is_not_held`; `updates::a_refused_launch_counts_for_nothing`, with a fake flume that fails once; `updates::the_next_day_starts_nothing_that_waits`; and `updates::an_advisory_does_not_wait_and_the_tick_says_so`. Check: `sluice exec main -- moon run millpond:test-files -- --test end_to_end updates::`.
 
 ## 4. The list and the act

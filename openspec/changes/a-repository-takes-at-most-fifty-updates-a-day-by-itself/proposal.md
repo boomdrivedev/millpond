@@ -5,7 +5,7 @@
 A rule starts an update at each version that it matches, and nothing bounds how
 many. A fault, or two repositories that bump each other, can start updates of
 one repository without end, and the first that a person hears of it is the cost
-(`instant-updates-have-brakes-alerts-and-an-off-switch@c19b22806ce5`, point 2).
+(`instant-updates-have-brakes-alerts-and-an-off-switch@588bc2826709`, point 2).
 
 ## What Changes
 

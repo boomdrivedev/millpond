@@ -1,0 +1,16 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/each-version-of-millpond-carries-its-program",
+  "log": "sluice/log@1",
+  "base": null,
+  "verified": false,
+  "window": 0,
+  "next_place": 1,
+  "next_candidate": 1,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "landed": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+  "made_from": "main"
+}

@@ -1,0 +1,435 @@
+//! A rule that names no repository, end to end through the binary: a
+//! version starts one place in each repository that it is offered to, once,
+//! whatever one of them refuses and wherever a tick is ended
+//! (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases).
+
+use std::os::unix::process::ExitStatusExt;
+
+use serde_json::{json, Value};
+
+use crate::common::{World, HOST};
+
+const LANDED_AT: &str = "2026-12-24T10:03:00Z";
+const FIRST_TICK: &str = "2026-12-24T10:10:30Z";
+const SECOND_TICK: &str = "2026-12-24T10:11:30Z";
+const THIRD_TICK: &str = "2026-12-24T10:12:30Z";
+const ITEM: &str = "acme-patches-20261224T101000Z";
+const THREE: [&str; 3] = ["acme/web", "acme/api", "acme/docs"];
+
+/// A world with the rule `acme-patches`, of kind `update` and no repository,
+/// over a ten-minute window, and with a clone of each of `clones`.
+fn world(clones: &[&str]) -> World {
+    let world = World::new(&format!(
+        r#"[policy]
+host = "{HOST}"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "acme-patches"
+when = {{ fact = "source", is = "release" }}
+kind = "update"
+priority = "normal"
+window = "*/10 * * * *"
+"#
+    ));
+    for clone in clones {
+        world.clone_of(clone);
+    }
+    world
+}
+
+/// The release of the npm package `package` at `version`, as headwater
+/// states one that `offered_to` are to take, or none where it is empty.
+fn line(package: &str, version: &str, event_at: &str, offered_to: &[&str]) -> String {
+    let mut line = json!({"capture": {
+        "key": format!("release/npm/{package}/{version}"),
+        "source": "release",
+        "event_at": event_at,
+        "title": format!("{package} {version}"),
+        "excerpt": {
+            "text": format!("## {package} v{version}\n"),
+            "kind": "ask",
+            "asserted_by": package,
+            "assertion": format!("{package} {version} is released."),
+            "subjects": ["release", package],
+            "argues_with": ["package.json"],
+            "position": "release notes",
+        },
+        "facts": {"identity": format!("pkg:npm/{package}"), "version": version},
+    }});
+    if !offered_to.is_empty() {
+        line["capture"]["facts"]["offered_to"] = json!(offered_to);
+    }
+    line.to_string()
+}
+
+fn lodash(offered_to: &[&str]) -> String {
+    line("lodash", "4.17.21", "2026-12-24T09:00:00Z", offered_to)
+}
+
+/// Lands `lines`, each taken.
+fn land(world: &World, lines: &[String]) {
+    let report = world.json(&["land"], LANDED_AT, &lines.join("\n"));
+    let taken = report["taken"].as_array().unwrap().len();
+    assert_eq!(taken, lines.len(), "{report}");
+}
+
+/// A world where lodash 4.17.21, offered to the three, has landed.
+fn landed() -> World {
+    let world = world(&THREE);
+    land(&world, &[lodash(&THREE)]);
+    world
+}
+
+fn tick(world: &World, at: &str) -> Value {
+    world.json(&["tick"], at, "")
+}
+
+/// The target of the nth place in `repository`.
+fn target(n: i64, repository: &str) -> String {
+    format!("place:update:{ITEM}--{n}:{repository}")
+}
+
+/// What a tick's answer says it sent, by target.
+fn sent(tick: &Value) -> Vec<String> {
+    let sent = tick["sent"].as_array().unwrap();
+    let target = |entry: &Value| entry["target"].as_str().unwrap().to_string();
+    sent.iter().map(target).collect()
+}
+
+/// The number and the target of each `ItemSent` of the store, in its order.
+fn sends(world: &World) -> Vec<(i64, String)> {
+    world
+        .acts()
+        .into_iter()
+        .filter(|(name, _)| name == "v1.ItemSent")
+        .map(|(_, args)| {
+            let target = args["target"].as_str().unwrap().to_string();
+            (args["send"].as_i64().unwrap(), target)
+        })
+        .collect()
+}
+
+/// The three sends, by number.
+fn three_sends() -> Vec<(i64, String)> {
+    (1..)
+        .zip(THREE)
+        .map(|(n, repository)| (n, target(n, repository)))
+        .collect()
+}
+
+/// The places that flume made for the three, each the update's by its number.
+fn three_places() -> Vec<String> {
+    let mut places: Vec<String> = (1..)
+        .zip(["web", "api", "docs"])
+        .map(|(n, repository)| format!("{repository}@update--{ITEM}--{n}"))
+        .collect();
+    places.sort();
+    places
+}
+
+/// rule-sends, "A version that three repositories use".
+#[test]
+fn each_one_that_uses_the_version_gets_one_place() {
+    let world = landed();
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(first["errors"], json!([]), "{first}");
+    assert_eq!(first["closed"], json!([ITEM]));
+    let targets: Vec<String> = three_sends().into_iter().map(|(_, to)| to).collect();
+    assert_eq!(sent(&first), targets);
+    assert_eq!(world.flume_places(), three_places());
+    assert_eq!(sends(&world), three_sends());
+    let launches = world.out("flume/calls").unwrap();
+    let launches: Vec<&str> = launches.lines().collect();
+    assert_eq!(launches.len(), 3, "{launches:?}");
+    for (n, repository) in (1..).zip(THREE) {
+        let folder = world.path("clones").join(repository);
+        let launch = launches[n - 1];
+        for part in [
+            "launch --json --kind update".to_string(),
+            format!("--name {ITEM}--{n} --repository {}", folder.display()),
+            "--priority 20".to_string(),
+            format!("--mark millpond local {ITEM} send {n} asked by rule:acme-patches"),
+        ] {
+            assert!(launch.contains(&part), "{part}: {launch}");
+        }
+    }
+    let items = world.json(&["items"], SECOND_TICK, "");
+    let listed = items["items"][0]["sends"].as_array().unwrap();
+    let open: Vec<&str> = listed
+        .iter()
+        .map(|send| send["outcome"].as_str().unwrap())
+        .collect();
+    assert_eq!(open, ["open"; 3]);
+    // The next tick has nothing to start, and asks flume for no places.
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["sent"], json!([]));
+    let asks = world.out("flume/asks").unwrap();
+    let lists = asks.lines().filter(|ask| ask.starts_with("list"));
+    assert_eq!(lists.collect::<Vec<_>>(), ["list --all --json"]);
+}
+
+/// rule-sends, "The same version read again".
+#[test]
+fn the_same_version_read_again_starts_nothing() {
+    let world = landed();
+    tick(&world, FIRST_TICK);
+    let events = world.events();
+    let again = world.json(&["land"], "2026-12-24T10:11:00Z", &lodash(&THREE));
+    assert_eq!(again["held"], 1, "{again}");
+    let second = tick(&world, "2026-12-24T10:20:30Z");
+    assert_eq!(second["sent"], json!([]), "{second}");
+    assert_eq!(second["closed"], json!([]));
+    assert_eq!(world.out("flume/calls").unwrap().lines().count(), 3);
+    assert_eq!(world.events(), events);
+}
+
+/// rule-sends, "Two versions of one window".
+#[test]
+fn two_versions_go_each_to_its_own() {
+    let world = world(&["acme/web", "acme/api"]);
+    land(
+        &world,
+        &[
+            lodash(&["acme/web", "acme/api"]),
+            line("zod", "3.23.10", "2026-12-24T09:30:00Z", &["acme/web"]),
+        ],
+    );
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(first["errors"], json!([]), "{first}");
+    assert_eq!(sent(&first), [target(1, "acme/web"), target(2, "acme/api")]);
+    let held = |place: &str| {
+        let place = format!("flume/places/{place}");
+        let params: Value =
+            serde_json::from_str(&world.out(&format!("{place}.params")).unwrap()).unwrap();
+        let identities: Vec<String> = params
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|facts| facts["identity"].as_str().unwrap().to_string())
+            .collect();
+        (world.out(&format!("{place}.brief")).unwrap(), identities)
+    };
+    let (brief, identities) = held(&format!("web@update--{ITEM}--1"));
+    assert_eq!(brief, "## lodash v4.17.21\n\n\n## zod v3.23.10\n");
+    assert_eq!(identities, ["pkg:npm/lodash", "pkg:npm/zod"]);
+    let (brief, identities) = held(&format!("api@update--{ITEM}--2"));
+    assert_eq!(brief, "## lodash v4.17.21\n");
+    assert_eq!(identities, ["pkg:npm/lodash"]);
+}
+
+/// rule-sends, "One launch refused".
+#[test]
+fn a_refused_launch_holds_up_no_other() {
+    let world = landed();
+    world.flume_refuses("acme/api", true);
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(
+        sent(&first),
+        [target(1, "acme/web"), target(3, "acme/docs")]
+    );
+    assert_eq!(
+        first["errors"],
+        json!([format!(
+            "{ITEM} in acme/api: flume refused the launch of {ITEM}--2: api takes no place now"
+        )])
+    );
+    world.flume_refuses("acme/api", false);
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(sent(&second), [target(2, "acme/api")]);
+    assert_eq!(world.flume_places(), three_places());
+}
+
+/// rule-sends, "No clone on this host".
+#[test]
+fn one_with_no_clone_is_named_in_the_errors() {
+    let world = world(&["acme/web", "acme/api"]);
+    land(&world, &[lodash(&THREE)]);
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(sent(&first), [target(1, "acme/web"), target(2, "acme/api")]);
+    assert_eq!(
+        first["errors"],
+        json!([format!(
+            "{ITEM} in acme/docs: this host has no clone of acme/docs"
+        )])
+    );
+    world.clone_of("acme/docs");
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(sent(&second), [target(3, "acme/docs")], "{second}");
+}
+
+/// keeper-policy, "A version that no repository uses".
+#[test]
+fn a_version_that_none_uses_stays_with_no_work() {
+    let world = world(&THREE);
+    land(&world, &[lodash(&[])]);
+    for at in [FIRST_TICK, SECOND_TICK] {
+        let tick = tick(&world, at);
+        assert_eq!(tick["errors"], json!([]), "{tick}");
+        assert_eq!(tick["closed"], json!([]));
+        assert_eq!(tick["sent"], json!([]));
+    }
+    let status = world.json(&["status", "--json"], THIRD_TICK, "");
+    assert_eq!(status["unmoved"]["release"]["count"], 1, "{status}");
+    let items = world.json(&["items", "--json"], THIRD_TICK, "");
+    assert_eq!(items["items"], json!([]));
+    assert_eq!(world.out("flume/calls"), None);
+}
+
+/// A tick ended at each point of the work, by a flume that kills it, is
+/// taken up by the next: each repository gets one place and one send, and
+/// the tick after that starts nothing (rule-sends, "A restart in the
+/// middle"). `list` falls after the close and before any launch, `before n`
+/// after the sends before n are recorded and before n's place is made, and
+/// `after n` once n's place is made and before its send is recorded.
+#[test]
+fn a_restart_at_any_point_starts_each_once() {
+    for (point, recorded, found) in [
+        ("list", 0, None),
+        ("before 1", 0, None),
+        ("after 1", 0, Some(1)),
+        ("before 2", 1, None),
+        ("after 2", 1, Some(2)),
+        ("before 3", 2, None),
+        ("after 3", 2, Some(3)),
+    ] {
+        let world = landed();
+        world.flume_ends_the_tick(point);
+        let ended = world.millpond(&["tick"], FIRST_TICK, "");
+        assert_eq!(ended.status.signal(), Some(9), "{point}: {ended:?}");
+        assert_eq!(sends(&world), three_sends()[..recorded], "{point}");
+        let second = tick(&world, SECOND_TICK);
+        assert_eq!(second["errors"], json!([]), "{point}: {second}");
+        let entries = second["sent"].as_array().unwrap();
+        assert_eq!(entries.len(), 3 - recorded, "{point}: {second}");
+        for (n, entry) in (recorded as i64 + 1..).zip(entries) {
+            let was_found = found == Some(n);
+            assert_eq!(entry["found"].is_string(), was_found, "{point}: {entry}");
+            assert_eq!(entry["launch"].is_array(), !was_found, "{point}: {entry}");
+        }
+        assert_eq!(world.flume_places(), three_places(), "{point}");
+        assert_eq!(sends(&world), three_sends(), "{point}");
+        let third = tick(&world, THIRD_TICK);
+        assert_eq!(third["errors"], json!([]), "{point}: {third}");
+        assert_eq!(third["sent"], json!([]), "{point}: {third}");
+        assert_eq!(world.flume_places(), three_places(), "{point}");
+        assert_eq!(sends(&world), three_sends(), "{point}");
+    }
+}
+
+/// Another drive's place of the same name, in another repository, bears
+/// that drive's mark, and is none of this drive's starts.
+#[test]
+fn a_restart_leaves_another_drives_place_alone() {
+    let world = world(&["acme/web"]);
+    land(&world, &[lodash(&["acme/web"])]);
+    let mark = format!("millpond d2 {ITEM} send 1 asked by rule:acme-patches");
+    world.flume_holds("jobs", &format!("update--{ITEM}--1"), &mark);
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(first["errors"], json!([]), "{first}");
+    assert_eq!(sent(&first), [target(1, "acme/web")]);
+    assert_eq!(first["sent"][0]["found"], Value::Null);
+    assert_eq!(
+        world.flume_places(),
+        [
+            format!("jobs@update--{ITEM}--1"),
+            format!("web@update--{ITEM}--1")
+        ]
+    );
+}
+
+/// A place that flume tidied before the next tick was started, though flume
+/// would make another of its name.
+#[test]
+fn a_restart_finds_a_tidied_place() {
+    let world = landed();
+    world.flume_ends_the_tick("after 2");
+    let ended = world.millpond(&["tick"], FIRST_TICK, "");
+    assert_eq!(ended.status.signal(), Some(9), "{ended:?}");
+    world.flume_tidies(&format!("api@update--{ITEM}--2"));
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert!(second["sent"][0]["found"].is_string(), "{second}");
+    assert_eq!(sends(&world), three_sends());
+    let launched = world.out("flume/calls").unwrap();
+    assert_eq!(launched.lines().count(), 3, "{launched}");
+}
+
+/// rule-sends, "flume does not answer".
+#[test]
+fn flume_that_lists_nothing_starts_nothing() {
+    let world = landed();
+    world.flume_fails_to_list();
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(first["sent"], json!([]), "{first}");
+    assert_eq!(
+        first["errors"],
+        json!(["no place is started: flume could not list its places: its host did not answer"])
+    );
+    assert_eq!(world.out("flume/calls"), None);
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(world.flume_places(), three_places());
+    assert_eq!(sends(&world), three_sends());
+}
+
+/// The sends are recorded as 1, 3 and 2, and the third place lands first:
+/// its landing is its own send's (rule-sends, "The third place lands
+/// first").
+#[test]
+fn the_third_place_lands_first() {
+    let world = landed();
+    world.flume_refuses("acme/api", true);
+    tick(&world, FIRST_TICK);
+    world.flume_refuses("acme/api", false);
+    tick(&world, SECOND_TICK);
+    let numbers: Vec<i64> = sends(&world).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(numbers, [1, 3, 2]);
+    let place = format!("update/{ITEM}--3");
+    world.sluice_records_in(
+        "clones/acme/docs",
+        &[(
+            "main",
+            json!([{
+                "branch": "main",
+                "from": {"head": place, "worktree": place},
+                "state": "landed",
+                "landed_as": "abc1234",
+            }]),
+        )],
+    );
+    let third = tick(&world, THIRD_TICK);
+    assert_eq!(third["errors"], json!([]), "{third}");
+    assert_eq!(
+        third["landed"],
+        json!([{"item": ITEM, "onto": "main", "revision": "abc1234"}])
+    );
+    let landings: Vec<i64> = world
+        .acts()
+        .into_iter()
+        .filter(|(name, _)| name == "v1.SendLanded")
+        .map(|(_, args)| args["send"].as_i64().unwrap())
+        .collect();
+    assert_eq!(landings, [3]);
+    let items = world.json(&["items"], THIRD_TICK, "");
+    let outcomes: Vec<(&str, &str)> = items["items"][0]["sends"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|send| {
+            let text = |field: &str| send[field].as_str().unwrap();
+            (text("target").rsplit(':').next().unwrap(), text("outcome"))
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            ("acme/web", "open"),
+            ("acme/docs", "landing main abc1234"),
+            ("acme/api", "open"),
+        ]
+    );
+}

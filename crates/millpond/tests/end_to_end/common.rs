@@ -41,20 +41,83 @@ impl World {
             ),
         )
         .unwrap();
+        // flume, which holds the places it launched, each in
+        // `out/flume/places/` as `<repository's folder>@<kind>--<name>` with
+        // its brief, its parameters, its entry of `list` and its `status`. It
+        // appends the arguments of each launch to `calls`, and of each other
+        // act to `asks`. It names a clone where `clones/<owner>/<name>`
+        // stands, refuses a launch in a repository that `refuse/` names and
+        // one of a place that stands, and fails one `list` where `list.fails`
+        // is. Where `end` names a point, it ends its parent, the tick, there
+        // once.
         world.script(
             "fake/flume",
             r#"#!/bin/sh
 out="$FAKE_OUT/flume"
-mkdir -p "$out"
+mkdir -p "$out/places"
+end_at() {
+  if [ -f "$out/end" ] && [ "$(cat "$out/end")" = "$1" ]; then
+    rm "$out/end"
+    kill -9 "$PPID"
+    exit 1
+  fi
+}
+[ "$1" = launch ] || printf '%s\n' "$*" >> "$out/asks"
+case "$1" in
+  clone)
+    folder="$(dirname "$FAKE_OUT")/clones/$2"
+    if [ -d "$folder" ]; then folder="\"$folder\""; else folder=null; fi
+    printf '{"clone":{"repository":"%s","folder":%s,"fetched":null,"copies":null}}\n' "$2" "$folder"
+    exit 0 ;;
+  list)
+    end_at list
+    if [ -f "$out/list.fails" ]; then
+      rm "$out/list.fails"
+      echo '{"refused":{"refusal":{"reason":"its host did not answer"}}}'
+      exit 1
+    fi
+    places=""
+    for place in "$out"/places/*.list; do
+      [ -f "$place" ] || continue
+      if [ "$2" != --all ] && grep -q tidied "$place"; then continue; fi
+      places="$places${places:+,}$(cat "$place")"
+    done
+    printf '{"list":{"places":[%s]}}\n' "$places"
+    exit 0 ;;
+  status)
+    cat "$2.status"
+    exit 0 ;;
+esac
 printf '%s\n' "$*" >> "$out/calls"
 printf '%s\n' "$@" > "$out/args"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --brief-file) cp "$2" "$out/brief" ;;
-    --params-file) cp "$2" "$out/params" ;;
+    --brief-file) brief="$2" ;;
+    --params-file) params="$2" ;;
+    --kind) kind="$2" ;;
+    --name) name="$2" ;;
+    --repository) repository="${2##*/}" ;;
+    --mark) mark="$2" ;;
   esac
   shift
 done
+cp "$brief" "$out/brief"
+cp "$params" "$out/params"
+place="$out/places/$repository@$kind--$name"
+if [ -f "$out/refuse/$repository" ]; then
+  echo "$repository takes no place now" >&2
+  exit 1
+fi
+if [ -f "$place.list" ] && ! grep -q tidied "$place.list"; then
+  echo "the place $place already stands" >&2
+  exit 1
+fi
+end_at "before ${name##*--}"
+cp "$brief" "$place.brief"
+cp "$params" "$place.params"
+printf '{"place":"%s","name":"%s"}' "$place" "$kind--$name" > "$place.list"
+printf '{"status":{"places":[{"place":"%s","mark":"%s"}]}}' "$place" "$mark" > "$place.status"
+end_at "after ${name##*--}"
 echo '{"place":"made"}'
 "#,
         );
@@ -63,13 +126,15 @@ echo '{"place":"made"}'
         // --json` printing `out/sluice/overview.json`, else no branch; and
         // `status <branch> --all --json` printing that branch's record,
         // else no submission, or failing where the test marked the branch
-        // unreadable.
+        // unreadable. Where the folder that it runs in holds records of its
+        // own, as [`World::sluice_records_in`] wrote them, it prints those.
         world.script(
             "fake/sluice",
             r#"#!/bin/sh
 out="$FAKE_OUT/sluice"
 mkdir -p "$out"
 printf '%s\n' "$*" >> "$out/calls"
+[ -d .fake-sluice ] && out=.fake-sluice
 case "$1" in
   overview)
     if [ -f "$out/overview.json" ]; then cat "$out/overview.json"
@@ -277,7 +342,16 @@ fi
     /// each branch, in order, and each branch's submissions as `sluice
     /// status <branch> --all --json` gives them.
     pub fn sluice_records(&self, branches: &[(&str, Value)]) {
-        let out = self.path("out/sluice");
+        self.write_sluice_records(self.path("out/sluice"), branches);
+    }
+
+    /// Writes sluice's records as [`World::sluice_records`] does, for the
+    /// repository in the folder `rel` alone.
+    pub fn sluice_records_in(&self, rel: &str, branches: &[(&str, Value)]) {
+        self.write_sluice_records(self.path(rel).join(".fake-sluice"), branches);
+    }
+
+    fn write_sluice_records(&self, out: PathBuf, branches: &[(&str, Value)]) {
         let listed: Vec<Value> = branches
             .iter()
             .map(|(branch, _)| serde_json::json!({"branch": branch}))
@@ -306,6 +380,77 @@ fi
             .join(format!("{branch}.unreadable"));
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, "").unwrap();
+    }
+
+    /// Makes the host's clone of `address`, which the fake flume names.
+    pub fn clone_of(&self, address: &str) {
+        fs::create_dir_all(self.path("clones").join(address)).unwrap();
+    }
+
+    /// Writes `text` to the file `rel` of the fake flume's folder.
+    fn tell_flume(&self, rel: &str, text: &str) {
+        let file = self.path("out/flume").join(rel);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+
+    /// Whether the fake flume refuses each launch in `address`.
+    pub fn flume_refuses(&self, address: &str, refuses: bool) {
+        let rel = format!("refuse/{}", address.rsplit('/').next().unwrap());
+        if refuses {
+            self.tell_flume(&rel, "");
+        } else {
+            fs::remove_file(self.path("out/flume").join(rel)).unwrap();
+        }
+    }
+
+    /// Has the fake flume fail its next `list`.
+    pub fn flume_fails_to_list(&self) {
+        self.tell_flume("list.fails", "");
+    }
+
+    /// Has the fake flume end the tick that runs it, once, at `point`:
+    /// `list`, or `before <n>` or `after <n>`, where it makes the place of
+    /// the send n.
+    pub fn flume_ends_the_tick(&self, point: &str) {
+        self.tell_flume("end", point);
+    }
+
+    /// Gives the fake flume a place that no launch of this world made: in
+    /// the repository's folder `folder`, `<kind>--<name>` its name.
+    pub fn flume_holds(&self, folder: &str, name: &str, mark: &str) {
+        let place = self.path(&format!("out/flume/places/{folder}@{name}"));
+        let id = format!("places/{folder}@{name}");
+        self.tell_flume(
+            &format!("{id}.list"),
+            &serde_json::json!({"place": place, "name": name}).to_string(),
+        );
+        self.tell_flume(
+            &format!("{id}.status"),
+            &serde_json::json!({"status": {"places": [{"place": place, "mark": mark}]}})
+                .to_string(),
+        );
+    }
+
+    /// Tidies the place `id` of the fake flume, which then lists it with
+    /// `--all` alone and takes a launch of its name again.
+    pub fn flume_tidies(&self, id: &str) {
+        let file = self.path(&format!("out/flume/places/{id}.list"));
+        let mut listed: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        listed["kept"] = "tidied".into();
+        fs::write(file, listed.to_string()).unwrap();
+    }
+
+    /// Each place that the fake flume holds, by name, as
+    /// `<repository's folder>@<kind>--<name>`.
+    pub fn flume_places(&self) -> Vec<String> {
+        let mut places: Vec<String> = self
+            .tree("out/flume/places")
+            .into_keys()
+            .filter_map(|file| Some(file.to_str()?.strip_suffix(".list")?.to_string()))
+            .collect();
+        places.sort();
+        places
     }
 
     pub fn out(&self, rel: &str) -> Option<String> {

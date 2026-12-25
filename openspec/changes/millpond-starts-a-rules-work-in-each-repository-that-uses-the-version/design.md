@@ -273,8 +273,9 @@ so the table shows them once it compares the repository too
   offered them too. The kind ends by itself where the pin holds a newer version.
 - [One window's close starts many places] → The decision accepts it. flume starts
   each as it has room, and the limit of a day's updates bounds each repository.
-- [One more process for a tick that starts something] → A tick that owes nothing
-  asks flume nothing.
+- [More processes for a tick] → A tick that owes nothing asks flume for no places.
+  One that starts something asks for them once. Each repository that is an address
+  is one `flume clone`, for its starts and again for the landings of its open sends.
 
 ## Migration Plan
 

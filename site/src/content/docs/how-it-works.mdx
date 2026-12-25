@@ -335,8 +335,9 @@ errors, and the next tick tries it again:
 ```
 
 A version read twice starts nothing the second time, and neither does a
-restart. Before a tick starts a place, it asks flume whether that place
-was made already. If it was, the tick records it and starts no other.
+restart. Before a tick starts work of an item, it asks flume whether a
+place was made for it already. If it was, the tick records it and starts
+no other there.
 
 The first tick starts the work of every closed item that was never sent,
 one place in each repository. That holds for items that closed before
@@ -353,6 +354,11 @@ an item of a rule with a `kind` has closed. A repository that is in
 `offered_to`, but has no send and isn't in `owed`, was left out by the
 rule, such as after you gave the rule another `repository`. The tick
 reports no error for it.
+
+A place can still run in such a repository. That happens where millpond
+stopped after flume made the place and before it recorded the send, and
+the rule then changed so that nothing of the item is left to start.
+millpond doesn't know that place, and `flume list` shows it.
 
 An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a

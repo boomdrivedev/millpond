@@ -3,51 +3,17 @@
 The verify stage of
 `millpond-starts-a-rules-work-in-each-repository-that-uses-the-version`, on
 `change/millpond-starts-a-rules-work-in-each-repository-that-uses-the-version`
-at `0afd7e3`, against `bolt/millpond-acts-as-soon-as-news-comes` at `4ee73b8`.
+at `13fb5c1`, against `bolt/millpond-acts-as-soon-as-news-comes` at `4ee73b8`.
 
 ## Outcome
 
-The work falls short of one requirement of `rule-sends`, "A place is known by its
-item and its repository", as "Open" says. The checks pass, each task is done, the
-change is valid, and each scenario is met. The change is not archived.
-
-## Open
-
-**A place with no send is not recorded while the item's only work is in a
-repository with no clone here.** The requirement says that where a stopped tick
-left a place with no send, "the next tick that still has work of that item to start
-SHALL record its send". Probed over the real tick, with the fake flume, by a
-temporary test that was then removed:
-
-1. The rule names `acme/web`. flume makes the place `--1` there, and millpond is
-   ended before its send is recorded.
-2. The settings then name `acme/api` in that rule, and this host has no clone of it.
-3. The next two ticks each give the one error, `acme-patches-20261224T101000Z in
-   acme/api: this host has no clone of acme/api, read as <owner>/<name>; write a
-   folder as ~/Code/web or /srv/web`. They record nothing and do not name the place.
-   `millpond items` gives `owed` as `acme/api`, so the item still has work to start.
-
-The place in `acme/web` stands with no send, and its landing is not read, until a
-clone of `acme/api` stands or the rule changes. No second place was made in the
-probe. `tick::send_closed` asks flume for its places only where a start that is owed
-has a folder (`folders.of(..).is_ok()`), and design 4 says the same: "for each item
-that owes a start whose folder is known". The site's page gives as the one case of
-such a place that "nothing of the item is left to start".
-
-So either the tick asks flume for the places of each item that owes a start, with a
-folder or not, or the requirement, the page and the comments of `starts::ToCome` and
-`send_closed` say that a start with no folder here does not count. A test holds
-whichever it is.
-
-**Design 7 says "its repository is in neither" of a place whose rule changed before
-its record.** `offered_to` is read from the versions' facts whatever the rule says,
-so in the probe above it does hold `acme/web`; `owed` alone does not. The page says
-this rightly. Only the design's words are wrong.
+The work holds. The checks pass, each task is done, the change is valid, and each
+requirement and scenario of its specs is met. Nothing is open.
 
 ## Checks
 
 `sluice exec bolt/millpond-acts-as-soon-as-news-comes`, run once, exited 0:
-`passed: 8 tasks (8 replayed)`, `recorded already under their keys for 0afd7e3`.
+`passed: 8 tasks (8 replayed)`, `recorded already under their keys for 13fb5c1`.
 Every result is a replay of a pass that was recorded for the same inputs, so no
 check ran anew here.
 
@@ -57,7 +23,7 @@ check ran anew here.
 | `root:prose`, `site:prose` | passed, replayed |
 | `root:openspec` | passed, replayed |
 | `millpond:lint` | passed, replayed |
-| `millpond:test` | passed, replayed: 141, 3 and 56 tests, none failed or ignored |
+| `millpond:test` | passed, replayed: 141, 3 and 57 tests, none failed or ignored |
 | `site:build` | passed, replayed |
 
 sluice left out `site:archive`, which runs only in its pool, `forge`.
@@ -65,7 +31,7 @@ sluice left out `site:archive`, which runs only in its pool, `forge`.
 ## OpenSpec
 
 - `openspec instructions apply --change <the change> --json` reads the change,
-  and gives `all_done`, 19 of 19 tasks.
+  and gives `all_done`, 20 of 20 tasks.
 - `openspec validate <the change> --strict`: `Change
   'millpond-starts-a-rules-work-in-each-repository-that-uses-the-version' is
   valid`.
@@ -91,6 +57,7 @@ that each requirement names was read beside its tests.
 | A restart in the middle | `repositories::a_restart_at_any_point_starts_each_once`, at seven points; `a_restart_finds_a_tidied_place`; `a_restart_leaves_another_drives_place_alone` |
 | flume makes the place and answers with an error | `repositories::a_place_made_under_an_error_is_found` |
 | A rule whose repository changed before the record | `repositories::a_place_is_recorded_for_the_repository_that_it_runs_in` |
+| A rule whose new repository has no clone here | `repositories::a_place_is_recorded_once_its_items_start_has_a_clone`, over four ticks |
 | A rule that leaves nothing to start | `repositories::a_place_is_not_known_once_its_rule_leaves_nothing_to_start` |
 | flume does not answer | `repositories::flume_that_lists_nothing_starts_nothing` |
 | A place whose mark flume does not give | `repositories::a_place_of_an_unknown_mark_holds_its_item` |
@@ -156,21 +123,29 @@ requirement's last sentence.
   `Report::finish` does not look at `refused`, and `run.rs` then keeps the new
   cursor. That is so at `4ee73b8` too, and no requirement here speaks of it.
 
-## The findings of the read before this one
+## The findings of the reads before this one
 
 - **A second landing of one number was written at each tick.** Settled: the read
   finds a landing's send by its target and time, and the write refuses a landing
   that the read would pass over.
-- **A place that stands with no send was said nowhere.** Settled where the rule
-  leaves nothing to start: the requirement, the page and a test say so. Not settled
-  where the rule names a repository with no clone here ("Open").
+- **A place that stands with no send was said nowhere.** Settled: the requirement,
+  design 4 and 7, the site's page and the comments of `starts::ToCome` and
+  `tick::send_closed` say that the next tick that can start work of the item on this
+  host records it, that a start with no folder here does not count, and that `flume
+  list` shows the place until then. `send_closed` does so: it asks flume for its
+  places only where a start that is owed has a folder. One test holds the rule that
+  leaves nothing to start, and one the repository with no clone.
+- **Design 7 said that such a place's repository is in neither list.** Settled: it
+  says that `offered_to` can still hold it and `owed` does not.
 - **Each tick went over every send for every item.** Settled by reading the code:
   `send_closed` passes an item that owes nothing by before `unrecorded` and
   `Held::of`, and `Read::numbers` is kept by item. No time was measured here.
 
 ## The mend since `90b47032`, read again
 
-Temporary tests ran through sluice and were then removed. "main" is the read at
+This is of the read at `0afd7e3`, and was not probed again: the commits since then
+change no code of the crate but comments and one test. Temporary tests ran through
+sluice and were then removed. "main" is the read at
 `4ee73b8`: its path, which lays one landing for each item and number as it stands,
 was made again in the test over weir's own read.
 
@@ -212,4 +187,4 @@ start for each item that main's tick launched, and main's tick recorded no found
 At `90b47032` flume was asked only where a start was owed, so nothing was recorded for
 such an item there either.
 
-**5. The words.** They say what the code does, but for the two under "Open".
+**5. The words.** They say what the code does.

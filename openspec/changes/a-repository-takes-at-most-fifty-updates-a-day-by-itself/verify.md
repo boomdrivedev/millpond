@@ -1,24 +1,24 @@
 # Verify
 
-Read at `983dbbe1` and again at `1e6eb3a8`, which adds this report alone, against `bolt/news-starts-an-update-within-a-minute` at
-`4ee73b80`, which is main's head too.
+Read at `0d946ac5` against `bolt/news-starts-an-update-within-a-minute` at
+`4ee73b80`.
 
-**Outcome: the work holds. Not archived: `apply` and the submission are on the
-planner's hold.**
+**Outcome: the checks pass and the work holds, so the change is ready to archive.**
 
 ## The checks
 
-`sluice exec bolt/news-starts-an-update-within-a-minute` on `983dbbe1`: exit 0,
-"passed: 8 tasks (3 replayed)". The crate's tests ran: 147, 3 and 49 passed.
-
-The same command on `1e6eb3a8`: exit 0, "passed: 8 tasks (6 replayed)".
+`sluice exec bolt/news-starts-an-update-within-a-minute`, run once on `0d946ac5`:
+exit 0, "passed: 8 tasks (6 replayed)". The crate's format, lint and tests are
+among the replayed: 147, 3 and 49 tests passed, none failed or ignored. It left
+out `site:archive`, which "runs only in forge".
 
 ## OpenSpec
 
+- `openspec instructions apply --json`: 19 of 19 tasks complete, none remaining.
 - `openspec validate --strict`: "is valid".
-- Each task of `tasks.md` is ticked, 5.1 to 5.6 among them.
-- `openspec archive`: not run in the place. In a scratch copy it archives, and each
-  of the six specs that it writes is valid under `--strict`.
+- `check-openspec`, in the checks: "changes: 2 open, each valid under openspec
+  validate --strict and archiving to specs that pass it".
+- The three modified requirements keep each scenario that stands today.
 
 ## The second reading
 
@@ -45,7 +45,9 @@ own, written by hand into the store by someone who can write there.
 
 ## The change's requirements
 
-Read in the code and matched to the tests, which the checks above ran.
+Read in the code and matched to the tests that the checks above report as passed.
+Two scenarios are tested in a part each: a restart by opening the store again on its
+folder, and a second computer's judgement by a second host's copy of the events.
 
 | Requirement | Met | By |
 |---|---|---|
@@ -61,3 +63,5 @@ Read in the code and matched to the tests, which the checks above ran.
 | rule-sends: the send through flume launch | yes | `tick::send_closed`; the delta keeps the standing scenario |
 | inbox-settings: the number of updates in a day | yes | `the_updates_of_a_day_are_answered` and the two snapshots of `wrong/` |
 | intake: the keys under `updates` | yes | `a_line_under_updates_is_refused_and_banks_nothing`, `an_import_under_updates_is_refused` |
+| drive-store: a command names its drive | yes | `a_drive_is_read_by_a_name_with_a_space`, `an_unknown_name_with_a_space_is_refused_with_the_hosts_drives`, which holds `--take` to an id's form |
+| command-line: every command takes its drive | yes | `reads.rs`, and the act's answer in `the_act_names_each_update_that_waits_and_answers_both_signals` |

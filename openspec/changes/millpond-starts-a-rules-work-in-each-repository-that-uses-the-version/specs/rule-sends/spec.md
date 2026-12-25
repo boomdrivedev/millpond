@@ -166,7 +166,7 @@ other text as a path. The target SHALL keep the repository as written
 #### Scenario: No clone on this host
 
 - **WHEN** flume answers no folder for `acme/docs`
-- **THEN** nothing is launched there, and the tick's errors say that this host has no clone of `acme/docs`
+- **THEN** nothing is launched there, and the tick's errors say that this host has no clone of `acme/docs`, read as `<owner>/<name>`, and how a folder is written
 
 ### Requirement: Each repository's landing is its own send's
 

@@ -271,7 +271,8 @@ fn one_with_no_clone_is_named_in_the_errors() {
     assert_eq!(
         first["errors"],
         json!([format!(
-            "{ITEM} in acme/docs: this host has no clone of acme/docs"
+            "{ITEM} in acme/docs: this host has no clone of acme/docs, read as \
+             <owner>/<name>; write a folder as ~/Code/web or /srv/web"
         )])
     );
     world.clone_of("acme/docs");

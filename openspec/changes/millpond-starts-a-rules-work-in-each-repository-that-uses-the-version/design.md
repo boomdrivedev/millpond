@@ -116,13 +116,19 @@ its facts, since neither changes.
 
 - `<owner>/<name>`, two parts that are not empty, with neither `~`, `.` nor `..`
   as the first: `clone.folder` of `flume clone <owner>/<name> --json`. Null is
-  `this host has no clone of acme/docs`.
+  `this host has no clone of acme/docs, read as <owner>/<name>; write a folder as
+  ~/Code/web or /srv/web`, since a folder written `Code/web` has an address's form.
 - `~/…`: under the home folder, as today.
 - anything else: the path as written.
 
 `Launch::args` and `Landings::read` both go through it. A rule may so name
 `repository = "acme/web"` too, which weir's own example does and which reads today
 as a folder beside the tick's working directory.
+
+A repository is its text as written. An adapter gives each one in a single spelling:
+`acme/web` and `Acme/Web` in `offered_to` are two starts. That is the adapter's
+fault and millpond joins no spellings, as the site says where it describes
+`offered_to`.
 
 The target keeps the address as written, since a folder is one host's, and the
 store is read on every host.
@@ -250,7 +256,8 @@ both moves. The one place then holds both versions, and loses neither.
 
 `sent` has an entry for each repository, as today for each item. `errors` names the
 item and the repository: `acme-patches-20261224T101000Z in acme/docs: this host has
-no clone of acme/docs`.
+no clone of acme/docs, read as <owner>/<name>; write a folder as ~/Code/web or
+/srv/web`.
 
 `millpond items` lists each send with its target and its outcome. For a closed item
 of a rule that names a kind it also gives what is still to come, by

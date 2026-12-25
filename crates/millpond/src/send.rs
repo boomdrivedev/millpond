@@ -293,12 +293,18 @@ pub fn folder(repository: &str) -> Result<PathBuf, String> {
     clone_in(&answer, repository)
 }
 
-/// The folder that `answer`, flume's of the clone of `repository`, names.
+/// The folder that `answer`, flume's of the clone of `repository`, names, or
+/// how the text was read: a path such as `Code/web` has an address's form.
 fn clone_in(answer: &Value, repository: &str) -> Result<PathBuf, String> {
     answer["clone"]["folder"]
         .as_str()
         .map(PathBuf::from)
-        .ok_or_else(|| format!("this host has no clone of {repository}"))
+        .ok_or_else(|| {
+            format!(
+                "this host has no clone of {repository}, read as <owner>/<name>; \
+                 write a folder as ~/Code/web or /srv/web"
+            )
+        })
 }
 
 /// sluice's records in one repository, read once for a tick: each branch
@@ -428,7 +434,16 @@ mod tests {
         }});
         assert_eq!(
             clone_in(&none, "acme/docs"),
-            Err("this host has no clone of acme/docs".into())
+            Err(
+                "this host has no clone of acme/docs, read as <owner>/<name>; \
+                 write a folder as ~/Code/web or /srv/web"
+                    .into()
+            )
+        );
+        assert_eq!(
+            clone_in(&none, "Code/web").unwrap_err(),
+            "this host has no clone of Code/web, read as <owner>/<name>; \
+             write a folder as ~/Code/web or /srv/web"
         );
     }
 

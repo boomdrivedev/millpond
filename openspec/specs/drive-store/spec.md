@@ -26,9 +26,9 @@ and never on a branch, in a file of its own or in a database of its own
 
 Each command SHALL reach the drive `--drive` names, else the one
 `MILLPOND_DRIVE` names, else `local`, an empty value passed over. Each
-command but `status`, `items` and `settings` without `--set` SHALL
-refuse, naming it, a drive that is not letters, digits, `-` and `_`,
-before it reads or writes anything.
+command but `status`, `items`, `updates` without `--take` and `settings`
+without `--set` SHALL refuse, naming it, a drive that is not letters,
+digits, `-` and `_`, before it reads or writes anything.
 
 #### Scenario: The drive from the environment
 
@@ -39,6 +39,11 @@ before it reads or writes anything.
 
 - **WHEN** `millpond land --drive 'my drive'` is asked
 - **THEN** it is refused naming `my drive`, and no store is opened
+
+#### Scenario: The updates of a drive asked by its name
+
+- **WHEN** the host's own `host.toml` lists the drive `d1` named `Boomdrive Ops`, and `millpond updates --drive 'Boomdrive Ops'` is asked, and then the same with `--take '~/Code/web'`
+- **THEN** the first answers for the drive `d1`, and the second is refused naming `Boomdrive Ops`
 
 ### Requirement: The store syncs while an account's host.toml names its drive
 

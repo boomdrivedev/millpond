@@ -112,10 +112,10 @@ backend and say that.
 
 ### Requirement: Every command takes its drive
 
-`land`, `run`, `tick`, `status`, `items` and `settings` SHALL each take
-`--drive <id>`, and SHALL take neither `--inbox` nor `--branch`;
-`tick`, `status`, `items` and `settings` SHALL name the drive in their
-answer, and `land` and `run` SHALL print weir's report alone, as they
+`land`, `run`, `tick`, `status`, `items`, `updates` and `settings` SHALL
+each take `--drive <id>`, and SHALL take neither `--inbox` nor `--branch`;
+`tick`, `status`, `items`, `updates` and `settings` SHALL name the drive in
+their answer, and `land` and `run` SHALL print weir's report alone, as they
 did.
 
 #### Scenario: A branch named

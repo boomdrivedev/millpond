@@ -3,7 +3,7 @@
 Read at `0d946ac5` against `bolt/news-starts-an-update-within-a-minute` at
 `4ee73b80`.
 
-**Outcome: the checks pass and the work holds, so the change is ready to archive.**
+**Outcome: the checks pass and the work holds, and the change is archived.**
 
 ## The checks
 
@@ -18,6 +18,8 @@ out `site:archive`, which "runs only in forge".
 - `openspec validate --strict`: "is valid".
 - `check-openspec`, in the checks: "changes: 2 open, each valid under openspec
   validate --strict and archiving to specs that pass it".
+- `openspec archive --yes`: archived, with 11 requirements added and 3 modified over
+  six specs, `update-limit` new among them.
 - The three modified requirements keep each scenario that stands today.
 
 ## The second reading

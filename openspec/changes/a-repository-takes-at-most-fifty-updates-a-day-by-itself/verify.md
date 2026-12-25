@@ -1,6 +1,6 @@
 # Verify
 
-Read at `983dbbe1`, against `bolt/news-starts-an-update-within-a-minute` at
+Read at `983dbbe1` and again at `1e6eb3a8`, which adds this report alone, against `bolt/news-starts-an-update-within-a-minute` at
 `4ee73b80`, which is main's head too.
 
 **Outcome: the work holds. Not archived: `apply` and the submission are on the
@@ -11,11 +11,14 @@ planner's hold.**
 `sluice exec bolt/news-starts-an-update-within-a-minute` on `983dbbe1`: exit 0,
 "passed: 8 tasks (3 replayed)". The crate's tests ran: 147, 3 and 49 passed.
 
+The same command on `1e6eb3a8`: exit 0, "passed: 8 tasks (6 replayed)".
+
 ## OpenSpec
 
 - `openspec validate --strict`: "is valid".
-- Each task of `tasks.md` is ticked, 5.1 to 5.5 among them.
-- `openspec archive`: not run.
+- Each task of `tasks.md` is ticked, 5.1 to 5.6 among them.
+- `openspec archive`: not run in the place. In a scratch copy it archives, and each
+  of the six specs that it writes is valid under `--strict`.
 
 ## The second reading
 

@@ -23,9 +23,9 @@ pub struct ToCome {
     /// Each repository that the item's versions name, whatever its rule
     /// says now. One with no send and not in `owed` was left out by the rule.
     /// A place can stand there that a stopped tick left with no send before
-    /// the rule changed. The next tick that can start work of the item on this
-    /// host records it. A start whose repository has no folder here does not
-    /// count, so until one can be made millpond does not know the place, and
+    /// the rule changed. The next tick with work of the item to start records
+    /// it. Work in an `<owner>/<name>` does not count while this host has no
+    /// clone of it. Until some counts, millpond does not know the place, and
     /// `flume list` shows it.
     pub offered_to: Vec<String>,
     /// Each repository where the next tick of the policy's host starts work.

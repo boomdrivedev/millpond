@@ -357,10 +357,10 @@ reports no error for it.
 
 A place can still run in such a repository. That happens where millpond
 stopped after flume made the place and before it recorded the send, and
-the rule then changed. The next tick that can start work of that item on
-this host records the place. A start whose repository has no folder here
-doesn't count, so until one can be made millpond doesn't know the place,
-and `flume list` shows it.
+the rule then changed. The next tick with work of that item to start
+records the place. Work in a repository written as an owner and a name
+doesn't count while the host has no clone of it. Until some counts,
+millpond doesn't know the place, and `flume list` shows it.
 
 An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a

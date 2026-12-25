@@ -131,11 +131,10 @@ launch nothing there, and then ask again what the item owes.
 
 A place named for the item, whatever its number, whose mark is of the drive
 and the item, SHALL be the item's place in the repository that its mark
-names. Where a stopped tick left it with no send, the next tick that can
-start work of that item on this host SHALL record its send, for that
-repository alone. A start whose repository has no folder here does not
-count. Until one can be made, millpond does not know the place, and `flume
-list` shows it.
+names. Where a stopped tick left it with no send, the next tick with work of
+that item to start SHALL record its send, for that repository alone. Work in
+an `<owner>/<name>` does not count while this host has no clone of it. Until
+some counts, millpond does not know the place, and `flume list` shows it.
 
 #### Scenario: A rule whose repository changed before the record
 

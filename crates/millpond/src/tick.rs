@@ -276,11 +276,11 @@ fn close_due(
 /// of the item that no send names is recorded first, for the repository that
 /// it runs in, and what the item owes is asked again. A start takes its
 /// number only as it is launched. One that flume refuses, or whose repository
-/// has no folder here, is named in `errors` and holds up no other; the next
+/// has no clone here, is named in `errors` and holds up no other; the next
 /// tick tries it again. A place that no send names is recorded by the next
-/// tick that can start work of its item on this host. A start whose
-/// repository has no folder here does not count, so until one can be made
-/// millpond does not know the place, and `flume list` shows it. While flume
+/// tick with work of its item to start. Work in an `<owner>/<name>` does not
+/// count while this host has no clone of it. Until some counts, millpond does
+/// not know the place, and `flume list` shows it. While flume
 /// does not say which places it holds, nothing is launched, and while it does
 /// not say who asked for a place that is named for an item, nothing of that
 /// item is.

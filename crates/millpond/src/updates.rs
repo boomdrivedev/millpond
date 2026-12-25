@@ -23,14 +23,19 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde::Serialize;
+use serde_json::json;
 use weir_capture::{Capture, Key};
 use weir_policy::{Outcome, Value as FactValue};
 use weir_signals::InboxAt;
 
+use crate::clock;
 use crate::items;
 use crate::send::{expand, place_of};
 use crate::settings::Keeper;
-use crate::take::OWN;
+use crate::take::{Taker, OWN};
+
+/// The source of each line and each act, which are millpond's own.
+const MILLPOND: &str = "millpond";
 
 /// The source of each capture of a version.
 const RELEASE: &str = "release";
@@ -340,9 +345,95 @@ pub fn judge(standing: &Standing, send: &ToSend, number: u64, now: Timestamp) ->
     }
 }
 
+/// `count` updates, in words.
+fn updates_of(count: u64) -> String {
+    match count {
+        1 => "1 update".to_string(),
+        count => format!("{count} updates"),
+    }
+}
+
+/// `text` as one word of a shell.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+/// What a line opened at `now` says: that each update of `repository` waits
+/// until a person takes them, the command that takes them and the one that
+/// lists them, and the field that changes the number, `number`. It names no
+/// version, since more can join.
+fn words(drive: &str, repository: &str, number: u64, now: Timestamp) -> String {
+    let why = match number {
+        0 => format!(
+            "The drive's settings let no update of {repository} start by itself. Each one waits here until you take it."
+        ),
+        number => format!(
+            "{repository} reached {} on {} (UTC) that no person started. Each later one waits here until you take it.",
+            updates_of(number),
+            day(now),
+        ),
+    };
+    format!(
+        "{why}\nTo start them all: millpond updates --drive {drive} --take {}\nTo see them: millpond updates --drive {drive}\nTo change the number: updates_a_day in the drive's settings",
+        quoted(repository)
+    )
+}
+
+/// The line that the update `send` opens at `now` on this host, one capture
+/// of the drive's store, or its repository's open line where the store has
+/// one by now, which another host wrote.
+pub fn open_line(
+    taker: &Taker,
+    send: &ToSend,
+    number: u64,
+    now: Timestamp,
+) -> Result<Line, String> {
+    let held = taker.stores.hold(&taker.inbox.drive)?;
+    let standing = Standing::read(&held.read()?.inbox, now);
+    if let Some(line) = standing.line(&expand(send.repository)) {
+        return Ok(line.clone());
+    }
+    let repository = send.repository;
+    let time = now.strftime("%Y%m%dT%H%M%SZ");
+    let line = Line {
+        key: Key::parse(&format!("{}{time}/{}", waits(), send.item))
+            .map_err(|error| error.to_string())?,
+        repository: repository.to_string(),
+        since: clock::stamp_of(now),
+    };
+    let capture = json!({"capture": {
+        "key": line.key.as_str(),
+        "source": MILLPOND,
+        "event_at": line.since,
+        "title": format!("Updates of {repository} wait for you"),
+        "excerpt": {
+            "text": words(taker.inbox.drive.as_str(), repository, number, now),
+            "kind": "ask",
+            "asserted_by": MILLPOND,
+            "assertion": format!("Updates of {repository} wait until a person takes them."),
+            "subjects": ["updates", repository],
+            "argues_with": [],
+            "position": "words",
+        },
+        "facts": {REPOSITORY: repository},
+    }});
+    taker.take_own(&held, &capture.to_string(), |_, _| Vec::new())?;
+    held.shut();
+    Ok(line)
+}
+
+/// What a tick held of one repository: its line, or none where the store
+/// refused it, and how many of its updates wait.
+#[derive(Clone, Debug, Serialize)]
+pub struct Waiting {
+    pub repository: String,
+    pub line: Option<String>,
+    pub updates: u64,
+}
+
 #[cfg(test)]
 mod tests {
-    use serde_json::{json, Value};
+    use serde_json::Value;
 
     use super::*;
     use crate::events::Event;
@@ -696,6 +787,35 @@ priority = "normal"
         assert_eq!(
             judged(&deneb.head(), &item, 0, when),
             Judged::Wait { line: None }
+        );
+    }
+
+    /// The whole text of a line at the number 50, whose repository's name a
+    /// shell takes as one word (update-limit, "The words of a line").
+    #[test]
+    fn the_words_of_a_line() {
+        let now = at("2026-12-19T10:10:30Z");
+        assert_eq!(
+            words("d1", "~/Code/web", 50, now),
+            "~/Code/web reached 50 updates on 2026-12-19 (UTC) that no person started. Each later one waits here until you take it.\n\
+             To start them all: millpond updates --drive d1 --take '~/Code/web'\n\
+             To see them: millpond updates --drive d1\n\
+             To change the number: updates_a_day in the drive's settings"
+        );
+        assert!(words("d1", "~/Code/web", 1, now).starts_with("~/Code/web reached 1 update on "));
+        assert_eq!(quoted("~/it's"), r"'~/it'\''s'");
+    }
+
+    /// The whole text of a line where the settings let no update start by
+    /// itself (update-limit, "A drive that lets none start by itself").
+    #[test]
+    fn the_words_of_a_line_at_0() {
+        assert_eq!(
+            words("d1", "~/Code/web", 0, at("2026-12-19T10:10:30Z")),
+            "The drive's settings let no update of ~/Code/web start by itself. Each one waits here until you take it.\n\
+             To start them all: millpond updates --drive d1 --take '~/Code/web'\n\
+             To see them: millpond updates --drive d1\n\
+             To change the number: updates_a_day in the drive's settings"
         );
     }
 

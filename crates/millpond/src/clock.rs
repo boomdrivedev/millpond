@@ -35,5 +35,10 @@ pub fn offset() -> OffsetDateTime {
 
 /// Now in RFC 3339, in UTC, to the second.
 pub fn stamp() -> String {
-    now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+    stamp_of(now())
+}
+
+/// `at` in RFC 3339, in UTC, to the second.
+pub fn stamp_of(at: Timestamp) -> String {
+    at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }

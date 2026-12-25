@@ -1,0 +1,259 @@
+//! The updates that start by themselves, through the binary: a drive whose
+//! repositories take two in a day, each tick a process of its own, so what
+//! one tick knows of another it reads from the drive's store. Past the
+//! number each update waits as one line of the Inbox, and an advisory's
+//! starts
+//! (instant-updates-have-brakes-alerts-and-an-off-switch).
+
+use serde_json::{json, Value};
+
+use crate::common::{World, HOST};
+
+/// A world whose rules launch an update of `~/Code/web` for each npm
+/// package's release and one of `~/Code/api` for each PyPI package's, at
+/// `number` updates in a day.
+fn world(number: u64) -> World {
+    let world = World::new(&format!(
+        r#"updates_a_day = {number}
+
+[policy]
+host = "{HOST}"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "web-bumps"
+when = {{ fact = "identity", contains = "pkg:npm/" }}
+kind = "update"
+repository = "~/Code/web"
+priority = "normal"
+
+[[rules]]
+name = "api-bumps"
+when = {{ fact = "identity", contains = "pkg:pypi/" }}
+kind = "update"
+repository = "~/Code/api"
+priority = "normal"
+"#
+    ));
+    for repository in ["web", "api"] {
+        std::fs::create_dir_all(world.path("home/Code").join(repository)).unwrap();
+    }
+    world
+}
+
+/// Lands the release of `package`, `<type>/<name>`, at `version`, at `now`,
+/// stating the advisory `advisory` where there is one, and else `none`.
+fn land(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
+    let advisories = advisory.map_or(json!("none"), |advisory| json!([advisory]));
+    let line = json!({"capture": {
+        "key": format!("release/{package}/{version}"),
+        "source": "release",
+        "event_at": now,
+        "title": format!("{package} {version}"),
+        "excerpt": {
+            "text": format!("## {package} v{version}\n"),
+            "kind": "ask",
+            "asserted_by": package,
+            "assertion": format!("{package} {version} is released."),
+            "subjects": ["release", package],
+            "argues_with": ["package.json"],
+            "position": "release notes",
+        },
+        "facts": {
+            "identity": format!("pkg:{package}"),
+            "version": version,
+            "advisories": advisories,
+        },
+    }});
+    let report = world.json(&["land"], now, &line.to_string());
+    assert_eq!(report["taken"].as_array().unwrap().len(), 1, "{report}");
+}
+
+/// A tick at `now` that ends with no error.
+fn tick(world: &World, now: &str) -> Value {
+    let tick = world.json(&["tick"], now, "");
+    assert_eq!(tick["errors"], json!([]), "{tick}");
+    tick
+}
+
+/// The items that `tick` sent.
+fn sent(tick: &Value) -> Vec<&str> {
+    tick["sent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sent| sent["item"].as_str().unwrap())
+        .collect()
+}
+
+/// The keys of the captures that are millpond's own, in the store's order.
+fn own(world: &World) -> Vec<String> {
+    world
+        .acts()
+        .iter()
+        .filter_map(|(_, args)| args["key"].as_str())
+        .filter(|key| key.starts_with("updates/"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// How many launches flume was asked for.
+fn launches(world: &World) -> usize {
+    world
+        .out("flume/calls")
+        .map_or(0, |calls| calls.lines().count())
+}
+
+/// The line of a world of [`three_wait`].
+const LINE: &str = "updates/waits/20261219T100230Z/web-bumps-20261219T100200Z";
+
+/// A world at two updates in a day where five updates of `~/Code/web`
+/// closed on 2026-12-19, a minute apart from 10:00, each by a tick of its
+/// own: two are sent and three wait.
+fn three_wait() -> World {
+    let world = world(2);
+    for (n, (package, version)) in [
+        ("npm/react", "19.2.4"),
+        ("npm/vue", "3.6.1"),
+        ("npm/lodash", "4.17.20"),
+        ("npm/lodash", "4.17.21"),
+        ("npm/zod", "4.2.0"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        land(
+            &world,
+            package,
+            version,
+            None,
+            &format!("2026-12-19T10:0{n}:00Z"),
+        );
+        let tick = tick(&world, &format!("2026-12-19T10:0{n}:30Z"));
+        assert_eq!(sent(&tick).len(), usize::from(n < 2), "{tick}");
+    }
+    world
+}
+
+/// Five updates close: two are sent, and three wait as one capture of the
+/// source `millpond`, which no later tick adds an event to (update-limit,
+/// "Three that wait", "Ticks with nothing new", "A tick that holds two").
+#[test]
+fn the_third_update_of_a_day_waits_as_one_line() {
+    let world = three_wait();
+    assert_eq!(launches(&world), 2);
+    assert_eq!(own(&world), [LINE]);
+    let (name, args) = world.acts().pop().unwrap();
+    assert_eq!(name, "v1.ItemClosed", "{args}");
+    let line = world
+        .file_in_store(&format!("inbox/captures/{LINE}/capture.rec"))
+        .unwrap();
+    assert!(line.contains("source: millpond\n"), "{line}");
+    assert!(
+        line.contains("title: Updates of ~/Code/web wait for you\n"),
+        "{line}"
+    );
+    let events = world.events();
+    for minute in 5..8 {
+        let tick = tick(&world, &format!("2026-12-19T10:0{minute}:30Z"));
+        assert_eq!(sent(&tick), [""; 0], "{tick}");
+        assert_eq!(
+            tick["waiting"],
+            json!([{"repository": "~/Code/web", "line": LINE, "updates": 3}])
+        );
+    }
+    assert_eq!(world.events(), events);
+    let status = world.json(&["status"], "2026-12-19T10:09:00Z", "");
+    assert_eq!(status["unmoved"]["millpond"]["count"], 1, "{status}");
+}
+
+#[test]
+fn another_repository_is_not_held() {
+    let world = three_wait();
+    land(&world, "pypi/httpx", "1.0.0", None, "2026-12-19T10:10:00Z");
+    let tick = tick(&world, "2026-12-19T10:10:30Z");
+    assert_eq!(sent(&tick), ["api-bumps-20261219T101000Z"]);
+    assert_eq!(tick["waiting"][0]["updates"], 3, "{tick}");
+}
+
+/// At one update in a day, a launch that flume refuses records no send and
+/// counts for nothing: the next tick asks for it again, and only the
+/// update after it waits (update-limit, "A launch that flume refuses").
+#[test]
+fn a_refused_launch_counts_for_nothing() {
+    let world = world(1);
+    let flume = std::fs::read_to_string(world.path("fake/flume")).unwrap();
+    world.script(
+        "fake/flume",
+        &flume.replacen(
+            "#!/bin/sh\n",
+            "#!/bin/sh\nif mkdir \"$FAKE_OUT.refused\" 2>/dev/null; then echo 'no room' >&2; exit 1; fi\n",
+            1,
+        ),
+    );
+    land(&world, "npm/react", "19.2.4", None, "2026-12-19T10:00:00Z");
+    let refused = world.json(&["tick"], "2026-12-19T10:00:30Z", "");
+    assert_eq!(sent(&refused), [""; 0], "{refused}");
+    assert_eq!(refused["waiting"], json!([]), "{refused}");
+    let why = refused["errors"][0].as_str().unwrap();
+    assert!(why.contains("no room"), "{why}");
+    assert!(!world.events().iter().any(|name| name == "v1.ItemSent"));
+    let again = tick(&world, "2026-12-19T10:01:30Z");
+    assert_eq!(sent(&again), ["web-bumps-20261219T100000Z"]);
+    land(&world, "npm/vue", "3.6.1", None, "2026-12-19T10:02:00Z");
+    let next = tick(&world, "2026-12-19T10:02:30Z");
+    assert_eq!(sent(&next), [""; 0], "{next}");
+    assert_eq!(next["waiting"][0]["updates"], 1, "{next}");
+}
+
+/// The day's turn starts nothing that waits, and the next day's update
+/// joins the line (update-limit, "The next day").
+#[test]
+fn the_next_day_starts_nothing_that_waits() {
+    let world = three_wait();
+    land(&world, "npm/vite", "8.0.0", None, "2026-12-20T09:00:00Z");
+    let tick = tick(&world, "2026-12-20T09:00:30Z");
+    assert_eq!(sent(&tick), [""; 0], "{tick}");
+    assert_eq!(
+        tick["waiting"],
+        json!([{"repository": "~/Code/web", "line": LINE, "updates": 4}])
+    );
+    assert_eq!(own(&world), [LINE]);
+    assert_eq!(launches(&world), 2);
+}
+
+/// A version that answers an advisory is sent past the number, and its
+/// entry of `sent` says so; an entry below the number says nothing
+/// (update-limit, "Past the number").
+#[test]
+fn an_advisory_does_not_wait_and_the_tick_says_so() {
+    let world = world(1);
+    let advisory = Some("GHSA-35jh-r3h4-6jhm");
+    land(
+        &world,
+        "npm/react",
+        "19.2.4",
+        advisory,
+        "2026-12-19T10:00:00Z",
+    );
+    let first = tick(&world, "2026-12-19T10:00:30Z");
+    assert_eq!(sent(&first), ["web-bumps-20261219T100000Z"]);
+    assert_eq!(first["sent"][0].get("said"), None, "{first}");
+    land(
+        &world,
+        "npm/lodash",
+        "4.17.21",
+        advisory,
+        "2026-12-19T10:01:00Z",
+    );
+    let past = tick(&world, "2026-12-19T10:01:30Z");
+    assert_eq!(sent(&past), ["web-bumps-20261219T100100Z"]);
+    assert_eq!(
+        past["sent"][0]["said"],
+        "started past the day's number: it answers GHSA-35jh-r3h4-6jhm"
+    );
+    assert_eq!(past["waiting"], json!([]));
+    assert_eq!(own(&world), [""; 0]);
+}

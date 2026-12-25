@@ -1,59 +1,44 @@
 # Verify
 
-Read at `ca374b07`, against `bolt/news-starts-an-update-within-a-minute`.
+Read at `983dbbe1`, against `bolt/news-starts-an-update-within-a-minute` at
+`4ee73b80`, which is main's head too.
 
-**Outcome: falls short on one point, in the specs. Not archived.** The code meets
-each requirement of the change. The change leaves a standing requirement of
-`drive-store` that the built command breaks.
-
-## To do again
-
-**`drive-store`, "A command names its drive", is no longer true, and the change
-holds no delta for it.** The standing text:
-
-> Each command but `status`, `items` and `settings` without `--set` SHALL
-> refuse, naming it, a drive that is not letters, digits, `-` and `_`, before it
-> reads or writes anything.
-
-`millpond updates` without `--take` is a fourth read, as `update-limit`, "The
-updates of a drive are listed", asks ("a read as `items` is"). It takes a drive
-by its name, so it does not refuse such a text. Run with the built binary, on a
-host whose own `host.toml` lists `d1` named `Boomdrive Ops`:
-
-| Command | Answer |
-|---|---|
-| `millpond updates --drive 'Boomdrive Ops' --json` | exit 0, `{"drive":"d1","updates_a_day":50,"repositories":[]}` |
-| `millpond updates --drive 'Boomdrive Ops' --take '~/Code/web'` | exit 1, "is not a drive's id" |
-
-The code is right and the spec is what must change. An archive now would leave
-`drive-store` and `update-limit` in contradiction. What closes it:
-
-1. A delta `specs/drive-store/spec.md` that modifies "A command names its drive",
-   so that `updates` without `--take` is among the commands excepted. It keeps
-   the requirement's two scenarios.
-
-In the same pass, since they have the same cause (the new read is missing from
-the lists of commands), though neither is a contradiction:
-
-2. `command-line`, "Every command takes its drive", lists the commands that take
-   `--drive` and those that name the drive in their answer. `updates` does both
-   and is in neither list.
-3. `tests/end_to_end/reads.rs` holds each read to the refusal of an unknown
-   drive, to making no folder, and to a drive's name, by its list `READS`.
-   `updates` is not in it. By hand it does all three; no test through the binary
-   holds it to them.
+**Outcome: the work holds. Not archived: `apply` and the submission are on the
+planner's hold.**
 
 ## The checks
 
-`sluice exec bolt/news-starts-an-update-within-a-minute`, run once on `ca374b07`:
-exit 0, "passed: 8 tasks (8 replayed)", "recorded already under their keys for
-ca374b0". The results are replays of an earlier run on the same inputs.
+`sluice exec bolt/news-starts-an-update-within-a-minute` on `983dbbe1`: exit 0,
+"passed: 8 tasks (3 replayed)". The crate's tests ran: 147, 3 and 49 passed.
 
 ## OpenSpec
 
-- `openspec instructions apply --json`: 13 of 13 tasks done.
 - `openspec validate --strict`: "is valid".
+- Each task of `tasks.md` is ticked, 5.1 to 5.5 among them.
 - `openspec archive`: not run.
+
+## The second reading
+
+"Failed first" names a test that failed on the code of `ca374b07`. The others
+hold what that code did already.
+
+| Point | Found | Test |
+|---|---|---|
+| Many in one tick, and the day's turn by UTC | held | `one_tick_with_many_starts_only_up_to_the_number`, `the_days_turn_by_utc_counts_from_none` |
+| A stop between the launch and its send | open: a later update with an earlier name took the turn | `a_launch_whose_send_was_not_recorded_goes_first`, failed first |
+| A send that the store refuses | open: the place did not count in its tick | `a_launch_whose_send_is_refused_counts_in_its_tick`, failed first |
+| The next update after a take | held | `a_second_line_opens_on_the_day_of_the_act` |
+| Between the listing and the act, and a rule removed since | held: the update stays, and starts once the rule is back | `no_update_is_lost_around_an_act` |
+| A rule whose repository changed since | open: an act of one repository freed an update of another | `a_taken_update_whose_rule_moved_is_judged_in_its_new_repository`, failed first |
+| An advisory in one release of two, none stated, the four words | held; headwater's main at `bb8544dc` writes the same four | `one_release_of_two_that_names_an_advisory_is_enough`, `each_word_for_no_advisory_waits` |
+| A key under `updates/` in another case | open: `Updates/` was taken | `a_key_under_updates_in_any_case_is_millponds_own`, failed first |
+| A line or an act that another host pushed | open: read whatever its source | `a_line_and_an_act_of_another_source_are_not_read`, failed first |
+| A repository's name in a command | open: a newline and other control characters stood raw, and a backslash broke the quotes in fish | `the_command_of_a_line_is_safe_to_paste`, `a_quoted_name_keeps_its_backslashes_out_of_the_quotes`, `a_repository_of_any_name_has_a_line_and_an_act`, failed first |
+| The words a person reads | held | read by eye |
+| `updates` among the reads in `drive-store` and `command-line` | open in the specs, held in the code | `reads.rs` |
+
+What no reader can refuse is in design 6: a capture that says it is millpond's
+own, written by hand into the store by someone who can write there.
 
 ## The change's requirements
 

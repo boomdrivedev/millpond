@@ -7,8 +7,9 @@ at `fe04a2f`, against `bolt/millpond-acts-as-soon-as-news-comes` at `4ee73b8`.
 
 ## Outcome
 
-The work holds. The checks pass, the tasks are done, the change is valid,
-and every requirement and scenario of its specs is met.
+The work falls short. The checks pass, the tasks are done, the change is valid
+and each scenario has its test, but a second read of the code found four things
+open, under "Second read". The change is not archived.
 
 ## Checks
 
@@ -84,3 +85,99 @@ The requirement that the change removes has no code or test left:
 - The Purpose of `rule-sends` says that an item is sent "to a place", "once".
   A delta changes no Purpose, so the archive leaves those words. The
   requirements say one place for each repository.
+
+## Second read
+
+Three probe tests were run through sluice and then removed; the tree holds none
+of them. What they showed is marked "probed". The rest was read in the code of
+millpond, of weir at `d9d6029e`, of flume at `14d68be9` and of headwater at
+`09d07ba3`.
+
+### Open
+
+**1. A start's number can change after its item's first send.** `starts`
+numbers the repositories afresh from the item's signals at each read, and design
+1 rests on "a closed item takes no more signals and a capture's facts never
+change". Neither holds over a sync. A host that closes and sends while the cloud
+is out of reach (`store::write::settle` stops waiting after `PUSH_WAIT`) has its
+events laid after those that another host pushed meanwhile.
+
+- Probed, another version: an item holds a version offered to `acme/web` and
+  `acme/api`, and web was sent as 1. A take of a version with an earlier event
+  time, offered to `acme/docs`, then comes to stand before the close. The item
+  owed api as 2; it now owes docs as 1 and api as 3.
+- Probed, the same key: another host's take of the same version, offered to docs,
+  web and api, comes to stand first, so its facts are the ones held. The result
+  is the same.
+- docs as 1 has the name and the mark of web's place (probed), so `Places::find`
+  gives web's place, and the tick records docs as sent with nothing started
+  there. No error says so.
+- Where api's place was made as 2 and its send not recorded, the next tick looks
+  for 3, finds none and makes a second place in api.
+- Two sends of one item then have the number 1. The read keys a landing by item
+  and number, so it passes over the second one's.
+
+The mark names no repository. So a rule whose repository is changed between a
+launch and its record also has the place of the old repository recorded as the
+new one's. `flume list` gives each place's `repository`, which nothing compares.
+
+A take that stands after the close is no such case: the read leaves its signal
+unmoved and lists the join as passed over. A person's move is none today either:
+no command makes one, no event but an import holds one, and an imported capture
+has no facts, so it names no repository.
+
+**2. Starts that a changed rule ends are said nowhere.** Probed: `acme/api`
+refused at the first tick, then the rule given `repository = "acme/web"`. The next
+tick answers `errors: []` and `sent: []`. `millpond items` gives the item the
+state `sent` with its two sends, and nothing names `acme/api`. Taking the
+repository out of a rule after its send is as silent, by the same return of none
+in `starts`.
+
+**4. A path such as `Code/web` is read as an address, and the error does not say
+so.** weir takes any text that is not empty as a rule's `repository`, so whoever
+records the drive's settings can have written one, and so can an adapter in
+`offered_to`. The error is `this host has no clone of Code/web`. It does not say
+that the text was read as `<owner>/<name>`, nor that a folder is written
+`~/Code/web` or `./Code/web`. The site does not give the forms.
+
+**8. What the first tick after an upgrade starts is not said to a user.** Each
+closed item with no send of a rule that names no repository starts then. The
+design says so; the site's page and the README do not. `millpond items` shows
+`closed_at` with no `sends`, but not the repositories, so a person cannot read
+the number of starts from it.
+
+### Smaller
+
+- Two spellings of one repository. headwater lowercases the address and takes
+  `.git` off, so its facts hold one spelling. Another adapter can state
+  `acme/web` and `Acme/Web`: those are two starts with two names, and on a file
+  system that ignores case flume finds the one clone for both, so it is two
+  places in one clone. Where case counts, the second has no clone and is an
+  error. `acme/web.git` has no clone on either.
+- The fifth stop holds and has no test. Probed: flume made the place and answered
+  with an error. The first tick named the error and recorded nothing, the next
+  found the place and recorded it, and each repository had one place.
+- Older than this change, by reading alone: a run whose store refuses a capture
+  partway still counts as complete, since `Report::finish` does not look at
+  `refused`, and `run.rs` then keeps the new cursor. An adapter that lists from
+  its cursor does not offer that capture again.
+
+### Holds
+
+- **3, `Places::find`.** The name's end only picks candidates and the mark, equal
+  to the byte, decides. So a kind or a rule with `--` in its name and another
+  drive's item of the same name are told apart. A place launched by hand under
+  the name has no such mark: flume refuses the launch while it stands, and each
+  tick says so. An older millpond wrote the same form of mark.
+- **5, names from a capture.** `Command` takes each as one argument, with no
+  shell. An owner that begins with `-` is no address, so it never reaches
+  `flume clone`. As a path it reaches `flume launch --repository`, where flume
+  refuses `-x/y` and `--json` and takes neither as the folder.
+- **6, takes with no window.** A send of many notes lays each on the one before,
+  so each gets its own item, and all are one commit with the position: a failed
+  one is read whole again. A take that was half done finds its keys held. A store
+  that does not open fails the run before its cursor moves. A signal has one
+  standing move, so it stands in one item. The one gap is the cursor above.
+- **7, the four stops.** `repositories::a_restart_at_any_point_starts_each_once`
+  covers each: `list`; `before 1` to `before 3`, which are also the stops after a
+  send is recorded; and `after 1` to `after 3`.

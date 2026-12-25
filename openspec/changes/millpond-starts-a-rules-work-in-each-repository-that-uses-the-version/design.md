@@ -249,6 +249,9 @@ item and repository. Whoever joins the two does this:
   keeps its key by `expand`, which leaves an address as written, so the listing asks
   no other tool and each host counts the same. A drive whose rules name one
   repository both by its address and by a path then has a count for each.
+- `take.rs`, `StoreInbox::write`: refuse a key that is millpond's own first, then
+  form the write by `own_write`. A capture of millpond's own joins no rule's item,
+  so `OwnInbox` keeps `write_of`.
 
 Both plans and this one change `rule-sends`, "The send through flume launch". The
 one that lands later takes in the other's words.

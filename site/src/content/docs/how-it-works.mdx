@@ -285,6 +285,47 @@ sounding makes beyond its question comes back to millpond as a capture
 of its own, keyed `sounding/<name>/<n>`, and takes the same path as
 every other capture.
 
+### One version, each repository that uses it
+
+A rule of the keeper's policy can start work for an item, in a place of
+the rule's `kind`. A rule that names a `repository` starts one place
+there. A rule that names none starts one in each repository that the
+version is offered to:
+
+```toml
+[[rules]]
+name = "acme-patches"
+when = { fact = "level", in = ["patch", "minor"] }
+kind = "update"
+priority = "normal"
+window = "*/10 * * * *"
+```
+
+A release's capture states those repositories as its fact `offered_to`,
+such as `["acme/web", "acme/api"]`. At the first tick after the window,
+millpond starts one `update` in `acme/web` and one in `acme/api`. Each
+place gets the notes and the facts of the versions offered to its
+repository, and of no other. millpond asks flume for the host's clone of
+`acme/web`, and starts the place there.
+
+A rule with no `window` makes an item for each version, so two versions
+that arrive together are two places in a repository that uses both. A
+version that no repository uses starts nothing. It waits in the inbox,
+unmoved.
+
+Each repository's place is a send of its own on the item, with its own
+landing. One repository that can't start, because flume refuses it or the
+host has no clone of it, holds up no other. The tick names it in its
+errors, and the next tick tries it again:
+
+```json
+{"errors": ["acme-patches-20261224T101000Z in acme/docs: this host has no clone of acme/docs"]}
+```
+
+A version read twice starts nothing the second time, and neither does a
+restart. Before a tick starts a place, it asks flume whether that place
+was made already. If it was, the tick records it and starts no other.
+
 An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a
 chore or a unit. Planning across items is crew's, and Boomdrive's later,

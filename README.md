@@ -75,6 +75,10 @@ host = "deneb"
 schedule = "0 * * * *"
 ```
 
+A rule in the settings can start work for a new version. A rule that names
+no repository starts it once in each repository that uses the version, such
+as `acme/web` and `acme/api`.
+
 ## Releases
 
 A version of millpond is the name that git-cliff gives a landing of

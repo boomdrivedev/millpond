@@ -9,8 +9,8 @@
 //! `<owner>/<name>` is the host's clone of it, which flume names
 //! (flume-hosts-clone-is-the-hosts-one-clone-of-a-repository). A launch
 //! whose send no one recorded is found again among flume's places by its
-//! name and its mark. The program is
-//! `flume` on PATH, or the one `MILLPOND_FLUME` names. The record is
+//! name and its mark. The program is `flume` on PATH, or the one
+//! `MILLPOND_FLUME` names. The record is
 //! sluice's of every branch in the repository: the branches `sluice
 //! overview --json` names, and each one's submissions by `sluice status
 //! <branch> --all --json`, so a place that landed on a bolt's branch is

@@ -1,0 +1,12 @@
+{"schema":"sluice/log@1","at":"2026-12-25T06:16:49Z","event":"submitted","id":54,"head":"1e188820b1422ef0045ffb151704926a513eb60e"}
+{"schema":"sluice/log@1","at":"2026-12-25T06:16:51Z","event":"took","by":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-25T06:16:54Z","event":"opened","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","system":"macos-arm64","run":0}
+{"schema":"sluice/log@1","at":"2026-12-25T06:16:54Z","event":"opened","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","system":"linux-x64","run":1}
+{"schema":"sluice/log@1","at":"2026-12-25T06:16:54Z","event":"testing","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","submissions":[54],"place":""}
+{"schema":"sluice/log@1","at":"2026-12-25T06:16:59Z","event":"claimed","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","system":"linux-x64","host":"pool/forge/1-ce7dc74bd82d"}
+{"schema":"sluice/log@1","at":"2026-12-25T06:17:03Z","event":"claimed","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","system":"macos-arm64","host":"deneb"}
+{"schema":"sluice/log@1","at":"2026-12-25T06:17:03Z","event":"testing","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","submissions":[54],"place":"sluice/try/bolt/millponds-pages-link-only-what-stands/2"}
+{"schema":"sluice/log@1","at":"2026-12-25T06:17:21Z","event":"running","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","system":"macos-arm64","run":0}
+{"schema":"sluice/log@1","at":"2026-12-25T06:17:26Z","event":"running","combination":"ce7dc74bd82d064376a1b15afc9c95d5517a74fc","system":"linux-x64","run":1}
+{"schema":"sluice/log@1","at":"2026-12-25T06:17:36Z","event":"withdrawn","id":54,"by":"planner"}
+{"schema":"sluice/log@1","at":"2026-12-25T06:17:49Z","event":"released","place":"sluice/try/bolt/millponds-pages-link-only-what-stands/2"}

@@ -1,0 +1,31 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 54,
+  "branch": "bolt/millponds-pages-link-only-what-stands",
+  "head": "1e188820b1422ef0045ffb151704926a513eb60e",
+  "from": {
+    "agent": "chore/millponds-pages-link-no-old-address",
+    "worktree": "chore/millponds-pages-link-no-old-address",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/chore--millponds-pages-link-no-old-address",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T06:16:49Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "withdrawn",
+  "tested": {
+    "combination": "ce7dc74bd82d064376a1b15afc9c95d5517a74fc",
+    "on": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+    "submissions": [
+      54
+    ]
+  },
+  "withdrawn": {
+    "by": "planner",
+    "at": "2026-12-25T06:17:36Z"
+  },
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 40000,
+  "span": "00-0b048232e14fb3404051c0738e05c6b8-bef25beb078cbe89-01"
+}

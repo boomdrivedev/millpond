@@ -26,8 +26,8 @@ only each version's identity, version and steps from the parameters, and takes
 the pin from its own checkout, so facts stated for several repositories mislead
 none of them.
 
-What flume does, checked on 2026-12-24 in its code at `993407c2` and by asking
-the installed one:
+What flume does, read in its code at `993407c2` and checked on 2026-12-25 by
+asking the installed one, `14d68be9`, from a folder outside any repository:
 
 - `flume launch` takes a folder, and finds no clone by an address.
 - `flume clone <owner>/<name> --json` gives the host's clone as `clone.folder`,
@@ -67,8 +67,9 @@ The rules that bind:
 ### 1. What an item owes
 
 `starts::owed(inbox, keeper, item)` is pure. It answers a list of `Start`: the
-send's number, the kind, the repository as written, the brief, the parameters, the
-priority and the mark. It answers none where the item is open, has no brief, is a
+send's number, the item, its rule, the kind, the repository as written, the signals
+that it starts on, the brief, the parameters and the priority. `Start::mark` gives
+its mark in a drive. It answers none where the item is open, has no brief, is a
 person's turn, or its rule is gone or has no number for its level.
 
 - **A rule that names its repository** owes one start, number 1, with the item's
@@ -223,20 +224,36 @@ nothing else is needed, since a tick starts work from the inbox's rows alone. It
 function of what is due asks `starts::owed` for its reason of a closed item to send.
 
 **The most updates in a day**
-(`a-repository-takes-at-most-fifty-updates-a-day-by-itself`, read at `dfde0943`).
-Every start still passes through `tick::send_closed`, right before the launch,
-where that plan judges it. It judges an item; with this change it judges one
-`Start`, by the start's repository. Whichever is built second does that. A start
-that is found was made already, so it is recorded and never held.
+(`a-repository-takes-at-most-fifty-updates-a-day-by-itself`, built and read at
+`fa88d8dc`, on another branch than this one). It judges one item, which has one
+repository. Here one item has many starts, and each `Start` is a value with its own
+item and repository. Whoever joins the two does this:
 
-Both plans and this one change `rule-sends`, "The send through flume launch", or
-`tick::send_closed`. The one built later takes in the other's words.
+- `tick.rs`, `send_closed`: go over the `Start`s of `starts::owed` in place of
+  `updates::to_send`, the items in the order of `closed_at` and then of name. Call
+  `updates::judge` with the `Start` once `find_start` found none and right before
+  `launch.run`, the one launch of the tick. A start that is found was made already:
+  it is recorded and never held.
+- `tick.rs`, `send_closed`: call `Standing::count` with the start's repository for
+  each place that flume made, launched or found, whether or not the store then
+  takes its send.
+- `updates.rs`: `Standing::read` counts each send of an item, where it now takes the
+  first, so a rule that names no repository counts in each one that it starts in.
+  `judge`, `open_line`, `Listed` and `take` take a `Start`, whose `signals` name
+  the releases that it brings. An act still frees the pair of repository and item.
+- `send.rs`: nothing. `expand`, `place_of` and `target` keep their forms. `Standing`
+  keeps its key by `expand`, which leaves an address as written, so the listing asks
+  no other tool and each host counts the same. A drive whose rules name one
+  repository both by its address and by a path then has a count for each.
+
+Both plans and this one change `rule-sends`, "The send through flume launch". The
+one that lands later takes in the other's words.
 
 **The drive's page.** The cloud's table `sends` keeps the first send of an item
 (`packages/store-tables/src/millpond.ts:492` in boomdrive-cloud), so the page shows
 one repository of several, and never the others' landings. The store holds them all,
-so the table shows them once it compares the repository too. No planned piece of
-work holds this.
+so the table shows them once it compares the repository too
+(`the-inbox-keeps-each-repository-that-an-items-work-was-sent-to`).
 
 ## Risks / Trade-offs
 

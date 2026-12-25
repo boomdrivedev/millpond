@@ -39,9 +39,9 @@ Out of scope, each with the planned piece of work that holds it:
 | The most updates that a repository takes in a day | `a-repository-takes-at-most-fifty-updates-a-day-by-itself`, which counts each start that this change makes |
 | The folder of clones in each host's flume configuration. Without it flume names no clone, and the tick says so | `the-set-gives-flume-host-and-sluice-host-one-clone-root`, and for a host that runs crew `a-crew-hosts-clone-root-is-the-runners-repositories-folder` |
 | The new spelling of a rule's match and window | `millponds-settings-take-match-and-a-unit-for-each-time` |
-| Each send on the drive's page. The cloud's table keeps one send of an item, so the page shows the first repository alone | None is planned. It is a change in boomdrive-cloud |
-| A repository that was renamed, taken under its earlier name (`the-inbox-takes-a-target-under-an-earlier-name-as-the-same-repository@87c91a52b363`) | None is planned |
-| The events of version 6, such as `v6.WindowSent` (`millponds-version-6-names-a-rules-window-and-curations-batches@f98a88fe7de2`) | None is planned |
+| Each send on the drive's page. The cloud's table keeps one send of an item, so the page shows the first repository alone | `the-inbox-keeps-each-repository-that-an-items-work-was-sent-to`, a change in boomdrive-cloud |
+| A repository that was renamed, taken under its earlier name (`the-inbox-takes-a-target-under-an-earlier-name-as-the-same-repository@87c91a52b363`) | `millpond-finds-a-renamed-repository-by-its-earlier-name` |
+| The events of version 6, such as `v6.WindowSent` (`millponds-version-6-names-a-rules-window-and-curations-batches@f98a88fe7de2`) | `millpond-proposes-each-intent-in-boom-and-keeps-no-item` |
 
 ## Capabilities
 

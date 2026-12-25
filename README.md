@@ -69,11 +69,16 @@ The settings are the inbox's, recorded whole, and the newest stand:
 
 ```toml
 limit = 4096
+lock_stale = "1h"
 
 [adapters.releases]
 host = "deneb"
 schedule = "0 * * * *"
 ```
+
+`lock_stale`, the age at which a run takes over a lock that another run
+left, is a whole number and one unit in quotes: `s`, `m`, `h`, `d` or
+`w`.
 
 ## Releases
 

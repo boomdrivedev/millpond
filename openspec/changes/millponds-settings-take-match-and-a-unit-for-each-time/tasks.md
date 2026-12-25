@@ -26,8 +26,8 @@ names no repository of ours.
 
 ## 3. The pages
 
-- [ ] 3.1 In `site/src/content/docs/how-it-works.mdx`, under "The drive's store", add to the example of the settings `lock_stale = "1h"` and one whole rule under `match` with the tables that it needs, on an example such as `acme/web`. Say in a sentence each: the units of a length of time and that a day is 24 hours; that a fact is the key and its test the value; and how to save settings that are refused again, by `millpond settings --json`, an edit and `--set` (design 5). The example is one that `millpond settings --set` takes with no refusal. Check: `sluice exec main -- moon run site:prose`.
-- [ ] 3.2 In `README.md`, add `lock_stale = "1h"` to the example of the settings under "A drive's inbox", with a sentence on its form. Check: `sluice exec main -- moon run root:prose`.
+- [x] 3.1 In `site/src/content/docs/how-it-works.mdx`, under "The drive's store", add to the example of the settings `lock_stale = "1h"` and one whole rule under `match` with the tables that it needs, on an example such as `acme/web`. Say in a sentence each: the units of a length of time and that a day is 24 hours; that a fact is the key and its test the value; and how to save settings that are refused again, by `millpond settings --json`, an edit and `--set` (design 5). The example is one that `millpond settings --set` takes with no refusal. Check: `sluice exec main -- moon run site:prose`.
+- [x] 3.2 In `README.md`, add `lock_stale = "1h"` to the example of the settings under "A drive's inbox", with a sentence on its form. Check: `sluice exec main -- moon run root:prose`.
 
 ## Workflow follow-up
 

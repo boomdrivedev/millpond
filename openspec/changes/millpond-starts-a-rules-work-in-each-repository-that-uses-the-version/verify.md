@@ -3,7 +3,7 @@
 The verify stage of
 `millpond-starts-a-rules-work-in-each-repository-that-uses-the-version`, on
 `change/millpond-starts-a-rules-work-in-each-repository-that-uses-the-version`
-at `13fb5c1`, against `bolt/millpond-acts-as-soon-as-news-comes` at `4ee73b8`.
+at `bfeca20`, against `bolt/millpond-acts-as-soon-as-news-comes` at `4ee73b8`.
 
 ## Outcome
 
@@ -12,19 +12,19 @@ requirement and scenario of its specs is met. Nothing is open.
 
 ## Checks
 
-`sluice exec bolt/millpond-acts-as-soon-as-news-comes`, run once, exited 0:
-`passed: 8 tasks (8 replayed)`, `recorded already under their keys for 13fb5c1`.
-Every result is a replay of a pass that was recorded for the same inputs, so no
-check ran anew here.
+`sluice exec bolt/millpond-acts-as-soon-as-news-comes`, run once at `bfeca20`,
+exited 0: `passed: 8 tasks (1 replayed)`, `recorded 7 results under their keys for
+bfeca20`.
 
 | task | outcome |
 |---|---|
-| `root:format`, `millpond:format` | passed, replayed |
-| `root:prose`, `site:prose` | passed, replayed |
-| `root:openspec` | passed, replayed |
-| `millpond:lint` | passed, replayed |
-| `millpond:test` | passed, replayed: 141, 3 and 57 tests, none failed or ignored |
-| `site:build` | passed, replayed |
+| `root:format`, `millpond:format` | passed |
+| `root:prose` | passed, replayed |
+| `site:prose` | passed |
+| `root:openspec` | passed |
+| `millpond:lint` | passed |
+| `millpond:test` | passed: 141, 3 and 57 tests, none failed or ignored |
+| `site:build` | passed |
 
 sluice left out `site:archive`, which runs only in its pool, `forge`.
 
@@ -130,16 +130,36 @@ requirement's last sentence.
   that the read would pass over.
 - **A place that stands with no send was said nowhere.** Settled: the requirement,
   design 4 and 7, the site's page and the comments of `starts::ToCome` and
-  `tick::send_closed` say that the next tick that can start work of the item on this
-  host records it, that a start with no folder here does not count, and that `flume
-  list` shows the place until then. `send_closed` does so: it asks flume for its
-  places only where a start that is owed has a folder. One test holds the rule that
-  leaves nothing to start, and one the repository with no clone.
+  `tick::send_closed` say when a tick records it, and that `flume list` shows it
+  until then. One test holds the rule that leaves nothing to start, and one the
+  repository with no clone.
 - **Design 7 said that such a place's repository is in neither list.** Settled: it
   says that `offered_to` can still hold it and `owed` does not.
 - **Each tick went over every send for every item.** Settled by reading the code:
   `send_closed` passes an item that owes nothing by before `unrecorded` and
   `Held::of`, and `Read::numbers` is kept by item. No time was measured here.
+
+## The words since `845b8ce0`, read a second time
+
+The requirement, its new scenario, design 4 and 7, the Risks, the site's page and the
+two comments were read against `send_closed` and `send::folder`. The scenario holds
+as written. `bfeca20` puts these sentences right, and changes no line of the program:
+
+- **"A start whose repository has no folder here does not count"**, in the
+  requirement, design 4 and 7, the page and both comments. It is so of an
+  `<owner>/<name>` with no clone here alone. `send::folder` gives a path as written
+  and does not look for the folder, so a start in a missing `/srv/web` has flume asked
+  for its places, and a place with no send is recorded. They now name the
+  `<owner>/<name>`, and design 4 says that a path always counts. This is read from the
+  code and `send::tests::folder_of_a_path_is_the_path`; no test runs a tick over a
+  missing path.
+- **"Where the rule changed before a tick recorded it, its repository is not in
+  `owed`"**, in design 7. A rule that changed and still covers the repository keeps it
+  there. It now says so only of a rule that leaves the repository out.
+- **"for as long as the clone is missing"**, in the Risks. The risk is of a rule that
+  leaves nothing to start too, and now names both.
+
+Task 3.14 names the same words, and was brought in line.
 
 ## The mend since `90b47032`, read again
 

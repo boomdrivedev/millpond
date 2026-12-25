@@ -1,0 +1,31 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millponds-settings-have-their-lasting-form",
+  "log": "sluice/log@1",
+  "base": "6cd7ef671a52d3245d6ecb20ed609e82421bd3ed",
+  "verified": true,
+  "covered_by": {
+    "at": "6cd7ef671a52d3245d6ecb20ed609e82421bd3ed",
+    "result": "passed",
+    "ran": 0,
+    "replayed": 4
+  },
+  "window": 4,
+  "next_place": 6,
+  "next_candidate": 3,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "6cd7ef671a52d3245d6ecb20ed609e82421bd3ed",
+  "made_from": "main",
+  "kept": "2026-12-25T10:10:37Z",
+  "pool_starts": {
+    "forge": [
+      3,
+      5,
+      4
+    ]
+  }
+}

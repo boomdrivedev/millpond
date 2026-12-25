@@ -1,0 +1,30 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 56,
+  "branch": "bolt/millponds-settings-have-their-lasting-form",
+  "head": "85123d86af91bb0f4c3ba38bcd18b278e818c2f9",
+  "from": {
+    "agent": "fix/millponds-settings-have-their-lasting-form--a-test-holds-the-age-that-breaks-a-lock",
+    "worktree": "fix/millponds-settings-have-their-lasting-form--a-test-holds-the-age-that-breaks-a-lock",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/fix--millponds-settings-have-their-lasting-form--a-test-holds-the-age-that-breaks-a-lock",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T10:07:35Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "c6956b960df549a3bd7d37662dc33726b626d37d",
+    "on": "a5ed2b9cacef6c83464ca60cde8c19dd39ef4d53",
+    "submissions": [
+      56
+    ]
+  },
+  "result": "passed",
+  "landed_as": "6cd7ef671a52d3245d6ecb20ed609e82421bd3ed",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 159000,
+  "runs_with_no_outcome": 1,
+  "span": "00-cf9bca9883cd28fea7718938895c6e00-85144dfa08f0372f-01"
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 55,
+  "branch": "bolt/millponds-settings-have-their-lasting-form",
+  "head": "5cd3838dae112917a8ca3c30acb035c1062a60ea",
+  "from": {
+    "agent": "change/millponds-settings-take-match-and-a-unit-for-each-time",
+    "worktree": "change/millponds-settings-take-match-and-a-unit-for-each-time",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millponds-settings-take-match-and-a-unit-for-each-time",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T09:53:56Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "eeae3bfd5dc1c66995fdda953564bb903a7a328a",
+    "on": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+    "submissions": [
+      55
+    ]
+  },
+  "result": "passed",
+  "landed_as": "a5ed2b9cacef6c83464ca60cde8c19dd39ef4d53",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 82000,
+  "span": "00-e1a6707661b7526709b1c7470975c9ee-8d6e88206b58734c-01"
+}

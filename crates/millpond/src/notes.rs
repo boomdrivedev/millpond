@@ -31,6 +31,7 @@
 //! the send's entry, millpond's new position, so no note is read twice or
 //! lost when a tick stops partway or two hosts read at once
 //! (a-reader-keeps-its-own-position).
+use std::collections::BTreeSet;
 
 use std::ffi::OsString;
 use std::io;
@@ -392,6 +393,8 @@ struct SendInbox<'a> {
     machine: &'a str,
     events: Vec<Event>,
     kept: Vec<Key>,
+    /// The rules with no window, as [`crate::take::windowless`] gives them.
+    windowless: BTreeSet<String>,
 }
 
 impl TakeInbox for SendInbox<'_> {
@@ -403,13 +406,14 @@ impl TakeInbox for SendInbox<'_> {
         if self.laid.holds(&taken.capture.key) {
             return Ok(Wrote::Held);
         }
-        let write = crate::take::write_of(&self.laid, taken).map_err(Refusal)?;
+        let (taken, write) =
+            crate::take::own_write(&self.laid, taken, &self.windowless).map_err(Refusal)?;
         let next = self
             .laid
             .check(&write)
             .map_err(|refused| Refusal(refused.to_string()))?;
         let records = write::records(&self.laid, &write).map_err(Refusal)?;
-        let act = crate::take::act(taken, None);
+        let act = crate::take::act(&taken, None);
         let event = write::event(act, self.machine, &taken.capture.taken_at, records);
         self.events.push(event);
         self.kept.push(taken.capture.key.clone());
@@ -456,6 +460,7 @@ pub fn take_send(
         machine,
         events: Vec::new(),
         kept: Vec::new(),
+        windowless: crate::take::windowless_of(&settings),
     };
     let mut keys = Vec::new();
     let mut refused = None;
@@ -795,6 +800,33 @@ window = "*/10 * * * *"
             assert!(read.inbox.holds(&Key::parse(key).unwrap()), "{key}");
             let banked = scratch.dir.path().join("bank").join(key).join("note.json");
             assert!(banked.exists(), "{}", banked.display());
+        }
+    }
+
+    /// Two notes of one send, which are taken in one second, are two items of
+    /// a rule with no window (keeper-policy, "A rule with no window makes an
+    /// item for each capture").
+    #[test]
+    fn own_items_for_two_notes_of_one_send() {
+        let scratch = Scratch::speaking(SPEAKS_EVERY_VERSION);
+        set_settings(&scratch, &NOTES.replace("window = \"*/10 * * * *\"\n", ""));
+        let send = send_of(
+            42,
+            vec![
+                note("3f0c2a9b71de", "capture-design", None),
+                note("0b1c2d3e4f5a", "capture-plan", None),
+            ],
+        );
+        take_into(&scratch, &send).unwrap().unwrap();
+        let held = scratch.stores.hold(&local()).unwrap();
+        let acts = held.acts().unwrap();
+        let inbox = held.read().unwrap().inbox;
+        held.shut();
+        let item = |act: usize| acts[act].2["join"]["item"].as_str().unwrap().to_string();
+        assert_eq!(item(2), format!("{}-2", item(1)));
+        assert_eq!(crate::items::names(&inbox).len(), 2);
+        for name in [item(1), item(2)] {
+            assert_eq!(inbox.item_signals(&name).len(), 1, "{name}");
         }
     }
 

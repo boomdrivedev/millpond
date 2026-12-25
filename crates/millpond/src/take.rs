@@ -13,6 +13,7 @@ use weir_capture::{
     read_import_line, take, CameIn, Inbox as TakeInbox, Key, Refusal, Refused, Report, RuleOutcome,
     Take, Taken, Wrote,
 };
+use weir_policy::Policy;
 use weir_signals::{ImportedCapture, InboxAt, Write};
 
 use crate::bank::FolderBank;
@@ -31,6 +32,8 @@ struct StoreInbox<'a> {
     keys: BTreeSet<Key>,
     machine: &'a str,
     adapter: Option<String>,
+    /// The rules with no window, as [`windowless`] gives them.
+    windowless: BTreeSet<String>,
 }
 
 impl TakeInbox for StoreInbox<'_> {
@@ -39,17 +42,76 @@ impl TakeInbox for StoreInbox<'_> {
     }
 
     fn write(&mut self, taken: &Taken) -> Result<Wrote, Refusal> {
-        let act = act(taken, self.adapter.clone());
         self.held
             .write(self.machine, &taken.capture.taken_at, |head| {
                 if head.inbox.holds(&taken.capture.key) {
                     return Ok((None, Wrote::Held));
                 }
-                let write = write_of(&head.inbox, taken)?;
+                let (taken, write) = own_write(&head.inbox, taken, &self.windowless)?;
+                let act = act(&taken, self.adapter.clone());
                 Ok((Some(Formed { act, write }), Wrote::Taken))
             })
             .map_err(Refusal)
     }
+}
+
+/// The rules of `policy` that have no window, by name.
+pub fn windowless(policy: &Policy) -> BTreeSet<String> {
+    policy
+        .rules()
+        .iter()
+        .filter(|rule| rule.window.is_none())
+        .map(|rule| rule.name.clone())
+        .collect()
+}
+
+/// `taken` with its join in an item of its own, where its rule is one of
+/// `windowless`: weir names a rule's item for the second of the take, so
+/// where `inbox` holds an item of that name the join takes the first free
+/// name of `<rule>-<time>-2`, then `-3`
+/// (a-bump-holds-one-version-and-its-script-makes-it-again-on-a-conflict).
+pub fn own_item(inbox: &InboxAt, taken: &Taken, windowless: &BTreeSet<String>) -> Taken {
+    let mut own = taken.clone();
+    if let Some(rule_move) = &mut own.rule_move {
+        if let RuleOutcome::Join { item, .. } = &mut rule_move.outcome {
+            if windowless.contains(&rule_move.rule) && inbox.item(item).is_some() {
+                *item = (2..)
+                    .map(|n| format!("{item}-{n}"))
+                    .find(|name| inbox.item(name).is_none())
+                    .expect("an inbox holds finitely many items");
+            }
+        }
+    }
+    own
+}
+
+/// `taken` as [`own_item`] gives it, and its write at `head`. weir's take
+/// joins a capture into its rule's open item, whatever name it is handed, so
+/// a capture whose rule is one of `windowless` is formed on the tip that
+/// `head` leaves once each open item of that rule is closed. The write holds
+/// none of those closes, which stay the tick's, and is one that `head` takes.
+pub fn own_write(
+    head: &InboxAt,
+    taken: &Taken,
+    windowless: &BTreeSet<String>,
+) -> Result<(Taken, Write), String> {
+    let own = own_item(head, taken, windowless);
+    let rule = match &own.rule_move {
+        Some(rule_move) if windowless.contains(&rule_move.rule) => &rule_move.rule,
+        _ => {
+            let write = write_of(head, &own)?;
+            return Ok((own, write));
+        }
+    };
+    let mut tip = head.clone();
+    while let Some(open) = tip.rule_item(rule) {
+        let close = tip
+            .close_rule_item(&open.item.item, &own.capture.taken_at)
+            .map_err(|refused| refused.to_string())?;
+        tip = tip.check(&close).map_err(|refused| refused.to_string())?;
+    }
+    let write = write_of(&tip, &own)?;
+    Ok((own, write))
 }
 
 /// The write of `taken` at `head`: weir's take of the capture with its
@@ -151,6 +213,7 @@ impl Taker<'_> {
             keys: head.inbox.keys().cloned().collect(),
             machine: self.machine,
             adapter,
+            windowless: windowless_of(&settings),
         };
         let mut bank = FolderBank {
             root: self.inbox.bank.clone(),
@@ -235,13 +298,23 @@ pub(crate) fn take_with(
     })
 }
 
+/// The rules with no window that a take with `settings` runs: none where the
+/// policy is refused.
+pub(crate) fn windowless_of(settings: &Settings) -> BTreeSet<String> {
+    settings
+        .keeper
+        .as_ref()
+        .map(|keeper| windowless(&keeper.policy))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::tz::TimeZone;
     use serde_json::{json, Value};
     use time::format_description::well_known::Rfc3339;
     use time::OffsetDateTime;
-    use weir_policy::{People, Policy};
+    use weir_policy::People;
 
     use super::*;
     use crate::store::drive::local;
@@ -310,6 +383,9 @@ priority = "low"
             keys: head.inbox.keys().cloned().collect(),
             machine: "deneb",
             adapter,
+            windowless: policy
+                .map(|text| windowless(&Policy::read(text).unwrap()))
+                .unwrap_or_default(),
         };
         let mut bank = FolderBank {
             root: scratch.dir.path().join("bank"),
@@ -535,5 +611,162 @@ priority = "low"
         assert!(again.taken.is_empty(), "{again:?}");
         assert_eq!(again.held, 1);
         assert_eq!(scratch.events(), ["v1.CapturesImported"]);
+    }
+
+    /// keeper-policy's rule with no window, which updates each repository
+    /// that a version is offered to.
+    const BUMPS: &str = r#"
+[[rules]]
+name = "acme-bumps"
+when = { fact = "source", is = "release" }
+kind = "update"
+priority = "normal"
+"#;
+
+    /// The release of the npm package `package` at `version`, offered to
+    /// `acme/web`.
+    fn offered(package: &str, version: &str) -> String {
+        json!({"capture": {
+            "key": format!("release/npm/{package}/{version}"),
+            "source": "release",
+            "event_at": "2026-12-24T09:58:00Z",
+            "title": format!("{package} {version}"),
+            "excerpt": {
+                "text": format!("## {package} v{version}\n"),
+                "kind": "ask",
+                "asserted_by": package,
+                "assertion": format!("{package} {version} is released."),
+                "subjects": ["release", package],
+                "argues_with": ["package.json"],
+                "position": "release notes",
+            },
+            "facts": {
+                "identity": format!("pkg:npm/{package}"),
+                "version": version,
+                "offered_to": ["acme/web"],
+            },
+        }})
+        .to_string()
+    }
+
+    /// Each item of `scratch`'s drive `local`, by name, with its signals.
+    fn items_of(scratch: &Scratch) -> Vec<(String, Vec<String>)> {
+        let inbox = scratch.stores.read(&local()).unwrap().inbox;
+        let names: BTreeSet<String> = crate::items::names(&inbox).into_iter().collect();
+        names
+            .into_iter()
+            .map(|name| {
+                let signals = inbox.item_signals(&name);
+                let signals = signals.iter().map(|id| id.to_string()).collect();
+                (name, signals)
+            })
+            .collect()
+    }
+
+    /// Two versions of one run are two items of a rule with no window, each
+    /// with the one signal, and each take's event names its own (keeper-policy,
+    /// "Two versions in one run").
+    #[test]
+    fn own_items_for_two_captures_of_one_run() {
+        let scratch = Scratch::new();
+        take_at(
+            &scratch,
+            &[offered("lodash", "4.17.21"), offered("zod", "3.23.10")],
+            "2026-12-24T10:10:03Z",
+            CameIn::Run("releases".into()),
+            Some(BUMPS),
+        );
+        let (first, second) = (
+            "acme-bumps-20261224T101003Z",
+            "acme-bumps-20261224T101003Z-2",
+        );
+        assert_eq!(
+            items_of(&scratch),
+            [
+                (first.into(), vec!["release/npm/lodash/4.17.21#1".into()]),
+                (second.into(), vec!["release/npm/zod/3.23.10#1".into()]),
+            ]
+        );
+        let joined: Vec<Value> = acts(&scratch)
+            .iter()
+            .map(|(_, args)| args["join"]["item"].clone())
+            .collect();
+        assert_eq!(joined, [first, second]);
+    }
+
+    #[test]
+    fn own_items_take_the_first_free_name() {
+        let scratch = Scratch::new();
+        take_at(
+            &scratch,
+            &[
+                offered("lodash", "4.17.21"),
+                offered("zod", "3.23.10"),
+                offered("astro", "5.1.0"),
+            ],
+            "2026-12-24T10:10:03Z",
+            CameIn::Intake,
+            Some(BUMPS),
+        );
+        let names: Vec<String> = items_of(&scratch)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "acme-bumps-20261224T101003Z",
+                "acme-bumps-20261224T101003Z-2",
+                "acme-bumps-20261224T101003Z-3",
+            ]
+        );
+    }
+
+    /// A capture that lands while the rule's item before it is still open,
+    /// no tick having closed it, makes its own item too.
+    #[test]
+    fn own_items_for_two_runs_before_a_tick() {
+        let scratch = Scratch::new();
+        for (package, version, at) in [
+            ("lodash", "4.17.21", "2026-12-24T10:10:03Z"),
+            ("zod", "3.23.10", "2026-12-24T10:10:40Z"),
+        ] {
+            let lines = [offered(package, version)];
+            take_at(&scratch, &lines, at, CameIn::Intake, Some(BUMPS));
+        }
+        assert_eq!(
+            items_of(&scratch),
+            [
+                (
+                    "acme-bumps-20261224T101003Z".into(),
+                    vec!["release/npm/lodash/4.17.21#1".into()]
+                ),
+                (
+                    "acme-bumps-20261224T101040Z".into(),
+                    vec!["release/npm/zod/3.23.10#1".into()]
+                ),
+            ]
+        );
+        // Each stays open, for the tick to close.
+        let inbox = scratch.stores.read(&local()).unwrap().inbox;
+        for name in crate::items::names(&inbox) {
+            assert_eq!(inbox.item(&name).unwrap().item.closed_at, None, "{name}");
+        }
+    }
+
+    #[test]
+    fn own_items_leave_a_rule_with_a_window_alone() {
+        let scratch = Scratch::new();
+        take_at(
+            &scratch,
+            &[offered("lodash", "4.17.21"), offered("zod", "3.23.10")],
+            "2026-12-24T10:10:03Z",
+            CameIn::Intake,
+            Some(&format!("{BUMPS}window = \"*/10 * * * *\"\n")),
+        );
+        let items = items_of(&scratch);
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert_eq!(items[0].0, "acme-bumps-20261224T102000Z");
+        assert_eq!(items[0].1.len(), 2, "{items:?}");
     }
 }

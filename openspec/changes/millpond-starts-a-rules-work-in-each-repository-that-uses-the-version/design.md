@@ -185,15 +185,19 @@ shows less, and starts nothing by it, since it sends no such item.
 
 ### 6. One item for each version
 
-A rule with no window closes its item at the next tick. weir names that item for
-the second of the take, so two captures of one run join one item, and a repository
-gets one place for two versions. The decision asks for one each.
+A rule with no window closes its item at the next tick. weir's take joins a capture
+into the rule's open item, whatever name it is handed, so all that one run brings,
+and all that lands before the next tick, is one item, and a repository gets one
+place for two versions. The decision asks for one each.
 
 `take::own_item(inbox, taken, windowless)` gives the take back with its join
 renamed where the rule has no window and the inbox holds an item of that name:
-`-2`, then `-3`, the first that is free. Both inboxes that weir's take writes
-through ask it on the inbox that the write is formed on, before the write and the
-act are formed: `take::StoreInbox` and `notes::SendInbox`.
+`-2`, then `-3`, the first that is free. `take::own_write` then forms weir's take on
+the tip that the inbox leaves once each open item of that rule is closed, so weir
+makes the new item. The write holds none of those closes, and the head takes it: it
+adds a capture, a signal, a move and an item. The earlier items stay open for the
+tick, which closes each. Both inboxes that weir's take writes through go through
+it: `take::StoreInbox` and `notes::SendInbox`.
 
 - Not taken: one place for each version at the send. The item would then have
   sends by repository and by version, and one item is one start in a repository to

@@ -29,7 +29,10 @@ const HOST: &str = "packhost";
 fn stores(scratch: &Path, runtime: &tokio::runtime::Runtime) -> Stores {
     Stores::at(
         &scratch.join("state/millpond"),
-        Accounts::at(&scratch.join("config/flume")),
+        Accounts::at(
+            &scratch.join("config/flume"),
+            &scratch.join("state/millpond"),
+        ),
         runtime.handle().clone(),
     )
 }

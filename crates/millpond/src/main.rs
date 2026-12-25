@@ -46,7 +46,7 @@ struct Which {
 enum Command {
     /// The intake: take capture-contract lines on standard input, or
     /// run a declared adapter (--run) or import (--import), and print
-    /// weir-report/1 last
+    /// weir-report/2 last
     Land {
         #[command(flatten)]
         which: Which,

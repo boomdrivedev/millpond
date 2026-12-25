@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn a_refused_policy_is_recorded_and_says_why() {
         let scratch = Scratch::new();
-        let text = "[[rules]]\nname = \"family\"\nwhen = { fact = \"identity\", contains = \"pkg:\" }\nkind = \"update\"\nrepository = \"~/a\"\npriority = \"normal\"\n";
+        let text = "[[rules]]\nname = \"family\"\nmatch = { identity = { contains = \"pkg:\" } }\nkind = \"update\"\nrepository = \"~/a\"\npriority = \"normal\"\n";
         let answer = set(&scratch, text, "2026-11-19T09:00:00Z").unwrap();
         let refused = answer["settings"]["policy"]["refused"].as_str().unwrap();
         assert!(refused.contains("the policy is refused"), "{refused}");

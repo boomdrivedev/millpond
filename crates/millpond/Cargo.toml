@@ -17,6 +17,7 @@ weir-capture.workspace = true
 weir-signals.workspace = true
 weir-policy.workspace = true
 weir-cadence.workspace = true
+weir-duration.workspace = true
 # millpond's store for each drive: weir's opening of it, the host's
 # attachment, and LiveStore's client, schema and sync that its tables and
 # events are written in, on tokio.

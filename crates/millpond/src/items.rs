@@ -251,7 +251,7 @@ normal = 20
 
 [[rules]]
 name = "marked"
-when = { fact = "new_intent", is = true }
+match = { new_intent = true }
 kind = "design"
 repository = "~/Code/millpond"
 priority = "normal"

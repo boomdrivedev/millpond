@@ -168,7 +168,7 @@ normal = 20
 
 [[rules]]
 name = "acme-patches"
-when = {{ fact = "identity", contains = "pkg:github/boomdrivedev/" }}
+match = {{ identity = {{ contains = "pkg:github/boomdrivedev/" }} }}
 kind = "update"
 priority = "normal"
 window = "*/10 * * * *"
@@ -340,7 +340,7 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     let script = world.script(
         "adapters/releases.sh",
         &format!(
-            "#!/bin/sh\nraw=\"$2\"\nmkdir -p \"$raw/release/github/boomdrivedev/sluice/0.97.0\"\nprintf '## sluice v0.97.0\\n\\n- what changed\\n' > \"$raw/release/github/boomdrivedev/sluice/0.97.0/notes.md\"\ncat <<'LINES'\n{}\n{{\"cursor\": \"2026-11-19\"}}\n{{\"done\": {{\"listed\": 1, \"failed\": []}}}}\nLINES\n",
+            "#!/bin/sh\necho \"${{CAPTURE_TRIGGER-none}}\" > \"$FAKE_OUT/trigger\"\nraw=\"$2\"\nmkdir -p \"$raw/release/github/boomdrivedev/sluice/0.97.0\"\nprintf '## sluice v0.97.0\\n\\n- what changed\\n' > \"$raw/release/github/boomdrivedev/sluice/0.97.0/notes.md\"\ncat <<'LINES'\n{}\n{{\"cursor\": \"2026-11-19\"}}\n{{\"done\": {{\"listed\": 1, \"failed\": []}}}}\nLINES\n",
             release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z")
         ),
     );
@@ -370,8 +370,16 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     // held, and nothing is written.
     let tick = world.json(&["tick"], "2026-11-19T10:04:00Z", "");
     assert_eq!(tick["ran"], serde_json::json!([]));
-    let report = world.json(&["run", "releases"], "2026-11-19T10:06:00Z", "");
+    // No trigger started the run, so the adapter is given no number of one,
+    // though millpond's own environment holds one.
+    let report = world.json_with(
+        &["run", "releases"],
+        "2026-11-19T10:06:00Z",
+        "",
+        &[("CAPTURE_TRIGGER", Some("7"))],
+    );
     assert_eq!(report["held"], 1);
+    assert_eq!(world.out("trigger").as_deref(), Some("none\n"));
 }
 
 #[test]

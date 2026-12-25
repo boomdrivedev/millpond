@@ -29,7 +29,6 @@ impl ::std::convert::From<::std::string::String> for At {
     Debug
 )]
 #[event(name = "v1.CaptureTaken")]
-#[serde(deny_unknown_fields)]
 pub struct CaptureTaken {
     ///The adapter whose run offered the capture, or null where the intake took it.
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -45,7 +44,6 @@ pub struct CaptureTaken {
 }
 ///The move by which the capture's rule joined its own signal to the rule's item, or null where no rule joined it.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct CaptureTakenJoin {
     ///The item it joined.
     pub item: Item,
@@ -63,7 +61,6 @@ pub struct CaptureTakenJoin {
     Debug
 )]
 #[event(name = "v1.CapturesImported")]
-#[serde(deny_unknown_fields)]
 pub struct CapturesImported {
     pub at: At,
     pub host: Host,
@@ -120,7 +117,6 @@ impl ::std::convert::From<::std::string::String> for Item {
     Debug
 )]
 #[event(name = "v1.ItemClosed")]
-#[serde(deny_unknown_fields)]
 pub struct ItemClosed {
     ///When the item was closed, its record's `closed_at`.
     pub at: At,
@@ -140,7 +136,6 @@ pub struct ItemClosed {
     Debug
 )]
 #[event(name = "v1.ItemSent")]
-#[serde(deny_unknown_fields)]
 pub struct ItemSent {
     pub at: At,
     pub host: Host,
@@ -194,7 +189,6 @@ impl ::std::convert::From<::std::vec::Vec<RecordsItem>> for Records {
 }
 ///One place's records.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 pub struct RecordsItem {
     ///The place's path, under `inbox/`, as weir's layout gives it.
     pub place: ::std::string::String,
@@ -250,7 +244,6 @@ impl ::std::convert::From<i64> for Send {
     Debug
 )]
 #[event(name = "v1.SendLanded")]
-#[serde(deny_unknown_fields)]
 pub struct SendLanded {
     pub at: At,
     ///The branch the place's work landed onto.
@@ -273,7 +266,6 @@ pub struct SendLanded {
     Debug
 )]
 #[event(name = "v1.SettingsSet")]
-#[serde(deny_unknown_fields)]
 pub struct SettingsSet {
     pub at: At,
     pub host: Host,

@@ -76,11 +76,12 @@ drive `local` stays on its host. `millpond status`
 names the drive, its store and its sync, and each event its read passed
 over because the inbox before it already held what the event records.
 
-`millpond status`, `millpond items` and `millpond settings` without
-`--set` read a drive that the host keeps: one with a store on the host,
-or one that a `host.toml` of the host lists. A read takes a listed drive
-by its id or its name. It refuses any other drive, `local` among them,
-and lists the host's drives, each by its name and its id:
+`millpond status`, `millpond items`, `millpond updates` without `--take`
+and `millpond settings` without `--set` read a drive that the host keeps:
+one with a store on the host, or one that a `host.toml` of the host
+lists. A read takes a listed drive by its id or its name. It refuses any
+other drive, `local` among them, and lists the host's drives, each by its
+name and its id:
 
 ```text
 millpond: this host keeps no drive `wrok`: it has no store here, and no host.toml of the host lists it. The host's drives: work (d1), d2
@@ -289,3 +290,72 @@ An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a
 chore or a unit. Planning across items is crew's, and Boomdrive's later,
 and never millpond's.
+
+## When a repository has had enough for a day
+
+A rule of the keeper's policy can start an update of a repository for
+each version it matches. A repository takes at most 50 updates in a day
+that no person started. The day runs from midnight to midnight by UTC,
+so each computer of the drive counts the same day.
+
+An update is one start of a rule's work on a release, however many
+versions its item holds. A start that a person asked for counts for
+nothing. So does a launch that flume refused, and so does a rule's work
+on anything but a release. millpond counts from the drive's store, so a
+restart changes nothing, and each repository has a count of its own.
+
+Each later update of the repository waits. The drive's Inbox shows one
+line for all of them, however many wait:
+
+```text
+Updates of ~/Code/web wait for you
+
+~/Code/web reached 50 updates on 2026-12-19 (UTC) that no person started. Each later one waits here until you take it.
+To start them all: millpond updates --drive d1 --take '~/Code/web'
+To see them: millpond updates --drive d1
+To change the number: updates_a_day in the drive's settings
+```
+
+What waits stays until a person takes it. The next day starts none of
+it, and each new update of the repository joins the line. Two
+repositories that update each other without end stop here.
+
+See what waits before you take it:
+
+```sh
+millpond updates --drive d1 --json
+```
+
+```json
+{"drive": "d1", "updates_a_day": 50, "repositories": [{"repository": "~/Code/web", "started_today": 50, "line": "updates/waits/20261219T101030Z/web-bumps-20261219T101000Z", "since": "2026-12-19T10:10:30Z", "waiting": [{"item": "web-bumps-20261219T101000Z", "versions": [{"identity": "pkg:npm/lodash", "version": "4.17.21"}]}], "taken": []}]}
+```
+
+One act takes all of it, on any computer that keeps the drive:
+
+```sh
+millpond updates --drive d1 --take '~/Code/web'
+```
+
+The act starts nothing itself. The next tick on the policy's host sends
+each update that waited, and `taken` lists each one until then. The line
+reads as answered in the Inbox, and the day's count decides again for
+the next update.
+
+A version that answers a known security advisory does not wait. Its
+release states the advisory, and the tick's answer says why the update
+started:
+
+```json
+{"sent": [{"item": "web-bumps-20261219T113000Z", "said": "started past the day's number: it answers GHSA-35jh-r3h4-6jhm"}]}
+```
+
+The settings' `updates_a_day` changes the number. At 0 no update starts
+by itself, and each one waits for a person:
+
+```toml
+updates_a_day = 200
+```
+
+A millpond that does not know the field refuses the settings whole.
+Install this version on each computer that keeps the drive, and set the
+field after that.

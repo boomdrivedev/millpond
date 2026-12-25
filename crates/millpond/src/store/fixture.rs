@@ -258,6 +258,15 @@ impl Host {
         lay(&self.seen).unwrap().inbox
     }
 
+    /// Each event that this host has seen, in the store's order, by its name
+    /// with its arguments.
+    pub fn events(&self) -> Vec<(String, Value)> {
+        self.seen
+            .iter()
+            .map(|(_, name, args)| (name.clone(), args.clone()))
+            .collect()
+    }
+
     /// Takes in another host's event, as a pull does.
     pub fn sees(&mut self, event: &(String, Value)) {
         let seq = self.seen.len() as u64 + 1;

@@ -30,6 +30,11 @@ pub const LIMIT: usize = 8192;
 /// How old a lock grows before it is stale, when the settings give none.
 pub const LOCK_STALE: Duration = Duration::from_secs(3600);
 
+/// How many updates of a repository start in a day with no person's act,
+/// when the settings give none
+/// (instant-updates-have-brakes-alerts-and-an-off-switch).
+pub const UPDATES_A_DAY: u64 = 50;
+
 /// Where an inbox's items go: to the sends millpond makes, or to a planner
 /// that takes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -75,6 +80,9 @@ pub struct Settings {
     pub limit: usize,
     pub items_go: ItemsGo,
     pub lock_stale: Duration,
+    /// How many updates of each repository start in a day, by UTC, with no
+    /// person's act; 0 lets none start by itself.
+    pub updates_a_day: u64,
     pub adapters: BTreeMap<String, AdapterSetting>,
     /// The policy, or why it is refused: where it is refused no rule runs
     /// and every signal stays unmoved for curation.
@@ -87,6 +95,7 @@ impl Default for Settings {
             limit: LIMIT,
             items_go: ItemsGo::Sends,
             lock_stale: LOCK_STALE,
+            updates_a_day: UPDATES_A_DAY,
             adapters: BTreeMap::new(),
             keeper: Ok(Keeper {
                 policy: Policy::default(),
@@ -99,10 +108,11 @@ impl Default for Settings {
 }
 
 /// The fields the settings' top level holds beside weir's tables.
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 10] = [
     "limit",
     "items",
     "lock_stale",
+    "updates_a_day",
     "adapters",
     "policy",
     "priorities",
@@ -147,6 +157,15 @@ impl Settings {
                 ))
             }
         };
+        let updates_a_day = match table.get("updates_a_day") {
+            None => UPDATES_A_DAY,
+            Some(Value::Integer(n)) if *n >= 0 => *n as u64,
+            Some(_) => {
+                return Err(format!(
+                    "{SETTINGS}: `updates_a_day` is not a count of updates"
+                ))
+            }
+        };
         let mut adapters = BTreeMap::new();
         if let Some(value) = table.get("adapters") {
             let Value::Table(entries) = value else {
@@ -160,6 +179,7 @@ impl Settings {
             limit,
             items_go,
             lock_stale,
+            updates_a_day,
             adapters,
             keeper: keeper(text, &table),
         })
@@ -264,7 +284,7 @@ fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
 }
 
 /// What `settings` holds, as `millpond settings` answers it: the limit,
-/// where items go, the lock's age, each adapter's host and why its
+/// where items go, the lock's age, the updates of a day, each adapter's host and why its
 /// schedule is refused where it is, and the policy's rules and host, or
 /// why it is refused.
 pub fn summary(settings: &Settings) -> serde_json::Value {
@@ -289,6 +309,7 @@ pub fn summary(settings: &Settings) -> serde_json::Value {
         "limit": settings.limit,
         "items": settings.items_go,
         "lock_stale": settings.lock_stale.as_secs(),
+        "updates_a_day": settings.updates_a_day,
         "adapters": adapters,
         "policy": policy,
     })
@@ -391,6 +412,30 @@ mod tests {
         assert_eq!(answer["settings"]["limit"], LIMIT);
         assert_eq!(answer["settings"]["adapters"], serde_json::json!({}));
         assert_eq!(answer["settings"]["policy"]["rules"], 0);
+    }
+
+    /// The number of updates in a day, over none given, 200 and 0, and one
+    /// below none, which records nothing (inbox-settings, "The settings give
+    /// the number of updates in a day").
+    #[test]
+    fn the_updates_of_a_day_are_answered() {
+        for (text, number) in [
+            ("limit = 4096\n", 50),
+            ("updates_a_day = 200\n", 200),
+            ("updates_a_day = 0\n", 0),
+        ] {
+            let scratch = Scratch::new();
+            set(&scratch, text, "2026-12-19T09:00:00Z").unwrap();
+            assert_eq!(newest(&scratch)["settings"]["updates_a_day"], number);
+        }
+        let scratch = Scratch::new();
+        assert_eq!(newest(&scratch)["settings"]["updates_a_day"], 50);
+        let refused = set(&scratch, "updates_a_day = -1\n", "2026-12-19T09:00:00Z").unwrap_err();
+        assert!(
+            refused.contains("`updates_a_day` is not a count of updates"),
+            "{refused}"
+        );
+        assert!(scratch.events().is_empty());
     }
 
     #[test]

@@ -107,6 +107,17 @@ pub fn place_of(target: &str) -> Option<(&str, &str, &str)> {
     Some((parts.next()?, parts.next()?, parts.next()?))
 }
 
+/// The repository that `target` names, or the target whole where it names no
+/// place, so two targets that name one repository are one there.
+pub fn repository_of(target: &str) -> &str {
+    place_of(target).map_or(target, |(_, _, repository)| repository)
+}
+
+/// The number that a place's name ends with, `<item>--<n>`, or none.
+pub fn number_of(name: &str) -> Option<i64> {
+    name.rsplit_once("--")?.1.parse().ok()
+}
+
 /// A repository as a rule names it, `~/` read as the home folder.
 pub fn expand(repository: &str) -> PathBuf {
     match repository.strip_prefix("~/") {

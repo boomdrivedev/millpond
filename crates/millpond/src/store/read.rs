@@ -34,6 +34,7 @@ use weir_signals::{InboxAt, Place};
 
 use super::open::{acts, offers};
 use crate::events::{v1, v2, v3, v4, v5};
+use crate::send;
 
 /// How the read takes an event of the store's definition.
 #[derive(Clone, Copy, Debug)]
@@ -46,7 +47,7 @@ enum Class {
     Import,
     /// Lays an item's close, unless the item is closed.
     Close,
-    /// Lays an item's send, unless the item holds one.
+    /// Lays an item's send, unless the item holds one to its repository.
     Send,
     /// Lays a send's landing, unless the send holds one.
     Landing,
@@ -195,7 +196,8 @@ pub fn appends(place: &Place) -> bool {
 struct Laid {
     files: BTreeMap<String, String>,
     closed: BTreeSet<String>,
-    sent: BTreeSet<String>,
+    /// Each item with each repository that it holds a send to.
+    sent: BTreeSet<(String, String)>,
     landed: BTreeSet<(String, i64)>,
     passed_over: Vec<PassedOver>,
 }
@@ -350,16 +352,18 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
             Class::Send => {
                 let item = text(args, "item");
                 let send = args["send"].as_i64().unwrap_or_default();
-                if laid.sent.contains(&item) {
+                let target = text(args, "target");
+                let to = send::repository_of(&target).to_string();
+                if laid.sent.contains(&(item.clone(), to.clone())) {
                     let over = passed(
                         format!("{item}'s send {send}"),
-                        "the item holds a send".into(),
+                        format!("the item holds a send to {to}"),
                     );
                     laid.passed_over.push(over);
                     continue;
                 }
                 laid.lay(records, &[]);
-                laid.sent.insert(item);
+                laid.sent.insert((item, to));
             }
             Class::Landing => {
                 let item = text(args, "item");
@@ -634,9 +638,52 @@ mod tests {
                 [(
                     "v1.ItemSent".into(),
                     "vega".into(),
-                    "the item holds a send".into()
+                    "the item holds a send to ~/a".into()
                 )]
             );
+        });
+    }
+
+    /// An item holds one send to each repository: of three, to `acme/web`,
+    /// to `acme/api` and to `acme/web` again, the third alone is passed over
+    /// (drive-store, "One item sent to two repositories, and to one of them
+    /// again").
+    #[test]
+    fn a_second_send_of_an_item_to_another_repository_is_kept() {
+        kit::run(Setup::default(), |kit| async move {
+            let mut deneb = Host::new("deneb");
+            let take = deneb.take("sluice", "0.97.0", Some(FAMILY), "2026-11-19T10:03:00Z");
+            let close = deneb.close(ITEM, "family", "2026-11-19T10:10:30Z");
+            let mut send = |n: i64, repository: &str| {
+                let target = send::target("update", &format!("{ITEM}--{n}"), repository);
+                deneb.send(ITEM, n, &target, &format!("2026-11-19T10:11:0{n}Z"))
+            };
+            let sends = [
+                send(1, "acme/web"),
+                send(2, "acme/api"),
+                send(3, "acme/web"),
+            ];
+            let store = opened(&kit, &local(), None).await;
+            commit_all(&store, &[&take, &close, &sends[0], &sends[1], &sends[2]]).await;
+            let read = read(&store).unwrap();
+            let held: Vec<&str> = read
+                .inbox
+                .item(ITEM)
+                .unwrap()
+                .sends
+                .iter()
+                .map(|send| send::repository_of(&send.target))
+                .collect();
+            assert_eq!(held, ["acme/web", "acme/api"]);
+            assert_eq!(
+                passed(&read),
+                [(
+                    "v1.ItemSent".into(),
+                    "deneb".into(),
+                    "the item holds a send to acme/web".into()
+                )]
+            );
+            assert_eq!(read.passed_over[0].names, format!("{ITEM}'s send 3"));
         });
     }
 

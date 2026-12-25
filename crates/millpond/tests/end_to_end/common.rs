@@ -49,7 +49,8 @@ impl World {
         // stands, refuses a launch in a repository that `refuse/` names and
         // one of a place that stands, and fails one `list` where `list.fails`
         // is. Where `end` names a point, it ends its parent, the tick, there
-        // once.
+        // once. Where `errs` names a send's number, it makes that place and
+        // answers with an error, once.
         world.script(
             "fake/flume",
             r#"#!/bin/sh
@@ -118,6 +119,11 @@ cp "$params" "$place.params"
 printf '{"place":"%s","name":"%s"}' "$place" "$kind--$name" > "$place.list"
 printf '{"status":{"places":[{"place":"%s","mark":"%s"}]}}' "$place" "$mark" > "$place.status"
 end_at "after ${name##*--}"
+if [ -f "$out/errs" ] && [ "$(cat "$out/errs")" = "${name##*--}" ]; then
+  rm "$out/errs"
+  echo "its host stopped answering" >&2
+  exit 1
+fi
 echo '{"place":"made"}'
 "#,
         );
@@ -414,6 +420,12 @@ fi
     /// the send n.
     pub fn flume_ends_the_tick(&self, point: &str) {
         self.tell_flume("end", point);
+    }
+
+    /// Has the fake flume make the next place of the send `n` and answer its
+    /// launch with an error, once.
+    pub fn flume_makes_and_errs(&self, n: i64) {
+        self.tell_flume("errs", &n.to_string());
     }
 
     /// Gives the fake flume a place that no launch of this world made: in

@@ -173,7 +173,7 @@ mark of a place that is named for an item, nothing of that item is launched or
 recorded, and the error says so. A place that a person dropped was started, so it is
 recorded and not made again.
 
-The points where a stop can fall, each with a test (tasks 3.3 and 3.7):
+The points where a stop can fall, each with a test (tasks 3.3 and 3.8):
 
 | The stop | What the next tick finds | What it does |
 |---|---|---|

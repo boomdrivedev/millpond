@@ -567,6 +567,33 @@ fn a_place_whose_number_is_held_is_recorded_under_another() {
     assert_eq!(world.flume_places().len(), 2);
 }
 
+/// flume made the place and answered with an error: the tick names the error
+/// and gives the number to no other repository, and the next tick finds the
+/// place and records it (rule-sends, "flume makes the place and answers with
+/// an error").
+#[test]
+fn a_place_made_under_an_error_is_found() {
+    let world = landed();
+    world.flume_makes_and_errs(2);
+    let first = tick(&world, FIRST_TICK);
+    assert_eq!(
+        sent(&first),
+        [target(1, "acme/web"), target(3, "acme/docs")]
+    );
+    assert_eq!(
+        first["errors"],
+        json!([format!(
+            "{ITEM} in acme/api: flume refused the launch of {ITEM}--2: its host stopped answering"
+        )])
+    );
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(sent(&second), [target(2, "acme/api")]);
+    assert!(second["sent"][0]["found"].is_string(), "{second}");
+    assert_eq!(world.flume_places(), three_places());
+    assert_eq!(world.out("flume/calls").unwrap().lines().count(), 3);
+}
+
 /// While flume does not give the mark of a place that is named for the
 /// item, nothing of the item is started, and the tick after it does starts
 /// all (rule-sends, "A place whose mark flume does not give").

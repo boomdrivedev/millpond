@@ -1,0 +1,30 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 67,
+  "branch": "bolt/news-starts-an-update-within-a-minute",
+  "head": "f7be89dc235381272bf686a1ed814ce67791f9e3",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-26T01:19:40Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 3,
+  "state": "conflict",
+  "conflict": {
+    "paths": [
+      "README.md",
+      "crates/millpond/src/settings/mod.rs",
+      "openspec/specs/inbox-settings/spec.md"
+    ],
+    "with": []
+  },
+  "span": "00-16cc831389313ff775f8cd9ba6f590ae-4ca50347ca7e2b31-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-26T01:20:02Z"
+  }
+}

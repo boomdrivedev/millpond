@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 57,
+  "branch": "bolt/news-starts-an-update-within-a-minute",
+  "head": "4ab6bef212b2a3257345d3d5ba9fa1ca89883620",
+  "from": {
+    "agent": "change/a-repository-takes-at-most-fifty-updates-a-day-by-itself",
+    "worktree": "change/a-repository-takes-at-most-fifty-updates-a-day-by-itself",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--a-repository-takes-at-most-fifty-updates-a-day-by-itself",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T13:21:34Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "124ad0f705a80b5d8c4cd78e0e8febe09bc94e0e",
+    "on": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+    "submissions": [
+      57
+    ]
+  },
+  "result": "passed",
+  "landed_as": "fa88d8dc09d2b532758727cc44870b11f3fab738",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 95000,
+  "span": "00-8f42f8d63664b240d71c8b3ab8b9ca21-78040146c4ae15bf-01"
+}

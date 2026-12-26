@@ -1,0 +1,42 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 32,
+  "branch": "main",
+  "head": "d8559598ab77d85dc856621650385597fd08a22d",
+  "from": {
+    "agent": "fix/main--bolt-gates-trust-the-github-pool",
+    "worktree": "pull/25",
+    "head": "fix/main--bolt-gates-trust-the-github-pool"
+  },
+  "submitted": "2026-12-19T19:06:35Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "withdrawn",
+  "tested": {
+    "combination": "3542fbda769d7c5bc57a5370e15720fd6708e49f",
+    "on": "39a17b47cc074335ab91631a0201a08ea3a7a45a",
+    "submissions": [
+      32
+    ]
+  },
+  "result": "failed",
+  "failed": [
+    {
+      "task": "site:archive",
+      "system": "linux-x64",
+      "unsigned_pass": "no result of it on this combination is signed by a signer main's policy at 39a17b4 trusts (sessions, forge)"
+    }
+  ],
+  "withdrawn": {
+    "by": "resubmission",
+    "at": "2026-12-19T19:31:25Z"
+  },
+  "subject": "fix/main--bolt-gates-trust-the-github-pool",
+  "under_test_ms": 116000,
+  "span": "00-04e17345b366be04cfa7c85b3a52f37a-b373671944cac528-01",
+  "sent_back": {
+    "name": "blamed",
+    "at": "2026-12-19T19:08:33Z"
+  }
+}

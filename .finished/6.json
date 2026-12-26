@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 6,
+  "branch": "main",
+  "head": "a7e442e090276204225fa0bc6f7d8ff3ed000270",
+  "from": {
+    "agent": "bolt/millpond-takes-sent-notes-no-place-answers",
+    "worktree": "pull/12",
+    "head": "bolt/millpond-takes-sent-notes-no-place-answers"
+  },
+  "submitted": "2026-12-09T16:39:35Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "274e94a224fb66e17a136a948e1216b90a83c9c2",
+    "on": "c7157f9c764094d51d95c94180c287479442765f",
+    "submissions": [
+      6
+    ]
+  },
+  "result": "passed",
+  "landed_as": "3555390ce310050e096011fdc34c1047d44ead1e",
+  "subject": "bolt/millpond-takes-sent-notes-no-place-answers",
+  "under_test_ms": 50000
+}

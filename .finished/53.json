@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 53,
+  "branch": "main",
+  "head": "f873103faf036d2f2e9776aaf0e18616a52d9c55",
+  "from": {
+    "agent": "bolt/millpond-keeps-stores-for-known-drives-alone",
+    "worktree": "pull/35",
+    "head": "bolt/millpond-keeps-stores-for-known-drives-alone"
+  },
+  "submitted": "2026-12-23T19:12:58Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 2,
+  "state": "landed",
+  "tested": {
+    "combination": "8932d9749f044a2a292e9b23414da45ef47a43ee",
+    "on": "a51190da57a5899fb8e6054eb87d0dd63cb68025",
+    "submissions": [
+      53
+    ]
+  },
+  "result": "passed",
+  "landed_as": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+  "subject": "bolt/millpond-keeps-stores-for-known-drives-alone",
+  "under_test_ms": 705000,
+  "span": "00-57bab36a40e6b29707ac5aaa5b174ad1-bb33c019c53cace9-01"
+}

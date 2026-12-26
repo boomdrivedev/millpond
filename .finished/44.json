@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 44,
+  "branch": "main",
+  "head": "852e9451cd9b4630fcc918042b1b0498c94a4d0d",
+  "from": {
+    "agent": "bolt/millponds-checks-of-specs-and-format",
+    "worktree": "pull/32",
+    "head": "bolt/millponds-checks-of-specs-and-format"
+  },
+  "submitted": "2026-12-23T00:45:04Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "576624bff6ccc76df24e66bda21acab12dbe564e",
+    "on": "5b714d5ee4dbc0a7b319367635f4717102dec7cb",
+    "submissions": [
+      44
+    ]
+  },
+  "result": "passed",
+  "landed_as": "feb5b11d2deb320f4d73548dab47baf4e62b319c",
+  "subject": "bolt/millponds-checks-of-specs-and-format",
+  "under_test_ms": 207000,
+  "span": "00-118d58475003b3f358c32fcb807bd3a4-2d204c37cbb6450d-01"
+}

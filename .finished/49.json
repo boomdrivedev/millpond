@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 49,
+  "branch": "main",
+  "head": "860d38e542312354d8d491f047c19bd53293e6aa",
+  "from": {
+    "agent": "bolt/millpond-checks-its-types-once",
+    "worktree": "pull/34",
+    "head": "bolt/millpond-checks-its-types-once"
+  },
+  "submitted": "2026-12-23T17:53:10Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "38e98645e037bdbfcedf532368e8bbc6b8de3924",
+    "on": "448bff28a52ad45b243173668d179af9eb9ef2c1",
+    "submissions": [
+      49
+    ]
+  },
+  "result": "passed",
+  "landed_as": "a51190da57a5899fb8e6054eb87d0dd63cb68025",
+  "subject": "bolt/millpond-checks-its-types-once",
+  "under_test_ms": 455000,
+  "runs_with_no_outcome": 1,
+  "span": "00-f61cd515710dbbeca6d38df5509d0f18-f078542688484741-01"
+}

@@ -1,0 +1,45 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 50,
+  "branch": "main",
+  "head": "101b32816352f1319f14109614dbd3496d34bc3f",
+  "from": {
+    "agent": "bolt/millpond-keeps-stores-for-known-drives-alone",
+    "worktree": "pull/35",
+    "head": "bolt/millpond-keeps-stores-for-known-drives-alone"
+  },
+  "submitted": "2026-12-23T18:00:49Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "withdrawn",
+  "conflict": {
+    "paths": [
+      "openspec/specs/drive-store/spec.md"
+    ],
+    "with": [
+      {
+        "id": 49,
+        "from": {
+          "agent": "bolt/millpond-checks-its-types-once",
+          "worktree": "pull/34",
+          "head": "bolt/millpond-checks-its-types-once"
+        }
+      }
+    ]
+  },
+  "withdrawn": {
+    "by": "resubmission",
+    "at": "2026-12-23T19:12:58Z"
+  },
+  "subject": "bolt/millpond-keeps-stores-for-known-drives-alone",
+  "beside": {
+    "behind": 49,
+    "why": "conflict"
+  },
+  "span": "00-809099fb8ca7b9cf602eafe5c59e1c49-7b10edf5adcbf07c-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-23T18:00:54Z"
+  }
+}

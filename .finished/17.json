@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 17,
+  "branch": "main",
+  "head": "e8051618452a35f25f4013d9f20fa697d52eb161",
+  "from": {
+    "agent": "bolt/millpond-names-an-intents-answers-as-boom-does",
+    "worktree": "pull/18",
+    "head": "bolt/millpond-names-an-intents-answers-as-boom-does"
+  },
+  "submitted": "2026-12-15T00:49:31Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "ad5c82fb90339a19850794540672aa6ffb188bfc",
+    "on": "ce90bc63a63e148792b42b337d5351458926bedd",
+    "submissions": [
+      17
+    ]
+  },
+  "result": "passed",
+  "landed_as": "b7bbea3291e7620e66ef850e5ad6af3dcb08f25d",
+  "subject": "bolt/millpond-names-an-intents-answers-as-boom-does",
+  "under_test_ms": 21000,
+  "span": "00-ca0356427537bcf8223505326412cdeb-46fe476edf71cf05-01"
+}

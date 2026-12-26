@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 59,
+  "branch": "main",
+  "head": "6cd7ef671a52d3245d6ecb20ed609e82421bd3ed",
+  "from": {
+    "agent": "bolt/millponds-settings-have-their-lasting-form",
+    "worktree": "pull/36",
+    "head": "bolt/millponds-settings-have-their-lasting-form"
+  },
+  "submitted": "2026-12-25T19:33:29Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "96cb4e8a2c52f910df8739fb46018ed5c7241cd7",
+    "on": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+    "submissions": [
+      59
+    ]
+  },
+  "result": "passed",
+  "landed_as": "810a6abd8113ca4f09844a7ec0023c11cbfb5e46",
+  "subject": "bolt/millponds-settings-have-their-lasting-form",
+  "under_test_ms": 119000,
+  "span": "00-85570db2ed0075c1284f8115d4ccf181-2910f26ad3c89dd6-01"
+}

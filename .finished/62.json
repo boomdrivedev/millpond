@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 62,
+  "branch": "main",
+  "head": "fac291da50f0fa714b78922170c54a9cff4000bc",
+  "from": {
+    "agent": "boomdrive-ops",
+    "worktree": "pull/37",
+    "head": "docs/claude-md-says-an-edit-runs-its-own-checks-alone"
+  },
+  "submitted": "2026-12-26T00:41:08Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "f443a58f0968797393afd03673f837e11e8878f0",
+    "on": "810a6abd8113ca4f09844a7ec0023c11cbfb5e46",
+    "submissions": [
+      62
+    ]
+  },
+  "result": "passed",
+  "landed_as": "7d32f64ea0162f675cf67b8a4776f09745b654ba",
+  "subject": "Merges check the shape and run no tests while nobody uses Millpond",
+  "under_test_ms": 115000,
+  "span": "00-c0ff37a999199446330db1d5b963a93e-a4e6b50df32baf26-01"
+}

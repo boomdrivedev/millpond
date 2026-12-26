@@ -1,0 +1,27 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 2,
+  "branch": "main",
+  "head": "09e3098cdde70234e8b727d38220caa185b27b21",
+  "from": {
+    "agent": "bolt/millponds-comments-say-their-point-plainly",
+    "worktree": "pull/9",
+    "head": "bolt/millponds-comments-say-their-point-plainly"
+  },
+  "submitted": "2026-12-07T01:20:14Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "ee3d3104aac0cb125f06365e5115fda707c7cef6",
+    "on": "fc6cfa3a8b3cbd69dbab976c6d1c3c547d3d4af6",
+    "submissions": [
+      2
+    ]
+  },
+  "result": "passed",
+  "landed_as": "a683bba6b2f8cb1197b657fb801d7e89fa35ad4e",
+  "subject": "bolt/millponds-comments-say-their-point-plainly",
+  "under_test_ms": 25000
+}

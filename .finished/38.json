@@ -1,0 +1,28 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 38,
+  "branch": "main",
+  "head": "9d90ed0dcb99455069c82f63dae4b1f25b63db06",
+  "from": {
+    "agent": "bolt/millponds-tree-holds-no-dead-tooling",
+    "worktree": "pull/29",
+    "head": "bolt/millponds-tree-holds-no-dead-tooling"
+  },
+  "submitted": "2026-12-22T08:25:12Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "04be26b460c15125e27fb1b27ebd8a996b71f603",
+    "on": "b8b4f84af929c31ddf82556f4fe13ca9558ae8f1",
+    "submissions": [
+      38
+    ]
+  },
+  "result": "passed",
+  "landed_as": "bd4ccdbce872181288bc3fe4364aa8c86026905f",
+  "subject": "bolt/millponds-tree-holds-no-dead-tooling",
+  "under_test_ms": 77000,
+  "span": "00-be7c9a660b6bba04349b16f503fc6751-11e302a0fadf598c-01"
+}

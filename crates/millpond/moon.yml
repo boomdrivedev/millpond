@@ -15,12 +15,10 @@ tasks:
     inputs: *inputs
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
-  # Compares src/events/ with what weir's generator writes, in memory. A target
-  # folder of its own keeps it off the other tasks' build lock.
+  # Compares src/events/ with what weir's generator writes, in memory.
   schema-generated:
     command: 'cargo run --quiet --locked -p millpond --example schema-generated'
     inputs: ['/devenv.yaml', '/crates/millpond/src/events/**/*', '/crates/millpond/examples/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
-    env: {CARGO_TARGET_DIR: 'target/schema-generated'}
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # A script, so it takes no argument after `--` and always runs the whole suite.

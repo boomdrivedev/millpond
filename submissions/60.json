@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 60,
+  "branch": "bolt/millpond-acts-as-soon-as-news-comes",
+  "head": "810a6abd8113ca4f09844a7ec0023c11cbfb5e46",
+  "from": {
+    "agent": "main",
+    "worktree": "main",
+    "head": "main",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T19:36:00Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "conflict",
+  "conflict": {
+    "paths": [
+      "README.md",
+      "crates/millpond/tests/end_to_end/flow.rs"
+    ],
+    "with": []
+  },
+  "span": "00-ecf3cd4ad32622adaa76acd4b63e5955-d73634f71836ad22-01",
+  "sent_back": {
+    "name": "conflicting",
+    "at": "2026-12-25T19:36:16Z"
+  }
+}

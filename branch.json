@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/branch@1",
+  "branch": "bolt/millpond-acts-as-soon-as-news-comes",
+  "log": "sluice/log@1",
+  "base": "6b3f0a4f621622920bef44e32f30854ce35f91e6",
+  "verified": true,
+  "covered_by": {
+    "at": "6b3f0a4f621622920bef44e32f30854ce35f91e6",
+    "result": "passed",
+    "ran": 4,
+    "replayed": 8
+  },
+  "window": 4,
+  "next_place": 3,
+  "next_candidate": 2,
+  "candidates": [],
+  "landing": null,
+  "release": [],
+  "outbox": [],
+  "lead": "deneb",
+  "landed": "6b3f0a4f621622920bef44e32f30854ce35f91e6",
+  "made_from": "main",
+  "kept": "2026-12-26T01:19:59Z",
+  "pool_starts": {
+    "forge": [
+      4
+    ]
+  }
+}

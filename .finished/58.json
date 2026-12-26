@@ -1,0 +1,29 @@
+{
+  "schema": "sluice/submission@1",
+  "id": 58,
+  "branch": "bolt/millpond-acts-as-soon-as-news-comes",
+  "head": "b1f8e5adee73d5fb9bb0ad79bea8e567abc47abb",
+  "from": {
+    "agent": "change/millpond-starts-a-rules-work-in-each-repository-that-uses-the-version",
+    "worktree": "change/millpond-starts-a-rules-work-in-each-repository-that-uses-the-version",
+    "path": "/Users/chuck/.local/share/flume/places/20ee984b4ca1/change--millpond-starts-a-rules-work-in-each-repository-that-uses-the-version",
+    "host": "deneb"
+  },
+  "submitted": "2026-12-25T15:22:26Z",
+  "after": [],
+  "priority": 0,
+  "attempt": 1,
+  "state": "landed",
+  "tested": {
+    "combination": "b3cae3eb4d9273b1126355a7a2aa35cd03299493",
+    "on": "4ee73b804ac5d218a6a7721e5323aa5a082247da",
+    "submissions": [
+      58
+    ]
+  },
+  "result": "passed",
+  "landed_as": "6b3f0a4f621622920bef44e32f30854ce35f91e6",
+  "drive": "32eaa027-ca86-8bc8-aaa8-f77481c0a7c1",
+  "under_test_ms": 97000,
+  "span": "00-0a7539e73efd22f57b47163f64f2d3d3-69b99a8823929471-01"
+}

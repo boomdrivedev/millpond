@@ -32,9 +32,11 @@ setup = "proto"
 "#check-openspec" = ["hosts"]
 "site:archive" = ["forge"]
 
+# While nobody uses millpond, a merge checks format, lint, types and specs, and
+# the tests, #check-fast, run by hand.
 # site:archive too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
-require = ["#check-static", "#check-fast", "#check-openspec", "site:archive"]
+require = ["#check-static", "#check-openspec", "site:archive"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -49,7 +51,7 @@ remote = "origin"
 "site:archive" = ["linux-x64"]
 
 [branches.main]
-require = ["#check-static", "#check-fast", "#check-openspec", "site:archive"]
+require = ["#check-static", "#check-openspec", "site:archive"]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2

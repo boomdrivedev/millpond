@@ -20,7 +20,7 @@ tasks:
   schema-generated:
     command: 'cargo run --quiet --locked -p millpond --example schema-generated'
     inputs: ['/devenv.yaml', '/crates/millpond/src/events/**/*', '/crates/millpond/examples/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
-    env: {CARGO_TARGET_DIR: '$workspaceRoot/target/schema-generated'}
+    env: {CARGO_TARGET_DIR: 'target/schema-generated'}
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   # A script, so it takes no argument after `--` and always runs the whole suite.

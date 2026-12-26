@@ -116,7 +116,7 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | `devenv.nix` | the shell: moon through proto, Vale, OpenSpec and `check-openspec`, bun, and Playwright with its Chromium |
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it, and the rule `root:commits` holds each commit's message to |
 | `.config/timber.toml` | timber's policy for millpond: the component `millpond`, of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v`; the component `site`, one archive with the prefix `site-v`; their bump; and the site's Worker, which follows beta |
-| `.config/sluice.toml` | sluice's gate: `#check-static`, `#check-fast` and `#check-openspec` on every branch, and on main the site's archive on the pool |
+| `.config/sluice.toml` | sluice's gate: `#check-static`, `#check-openspec` and the site's archive, on the pool, on every branch. While nobody uses millpond, a merge checks format, lint, types and specs, and the tests, `#check-fast`, run by hand |
 | `.github/workflows/` | sluice's pool, `sluice.yml` and `sluice-pr.yml`, by sluice's action, and timber's one workflow, `timber.yml`, which `timber init actions` writes: at each push to main timber's publish and follow, and each apply the cloud dispatches, by one step of `boomdrivedev/timber-action` |
 | `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |
 

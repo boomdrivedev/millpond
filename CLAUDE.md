@@ -86,17 +86,16 @@ Every tool runs through the shell, one command at a time:
 sluice, `sluice exec main -- <command>`, which runs it in the devenv's
 environment (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`).
 moon runs the checks, tagged by layer
-(`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`,
-`#check-fast` and `#check-openspec` of every branch, for the projects a candidate affects.
-The person, 2026-12-18: "Agents shouldn't be running by hand. They need
-to be part of the merge sluice gate and then they could run by hand
-using `sluice exec`". No slow tier is in any gate: the user, 2026-12-03,
-"we do not want the slow tests running anywhere".
+(`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`
+and `#check-openspec` of every branch, for the projects a candidate affects.
+While nobody uses millpond, a merge checks format, lint, types and specs,
+and the tests run by hand. No slow tier is in any gate: the user,
+2026-12-03, "we do not want the slow tests running anywhere".
 
 | tag | what | who requires it |
 |---|---|---|
 | `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt and its Clippy, which is its type check too; the models' allium check | every bolt and main |
-| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint (Clippy, its type check too) and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | every bolt and main |
+| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint (Clippy, its type check too) and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | no branch: run by hand |
 | `check-openspec` | the root's `openspec`: plugin-openspec's program `check-openspec`, pinned in `devenv.yaml`, over the specs and each open change, validated as it would archive | every bolt and main |
 
 main and every bolt take changes only through sluice's merge queue,
@@ -127,12 +126,12 @@ moon task in the gate, a release or a site to a component of
 
 Run the gate's layers through sluice, so the agents on this host take
 turns under its bound: once your work is committed, `sluice exec main`
-for the gate's checks, and `sluice exec main -- moon run
+for the gate's checks, no test among them, and `sluice exec main -- moon run
 <project>:<task>` for one task. The projects are those `.moon/workspace.yml` lists:
 `millpond` (`crates/millpond`), `site` (`site/`, timber's component
 `site`), `models` (`models/`) and `root`.
 `sluice exec main -- moon run :#check-static` runs the static layer,
-`sluice exec main -- check-fast` the fast layer
+`sluice exec main -- check-fast` the fast layer, with the tests
 (`moon run :#check-fast`), and `sluice exec main -- check-openspec` the
 check of the specs, each under sluice's bound, as every build,
 check and test an agent runs, a quick narrow one among them

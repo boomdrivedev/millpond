@@ -41,6 +41,7 @@ use weir_resident::tasks::{StillRunning, Tasks};
 use weir_signals::Place;
 
 use super::drive::LOCAL;
+use super::hold::PULL_WAIT;
 use super::read::Offered;
 use super::{MAKERS, SPEAKS};
 use crate::events::{self, v1, v2, v3, v4, v5};
@@ -171,6 +172,10 @@ pub struct Accounts {
     keys: Arc<dyn KeyStore + Send + Sync>,
     /// The tasks that own each read of the host's key.
     reads: Tasks,
+    /// The source of each store's sync tokens in place of the host's own
+    /// ask of the cloud, where one of this crate's unit tests gives one.
+    #[cfg(test)]
+    tokens: Option<Arc<dyn weir_resident::sync::Tokens>>,
 }
 
 impl Accounts {
@@ -206,7 +211,18 @@ impl Accounts {
             folder: configuration.join(ACCOUNTS),
             keys,
             reads: Tasks::new(),
+            #[cfg(test)]
+            tokens: None,
         }
+    }
+
+    /// The same accounts, whose stores sync with the tokens that `tokens`
+    /// gives: a stand-in for the cloud takes them, and answers no ask for
+    /// one.
+    #[cfg(test)]
+    pub(crate) fn given(mut self, tokens: Arc<dyn weir_resident::sync::Tokens>) -> Accounts {
+        self.tokens = Some(tokens);
+        self
     }
 
     /// Stops each read of the host's key and waits until its process has
@@ -253,6 +269,10 @@ impl Accounts {
     /// (a-store-syncs-with-its-object-while-host-toml-names-its-drive).
     pub fn attached(&self, drive: &DriveId) -> Option<Attached> {
         let host_toml = self.naming(drive)?;
+        #[cfg(test)]
+        if let Some(tokens) = self.tokens.clone() {
+            return Some(Attached { host_toml, tokens });
+        }
         let labels = CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
             .expect("the host's calls' labels are labels");
         let tokens = AttachedTokens::new(&host_toml, self.keys.clone(), labels);
@@ -558,6 +578,10 @@ pub struct Stores {
     /// millpond, and others only where one of this crate's unit tests
     /// gives them.
     spoken: Spoken,
+    /// How long a read from a store's source waits for its first pull:
+    /// [`PULL_WAIT`] in every build of millpond, and less only where one of
+    /// this crate's unit tests gives it.
+    pull_wait: Duration,
     runtime: Handle,
     tasks: TaskTracker,
     stop: CancellationToken,
@@ -579,6 +603,7 @@ impl Stores {
             state: state.to_path_buf(),
             accounts,
             spoken: spoken(),
+            pull_wait: PULL_WAIT,
             runtime,
             tasks: TaskTracker::new(),
             stop: CancellationToken::new(),
@@ -593,6 +618,19 @@ impl Stores {
     pub(crate) fn speaking(mut self, spoken: Spoken) -> Stores {
         self.spoken = spoken;
         self
+    }
+
+    /// The same stores, whose reads from their source wait `pull_wait` in
+    /// place of [`PULL_WAIT`]. Only this crate's unit tests reach it.
+    #[cfg(test)]
+    pub(crate) fn waiting(mut self, pull_wait: Duration) -> Stores {
+        self.pull_wait = pull_wait;
+        self
+    }
+
+    /// How long a read from a store's source waits for its first pull.
+    pub(super) fn pull_wait(&self) -> Duration {
+        self.pull_wait
     }
 
     /// The events each store opens speaking.
@@ -770,12 +808,24 @@ pub(crate) mod tests {
         drives: &[(&str, Option<&str>)],
         stores: &[&str],
     ) {
+        attach_at("http://127.0.0.1:9", accounts, account, drives, stores);
+    }
+
+    /// Writes the account's `host.toml` as [`attach_named`] does, attaching
+    /// the host to the cloud at `origin`.
+    pub(crate) fn attach_at(
+        origin: &str,
+        accounts: &Path,
+        account: &str,
+        drives: &[(&str, Option<&str>)],
+        stores: &[&str],
+    ) {
         let folder = accounts.join(account);
         std::fs::create_dir_all(&folder).unwrap();
         let attachment = weir_attach::Attachment {
             host_id: "hst-21fe31dfa154a261626bf854046fd227".into(),
             account_id: account.into(),
-            cloud_origin: weir_attach::Origin::of_address("http://127.0.0.1:9").unwrap(),
+            cloud_origin: weir_attach::Origin::of_address(origin).unwrap(),
             drives: drives
                 .iter()
                 .map(|(id, name)| weir_attach::Drive {

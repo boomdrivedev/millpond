@@ -1,5 +1,10 @@
-//! A tick: one pass over a drive's inbox on this host. It runs every
-//! adapter of the inbox that names this host and is due; takes each offer
+//! A tick: one pass over a drive's inbox on this host. It first waits for
+//! the host's copy of the drive's store to hold what the cloud holds, and
+//! fails where it does not in time, so it never answers that no offer
+//! waits of a copy that has not caught up
+//! (a-stores-copy-is-read-from-its-source-only-once-it-has-caught-up). It
+//! then runs every adapter of the inbox that names this host and is due;
+//! takes each offer
 //! of a member's words in the drive's store that waits, the oldest first,
 //! each as a capture with its own signal, one write of its own
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
@@ -22,6 +27,7 @@
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
@@ -41,14 +47,16 @@ use crate::state;
 use crate::store::write::{Act, Formed};
 use crate::take::Taker;
 
-/// One tick, and what it did, as JSON.
-pub fn tick(taker: &Taker, host: &HostConfig) -> Result<Value, String> {
+/// One tick, which reads Boom's sends by the program `boom`, and what it
+/// did, as JSON. It is refused, with nothing done, where the drive's store
+/// is not read from its source.
+pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
-    let settings = taker.settings()?;
+    let settings = taker.settings_from_source()?;
     let ran = run_due(taker, host, &settings);
     let offers = offers::take_waiting(taker, &mut errors)?;
     let landed = read_landings(taker, &mut errors)?;
-    let notes = notes::read_sends(taker, &mut errors)?;
+    let notes = notes::read_sends(taker, boom, &mut errors)?;
     let (closed, sent, policy) = match &settings.keeper {
         Err(why) => (Vec::new(), Vec::new(), json!({"refused": why})),
         Ok(keeper) if keeper.host.as_deref() == Some(taker.machine) => {
@@ -100,7 +108,7 @@ fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> 
             if !is_due(schedule, last, &now) {
                 return None;
             }
-            Some(match run::configured(taker, host, name) {
+            Some(match run::configured(taker, host, settings, name) {
                 Ok(report) => json!({
                     "adapter": name,
                     "report": serde_json::from_str::<Value>(&report.to_json()).ok(),
@@ -352,7 +360,7 @@ fn send_closed(
             Ok(()) => sent.push(json!({
                 "item": name,
                 "target": target,
-                "launch": launch.args(std::path::Path::new("<brief>"), std::path::Path::new("<params>")),
+                "launch": launch.args(Path::new("<brief>"), Path::new("<params>")),
                 "params": launch.params,
                 "flume": serde_json::from_str::<Value>(&answer).unwrap_or(Value::String(answer)),
             })),
@@ -360,4 +368,95 @@ fn send_closed(
         }
     }
     Ok(sent)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use weir_resident::kit::cloud::{Cloud, TOKEN};
+    use weir_resident::store::DriveId;
+
+    use super::*;
+    use crate::host::Inbox;
+    use crate::store::drive::local;
+    use crate::store::fixture::{palette_offer, PALETTE};
+    use crate::store::open::tests::attach_at;
+    use crate::store::open::STORE;
+    use crate::store::Scratch;
+
+    /// The attached drive.
+    const FAMILY: &str = "family";
+
+    /// A host that keeps no copy yet of the drive [`FAMILY`], which its
+    /// account's `host.toml` attaches to a stand-in for the cloud, whose
+    /// object holds the palette's offer.
+    fn attached() -> (Scratch, Cloud) {
+        let mut scratch = Scratch::new();
+        let cloud = scratch.stores.block_on(Cloud::serve());
+        attach_at(
+            &cloud.origin,
+            scratch.stores.accounts.folder(),
+            "acc-a",
+            &[(FAMILY, None)],
+            &[STORE],
+        );
+        let tokens = cloud.attached(scratch.dir.path(), "acc-a").tokens;
+        scratch.stores.accounts = scratch.stores.accounts.clone().given(tokens);
+        let (name, args) = palette_offer();
+        cloud.write(&name, args);
+        (scratch, cloud)
+    }
+
+    /// One tick of `drive` on the host deneb, which has no boom.
+    fn ticked(scratch: &Scratch, drive: DriveId) -> Result<Value, String> {
+        let inbox = Inbox {
+            drive,
+            bank: scratch.dir.path().join("bank"),
+            state: scratch.dir.path().join("adapters"),
+        };
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        tick(&taker, &HostConfig::default(), None)
+    }
+
+    /// The first tick of a fresh copy takes the offer that the cloud holds,
+    /// and its take reaches the cloud (offer-intake, "An offer that only
+    /// the cloud holds").
+    #[test]
+    fn a_tick_on_a_fresh_copy_takes_the_offer_the_cloud_holds() {
+        let (scratch, cloud) = attached();
+        let answer = ticked(&scratch, DriveId::new(FAMILY).unwrap()).unwrap();
+        assert_eq!(answer["offers"], json!([PALETTE]), "{answer}");
+        assert_eq!(answer["errors"], json!([]), "{answer}");
+        assert_eq!(cloud.log().len(), 2, "{:?}", cloud.log());
+    }
+
+    /// A tick whose first pull never ends is refused once its wait ends,
+    /// saying why, and takes nothing (drive-store, "A tick whose first
+    /// pull does not end").
+    #[test]
+    fn a_tick_whose_pull_never_ends_is_refused() {
+        let (mut scratch, cloud) = attached();
+        scratch.stores = scratch.stores.clone().waiting(Duration::from_millis(500));
+        cloud.hold_pulls_of(TOKEN);
+        let why = ticked(&scratch, DriveId::new(FAMILY).unwrap()).unwrap_err();
+        assert!(why.contains("millpond_family has not caught up"), "{why}");
+        assert!(why.contains("after a wait of 500 ms"), "{why}");
+        assert_eq!(cloud.log().len(), 1, "{:?}", cloud.log());
+    }
+
+    /// A drive with no cloud waits for no pull (drive-store, "A tick of a
+    /// drive with no cloud").
+    #[test]
+    fn a_tick_of_a_drive_with_no_cloud_waits_for_nothing() {
+        let mut scratch = Scratch::new();
+        scratch.stores = scratch.stores.clone().waiting(Duration::ZERO);
+        let answer = ticked(&scratch, local()).unwrap();
+        assert_eq!(answer["offers"], json!([]), "{answer}");
+    }
 }

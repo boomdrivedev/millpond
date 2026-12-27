@@ -28,6 +28,11 @@ took (`the-service-manager-ticks-millpond`, `a-host-has-no-runner`; 27).
 - **WHEN** the store holds the offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, then the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, and a tick runs
 - **THEN** the tick's `offers` names `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, then `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`
 
+#### Scenario: An offer that only the cloud holds
+
+- **WHEN** the drive's object in the cloud holds the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, and the first tick of a host that keeps no copy of the store runs
+- **THEN** the tick's `offers` names `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
+
 ### Requirement: An offer's capture is keyed by its surface and its delivery
 
 An offer's capture SHALL be keyed `<surface>/<delivery>`, of the source

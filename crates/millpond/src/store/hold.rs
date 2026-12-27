@@ -4,7 +4,11 @@
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it). An
 //! opening that finds the store held by another process tries again for
 //! up to 30 seconds, weir's limit for a try
-//! (no-try-of-weirs-call-to-a-remote-runs-past-the-familys-limit).
+//! (no-try-of-weirs-call-to-a-remote-runs-past-the-familys-limit). A
+//! command that acts on what other hosts and the cloud wrote, a tick or a
+//! run of an adapter, first waits in an opening for the copy to catch up
+//! with its object
+//! (a-stores-copy-is-read-from-its-source-only-once-it-has-caught-up).
 
 use std::path::Path;
 use std::time::Duration;
@@ -26,6 +30,10 @@ use crate::events::Event;
 
 /// How long an opening waits for another process to let the store go.
 pub const WAIT: Duration = Duration::from_secs(30);
+
+/// How long a read from the store's source waits for the host's copy to
+/// catch up with its object, for its connection and its first pull.
+pub const PULL_WAIT: Duration = Duration::from_secs(30);
 
 /// How long an opening waits between its tries of a held store.
 const AGAIN: Duration = Duration::from_millis(250);
@@ -131,6 +139,23 @@ impl Stores {
     pub fn read(&self, drive: &DriveId) -> Result<Read, String> {
         let held = self.hold(drive)?;
         let read = held.read();
+        held.shut();
+        read
+    }
+
+    /// The inbox and the settings of `drive` as [`Stores::read`] gives
+    /// them, read from the store's source: only once the host's copy holds
+    /// every event that its object held when the sync connected. Where it
+    /// does not within [`PULL_WAIT`], the read is refused in weir's words,
+    /// which name why, and never answered as if the object held nothing. A
+    /// store with no backend is its own source, and waits for nothing
+    /// (a-stores-copy-is-read-from-its-source-only-once-it-has-caught-up).
+    pub fn read_from_source(&self, drive: &DriveId) -> Result<Read, String> {
+        let held = self.hold(drive)?;
+        let read = self
+            .block_on(held.store().caught_up(self.pull_wait()))
+            .map_err(|behind| behind.to_string())
+            .and_then(|_| held.read());
         held.shut();
         read
     }

@@ -15,6 +15,7 @@ use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report}
 
 use crate::clock;
 use crate::host::HostConfig;
+use crate::settings::Settings;
 use crate::state::{self, AdapterState, Status};
 use crate::take::Taker;
 
@@ -66,10 +67,14 @@ pub fn find(host: &HostConfig, name: &str) -> Result<Declared, String> {
     ))
 }
 
-/// Runs the adapter as the inbox's settings say, refused unless they name
+/// Runs the adapter as the inbox's `settings` say, refused unless they name
 /// this host as the one it runs on.
-pub fn configured(taker: &Taker, host: &HostConfig, name: &str) -> Result<Report, String> {
-    let settings = taker.settings()?;
+pub fn configured(
+    taker: &Taker,
+    host: &HostConfig,
+    settings: &Settings,
+    name: &str,
+) -> Result<Report, String> {
     let setting = settings
         .adapters
         .get(name)
@@ -263,14 +268,15 @@ secrets = []
             file.set_modified(SystemTime::now() - age).unwrap();
         };
 
+        let settings = taker.settings().unwrap();
         aged(80 * MINUTE);
-        let refused = configured(&taker, &host, "releases").unwrap_err();
+        let refused = configured(&taker, &host, &settings, "releases").unwrap_err();
         assert_eq!(refused, "releases is running: vega holds its lock");
         assert_eq!(fs::read_to_string(&lock).unwrap(), "vega\n");
         assert!(!ran.exists());
 
         aged(100 * MINUTE);
-        let report = configured(&taker, &host, "releases").unwrap();
+        let report = configured(&taker, &host, &settings, "releases").unwrap();
         assert!(report.complete, "{report:?}");
         assert!(ran.exists());
         assert!(!lock.exists());

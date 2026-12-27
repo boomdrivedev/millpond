@@ -76,6 +76,11 @@ drive `local` stays on its host. `millpond status`
 names the drive, its store and its sync, and each event its read passed
 over because the inbox before it already held what the event records.
 
+`millpond tick` and `millpond run` act on what other hosts and the cloud
+wrote, so on a synced drive each first waits, up to 30 seconds, until
+the host's copy holds what the cloud holds. Where it does not by then,
+the command fails, says why, and takes nothing.
+
 `millpond status`, `millpond items` and `millpond settings` without
 `--set` read a drive that the host keeps: one with a store on the host,
 or one that a `host.toml` of the host lists. A read takes a listed drive

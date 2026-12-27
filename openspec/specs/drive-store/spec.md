@@ -171,6 +171,41 @@ have.
 - **WHEN** a release is landed to a drive an account's `host.toml` names, whose cloud does not answer
 - **THEN** the report takes the release once the wait of 30 seconds ends, and status counts one event waiting
 
+### Requirement: A command that acts on what others wrote reads the store from its source
+
+Where the store has a backend, `tick` and `run` SHALL first wait, up to
+30 seconds, until the host's copy holds every event that the store's
+object held when the sync connected. Where it does not by then, the
+command SHALL fail saying why, with nothing run or taken. A store with
+no backend SHALL wait for no pull
+(`a-stores-copy-is-read-from-its-source-only-once-it-has-caught-up`).
+
+#### Scenario: A tick on a fresh copy
+
+- **WHEN** the drive's object in the cloud holds an offer, the host keeps no copy of the store yet, and `millpond tick` runs
+- **THEN** the tick's `offers` names the offer's key, and the object holds its `v5.CaptureTaken`
+
+#### Scenario: A tick whose first pull does not end
+
+- **WHEN** an account's `host.toml` names the drive, the cloud does not answer the store's pull within 30 seconds, and `millpond tick` runs
+- **THEN** it exits 1 saying that the copy of the store `millpond_<drive>` has not caught up with its object, prints no answer, and takes nothing
+
+#### Scenario: A tick of a drive with no cloud
+
+- **WHEN** `millpond tick --drive local` runs
+- **THEN** it answers with no wait for a pull
+
+### Requirement: A read never waits for the cloud
+
+`status`, `items` and `settings` without `--set` SHALL read the host's
+copy as it is, with no wait for the cloud
+(`a-millpond-command-opens-its-store-only-to-read-or-write-it`).
+
+#### Scenario: A status while the cloud does not answer
+
+- **WHEN** the cloud does not answer, and status is asked of a synced drive whose store the host keeps
+- **THEN** it answers at once from the host's copy, and its sync says it is not connected
+
 ### Requirement: millpond's position in Boom's sends is read from the store
 
 millpond's position in Boom's sends for a drive SHALL be the greatest

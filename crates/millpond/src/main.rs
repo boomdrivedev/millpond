@@ -15,7 +15,7 @@ use millpond::store::drive::{command_drive, read_drive};
 use millpond::store::kept::Kept;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
-use millpond::{clock, items, settings, status, tick};
+use millpond::{clock, items, notes, settings, status, tick};
 
 const VERSION: &str = concat!(
     "revision ",
@@ -220,7 +220,8 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                 machine: &machine,
                 limit: which.limit,
             };
-            let report = run::configured(&taker, &host, &adapter)?;
+            let settings = taker.settings_from_source()?;
+            let report = run::configured(&taker, &host, &settings, &adapter)?;
             Ok(serde_json::from_str(&report.to_json()).map_err(|e| e.to_string())?)
         }
         Command::Tick { which } => {
@@ -231,7 +232,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                 machine: &machine,
                 limit: which.limit,
             };
-            tick::tick(&taker, &host)
+            tick::tick(&taker, &host, notes::program().as_deref())
         }
         Command::Status { which, .. } => {
             let (inbox, kept, machine) = reach_read(stores, which.drive.as_deref())?;

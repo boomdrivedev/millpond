@@ -52,7 +52,9 @@ A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
 in `stores/` of millpond's state folder. A command names its drive with
 `--drive`, else `MILLPOND_DRIVE`, else `local`. The store syncs through
 the cloud while an account's `host.toml` names the drive, and the drive
-`local` stays on its host.
+`local` stays on its host. On a synced drive, `tick` and `run` first
+wait, up to 30 seconds, for the host's copy to hold what the cloud
+holds, and fail where it does not.
 
 ```sh
 millpond land --drive family < captures.jsonl   # each capture, one event

@@ -497,17 +497,21 @@ pub fn take_send(
     }))
 }
 
-/// One tick's read of Boom's sends, as JSON: the position read from the
-/// drive's store, the store let go while boom answers, and then each send
-/// after it, the oldest first, taken as [`take_send`] takes it into this
+/// One tick's read of Boom's sends by the program `boom`, as JSON: the
+/// position read from the drive's store, the store let go while boom
+/// answers, and then each send after it, the oldest first, taken as [`take_send`] takes it into this
 /// host's bank, until one is not read, which stops the read so the
 /// position stays before it. It answers each send read, with the keys
 /// taken and the notes left, and the position after them; or why it read
 /// none, a failure of boom's going to `errors` in boom's words.
-pub fn read_sends(taker: &Taker, errors: &mut Vec<String>) -> Result<Value, String> {
+pub fn read_sends(
+    taker: &Taker,
+    boom: Option<&Path>,
+    errors: &mut Vec<String>,
+) -> Result<Value, String> {
     let drive = &taker.inbox.drive;
     let position = taker.stores.read(drive)?.notes.position;
-    let sends = match ask(program().as_deref(), drive.as_str(), position) {
+    let sends = match ask(boom, drive.as_str(), position) {
         Ok(Asked::Sends(sends)) => sends,
         Ok(Asked::NoBoom(why)) => return Ok(json!({"not_read": why})),
         Err(why) => {

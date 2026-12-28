@@ -24,7 +24,7 @@ const PALETTE: &str = "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85";
 const MCP: &str = "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13";
 
 /// The palette's offer: `member-7f3a`'s words, not marked as a new intent.
-fn palette() -> Value {
+pub fn palette() -> Value {
     json!({
         "delivery": "dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85",
         "member": "member-7f3a",

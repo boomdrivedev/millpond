@@ -1,5 +1,5 @@
-//! The three reads, `status`, `items` and `settings` without `--set`,
-//! through the binary: a drive that the host does not keep is refused with
+//! The reads, `status`, `items`, `signals` and `settings` without `--set`,
+//! and `curate`, which takes its drive as they do, through the binary: a drive that the host does not keep is refused with
 //! the list of the host's drives, and no read makes a store or a folder
 //! (every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml).
 
@@ -12,8 +12,21 @@ const NOW: &str = "2026-12-22T12:00:00Z";
 /// millpond's state folder in a world.
 const STATE: &str = "home/state/millpond";
 
-/// The three reads.
-const READS: [&str; 3] = ["status", "items", "settings"];
+/// The four reads.
+const READS: [&[&str]; 4] = [
+    &["status"],
+    &["items"],
+    &["settings"],
+    &["signals", "--unmoved"],
+];
+
+/// `curate` of a file that is not there: its drive is refused first.
+const CURATE: &[&str] = &["curate", "batch.json", "--run", "r1"];
+
+/// The arguments `command` with `more` after them.
+fn args<'a>(command: &[&'a str], more: &[&'a str]) -> Vec<&'a str> {
+    [command, more].concat()
+}
 
 /// Lands sluice 0.97.0's release to the drive `drive` of `world`.
 fn land(world: &World, drive: &str) {
@@ -35,12 +48,12 @@ fn a_read_of_an_unknown_name_leaves_the_state_folder_as_it_was() {
     let world = World::new("");
     world.attach("acc-a", &[("d1", Some("work")), ("d2", None)]);
     let refused = || {
-        for read in READS {
-            let output = world.millpond(&[read, "--drive", "wrok"], NOW, "");
-            assert_eq!(output.status.code(), Some(1), "{read}");
+        for read in READS.into_iter().chain([CURATE]) {
+            let output = world.millpond(&args(read, &["--drive", "wrok"]), NOW, "");
+            assert_eq!(output.status.code(), Some(1), "{read:?}");
             let said = String::from_utf8_lossy(&output.stderr);
             for named in ["`wrok`", "work (d1)", "d2"] {
-                assert!(said.contains(named), "{read}: {said}");
+                assert!(said.contains(named), "{read:?}: {said}");
             }
         }
     };
@@ -65,9 +78,9 @@ fn a_read_of_an_unknown_name_leaves_the_state_folder_as_it_was() {
 fn a_listed_drive_with_no_store_reads_as_empty() {
     let world = World::new("");
     world.attach("acc-a", &[("d1", Some("work"))]);
-    let [status, items, settings] =
-        READS.map(|read| world.json(&[read, "--drive", "d1", "--json"], NOW, ""));
-    for answer in [&status, &items, &settings] {
+    let [status, items, settings, signals] =
+        READS.map(|read| world.json(&args(read, &["--drive", "d1", "--json"]), NOW, ""));
+    for answer in [&status, &items, &settings, &signals] {
         assert_eq!(answer["drive"], "d1", "{answer}");
     }
     assert_eq!(status["unmoved"], json!({}));
@@ -80,6 +93,15 @@ fn a_listed_drive_with_no_store_reads_as_empty() {
     assert_eq!(items["items"], json!([]));
     assert_eq!(items["new_intents"], json!([]));
     assert_eq!(settings.get("recorded"), Some(&json!(null)), "{settings}");
+    assert_eq!(signals["signals"], json!([]));
+    let file = world.path("batch.json");
+    let lists =
+        r#"{"joins":[],"attaches":[],"chores":[],"others":[],"intents":[],"elaborations":[]}"#;
+    std::fs::write(&file, lists).unwrap();
+    let curate = ["curate", file.to_str().unwrap(), "--run", "r1"];
+    let curated = world.json(&args(&curate, &["--drive", "d1"]), NOW, "");
+    assert_eq!(curated["drive"], "d1");
+    assert_eq!(curated["batch"], json!(null));
     assert!(!world.path(STATE).exists(), "a read made the state folder");
 }
 
@@ -102,18 +124,22 @@ fn a_drive_is_read_by_a_name_with_a_space() {
     world.own(&[("d1", Some("Boomdrive Ops"))]);
     land(&world, "d1");
     for read in READS {
-        let named = world.json(&[read, "--drive", "Boomdrive Ops", "--json"], NOW, "");
-        assert_eq!(named["drive"], "d1", "{read}: {named}");
+        let named = world.json(
+            &args(read, &["--drive", "Boomdrive Ops", "--json"]),
+            NOW,
+            "",
+        );
+        assert_eq!(named["drive"], "d1", "{read:?}: {named}");
         let output = world.millpond_with(
-            &[read, "--json"],
+            &args(read, &["--json"]),
             NOW,
             "",
             &[("MILLPOND_DRIVE", Some("Boomdrive Ops"))],
         );
         let said = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{read}: {said}");
+        assert!(output.status.success(), "{read:?}: {said}");
         let from_variable: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(from_variable, named, "{read}");
+        assert_eq!(from_variable, named, "{read:?}");
     }
     let status = world.json(&["status", "--drive", "Boomdrive Ops", "--json"], NOW, "");
     assert_eq!(status["store"], "millpond_d1");
@@ -134,9 +160,9 @@ fn an_unknown_name_with_a_space_is_refused_with_the_hosts_drives() {
         assert!(said.contains(why), "{args:?}: {said}");
     };
     let list = "The host's drives: Boomdrive Ops (d1)";
-    for read in READS {
-        refused(&[read, "--drive", "my drive"], &[], list);
-        refused(&[read], &[("MILLPOND_DRIVE", Some("my drive"))], list);
+    for read in READS.into_iter().chain([CURATE]) {
+        refused(&args(read, &["--drive", "my drive"]), &[], list);
+        refused(read, &[("MILLPOND_DRIVE", Some("my drive"))], list);
     }
     refused(&["land", "--drive", "my drive"], &[], "is not a drive's id");
     assert!(

@@ -1,0 +1,129 @@
+---
+title: Keep it running
+description: How to keep millpond host running on a computer, as a launchd service on a Mac and as a systemd service on Linux.
+---
+
+`millpond host` runs in the foreground until a signal ends it. A service
+manager starts it when you log in and starts it again if it ends. One
+service on a computer serves every drive there. Set no timer for
+`millpond tick`.
+
+## Before you start
+
+`millpond host` ticks the drives that the computer's `host.toml` files
+list, and no other. `flume host attach` attaches a computer to your
+account, and its drives come from there. For a computer with no account,
+list the drive in `~/.config/flume/host.toml`:
+
+```toml
+format = "weir-host-drives/1"
+
+[[drives]]
+id = "local"
+```
+
+Run it once by hand. It writes that it starts, and then a line only when
+a tick does something or fails:
+
+```sh
+millpond host
+```
+
+End it with Ctrl-C before you install the service.
+
+A service has a short `PATH`. Name the folders that hold `boom`, `flume`
+and `sluice`, since a tick runs all three.
+
+## On a Mac
+
+Write `~/Library/LaunchAgents/dev.boomdrive.millpond.plist`, with your
+own home folder in place of `/Users/you`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.boomdrive.millpond</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/you/.nix-profile/bin/millpond</string>
+    <string>host</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/you/.nix-profile/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardErrorPath</key>
+  <string>/Users/you/Library/Logs/millpond.log</string>
+</dict>
+</plist>
+```
+
+Start it, and read its log:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.boomdrive.millpond.plist
+tail -f ~/Library/Logs/millpond.log
+```
+
+After you install a new millpond, start it again:
+
+```sh
+launchctl kickstart -k gui/$(id -u)/dev.boomdrive.millpond
+```
+
+## On Linux
+
+Write `~/.config/systemd/user/millpond.service`:
+
+```ini
+[Unit]
+Description=millpond host
+
+[Service]
+ExecStart=%h/.nix-profile/bin/millpond host
+Environment=PATH=%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+```
+
+Start it, and read its log:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now millpond
+journalctl --user -u millpond -f
+```
+
+A user's services end when the user logs out. On a server, keep them
+running with `loginctl enable-linger`.
+
+After you install a new millpond, start it again:
+
+```sh
+systemctl --user restart millpond
+```
+
+## The computer's name
+
+`millpond host` tells the cloud the name of its computer, so your other
+computers know whether it is connected. The name is the short hostname,
+or `host` in `~/.config/millpond/config.toml`. It has to be the name that
+the computer was attached under. Where the cloud refuses it, the drive
+syncs without a name, and the log says so.
+
+## See that it runs
+
+`millpond status --drive <id>` answers from the running service, with the
+state of the drive's sync and what waits. A second `millpond host` ends
+at once and names the process that runs.

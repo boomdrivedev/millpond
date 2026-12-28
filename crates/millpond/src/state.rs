@@ -4,7 +4,7 @@
 //! once. Losing it loses no record of the inbox: the next run starts with
 //! no cursor.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -59,9 +59,12 @@ pub fn write(dir: &Path, adapter: &str, state: &AdapterState) -> Result<(), Stri
     fs::rename(&partial, &path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// A lock held while it lives.
+/// A lock held while it lives: its file names its holder, then its
+/// process, which holds the operating system's lock on the file for as long
+/// as it runs. A holder that was killed leaves the file and not that lock.
 pub struct Lock {
     path: PathBuf,
+    _file: File,
 }
 
 impl Drop for Lock {
@@ -70,8 +73,59 @@ impl Drop for Lock {
     }
 }
 
-/// Takes the lock `name` in `dir`, naming its holder, breaking one older
-/// than `stale_after`; refused while another holds it.
+/// Whether the lock file at `path` was left by a process of `holder`'s that
+/// has ended. A file that names no process tells nothing of it: it is
+/// another host's, or its holder has not written it yet.
+fn is_left(path: &Path, holder: &str) -> bool {
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    if !matches!(file.try_lock(), Ok(())) {
+        return false;
+    }
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let mut lines = text.lines();
+    lines.next() == Some(holder) && lines.next().is_some_and(|line| line.starts_with("pid "))
+}
+
+/// Removes each lock in `dir` that a process of `holder`'s left as it was
+/// ended, and gives their names.
+pub fn clear_left(dir: &Path, holder: &str) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let name = path.file_name()?.to_str()?.strip_suffix(".lock")?;
+            let left = is_left(&path, holder) && fs::remove_file(&path).is_ok();
+            left.then(|| name.to_string())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// Waits for the turn of a tick in `dir`, the folder of one drive, and
+/// takes it while the answer lives: two ticks of a drive never run beside
+/// each other on a host, whoever starts them. A tick that is killed gives
+/// its turn up with its process.
+pub fn turn(dir: &Path) -> Result<File, String> {
+    let path = dir.join(".tick");
+    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+    fs::create_dir_all(dir).map_err(failed)?;
+    let file = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(failed)?;
+    file.lock().map_err(failed)?;
+    Ok(file)
+}
+
+/// Takes the lock `name` in `dir`, naming its holder, breaking one that a
+/// process of the holder's left as it was ended and one older than
+/// `stale_after`; refused while another holds it.
 pub fn lock(dir: &Path, name: &str, holder: &str, stale_after: Duration) -> Result<Lock, String> {
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let path = dir.join(format!("{name}.lock"));
@@ -82,8 +136,14 @@ pub fn lock(dir: &Path, name: &str, holder: &str, stale_after: Duration) -> Resu
             .open(&path)
         {
             Ok(mut file) => {
-                let _ = writeln!(file, "{holder}");
-                return Ok(Lock { path });
+                // The process is named only once the system's lock is held,
+                // so a file that names one and is not locked was left.
+                let process = match file.try_lock() {
+                    Ok(()) => format!("pid {}\n", std::process::id()),
+                    Err(TryLockError::WouldBlock | TryLockError::Error(_)) => String::new(),
+                };
+                let _ = write!(file, "{holder}\n{process}");
+                return Ok(Lock { path, _file: file });
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 let age = fs::metadata(&path)
@@ -91,11 +151,11 @@ pub fn lock(dir: &Path, name: &str, holder: &str, stale_after: Duration) -> Resu
                     .ok()
                     .and_then(|at| SystemTime::now().duration_since(at).ok())
                     .unwrap_or_default();
-                if age <= stale_after {
-                    let holder = fs::read_to_string(&path).unwrap_or_default();
+                if age <= stale_after && !is_left(&path, holder) {
+                    let text = fs::read_to_string(&path).unwrap_or_default();
                     return Err(format!(
                         "{name} is running: {} holds its lock",
-                        holder.trim()
+                        text.lines().next().unwrap_or_default().trim()
                     ));
                 }
                 let _ = fs::remove_file(&path);
@@ -104,4 +164,44 @@ pub fn lock(dir: &Path, name: &str, holder: &str, stale_after: Duration) -> Resu
         }
     }
     Err(format!("{name}'s lock could not be taken"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOUR: Duration = Duration::from_secs(60 * 60);
+
+    /// A lock whose process was ended is broken at once, and one that is
+    /// held, or that names no process, is not.
+    #[test]
+    fn only_a_lock_that_its_process_left_is_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = lock(dir.path(), "held", "altair", HOUR).unwrap();
+        let file = |name: &str| dir.path().join(format!("{name}.lock"));
+        fs::write(file("left"), "altair\npid 4711\n").unwrap();
+        fs::write(file("unnamed"), "altair\n").unwrap();
+        fs::write(file("another"), "vega\npid 4711\n").unwrap();
+
+        for name in ["held", "unnamed", "another"] {
+            assert!(lock(dir.path(), name, "altair", HOUR).is_err(), "{name}");
+        }
+        drop(lock(dir.path(), "left", "altair", HOUR).unwrap());
+        assert!(!file("left").exists());
+
+        fs::write(file("left"), "altair\npid 4711\n").unwrap();
+        assert_eq!(clear_left(dir.path(), "altair"), ["left"]);
+        assert!(file("held").exists());
+        drop(held);
+    }
+
+    #[test]
+    fn two_ticks_take_turns() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = turn(dir.path()).unwrap();
+        let other = File::open(dir.path().join(".tick")).unwrap();
+        assert!(other.try_lock().is_err());
+        drop(first);
+        other.try_lock().unwrap();
+    }
 }

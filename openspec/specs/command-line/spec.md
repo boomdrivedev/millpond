@@ -2,19 +2,20 @@
 
 ## Purpose
 millpond's command line, one caller of the core printing what a program
-reads as JSON (64, 65): `land`, `run`, `tick`, `status` and `items`.
+reads as JSON (64, 65): `land`, `run`, `tick`, `status` and `items`; and
+`host`, which stays in the foreground and prints a log.
 
 ## Requirements
 
 ### Requirement: Every answer is JSON
 
-Each command SHALL print one JSON value on success, and on failure SHALL
+Each command but `host` SHALL print one JSON value on success, and on failure SHALL
 print `millpond: <why>` on standard error and exit 1 (64, 65).
 
 #### Scenario: A tick's answer
 
 - **WHEN** `millpond tick` runs
-- **THEN** it prints one JSON object naming the drive, the host, the time, the adapters it ran, the offers it took, the landings it wrote, the sends of Boom's it read, the policy, the items it closed and sent, and its errors
+- **THEN** it prints one JSON object naming the drive, the host, the time, the adapters it ran, the offers it took, the landings it wrote, the sends of Boom's it read, the policy, the items it closed and sent, the intents it proposed in Boom, and its errors
 
 #### Scenario: A tick's sends read
 
@@ -112,10 +113,11 @@ backend and say that.
 
 ### Requirement: Every command takes its drive
 
-`land`, `run`, `tick`, `status`, `items` and `settings` SHALL each take
+`land`, `run`, `tick`, `status`, `items`, `signals`, `curate` and
+`settings` SHALL each take
 `--drive <id>`, and SHALL take neither `--inbox` nor `--branch`;
-`tick`, `status`, `items` and `settings` SHALL name the drive in their
-answer, and `land` and `run` SHALL print weir's report alone, as they
+`tick`, `status`, `items`, `signals`, `curate` and `settings` SHALL name
+the drive in their answer, and `land` and `run` SHALL print weir's report alone, as they
 did.
 
 #### Scenario: A branch named

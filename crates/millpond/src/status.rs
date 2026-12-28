@@ -8,9 +8,6 @@
 //! the-service-manager-ticks-millpond).
 
 use serde_json::{json, Value};
-use time::format_description::well_known::Rfc3339;
-use weir_resident::health::SyncHealth;
-use weir_resident::sync::Backend;
 
 use crate::host::Inbox;
 use crate::items;
@@ -18,14 +15,14 @@ use crate::settings::Settings;
 use crate::state;
 use crate::store::open::{store_id, Stores};
 use crate::store::read::{self, Read};
+use crate::store::synced::Synced;
 
 /// The status of `inbox` on the host `machine`, its store read once.
 pub fn status(stores: &Stores, inbox: &Inbox, machine: &str) -> Result<Value, String> {
     let held = stores.hold(&inbox.drive)?;
-    let read = held.read();
-    let (backend, health) = (held.backend().clone(), held.health());
+    let (read, sync) = (held.read(), held.sync());
     held.shut();
-    Ok(answer(inbox, machine, &backend, &health, &read?))
+    Ok(answer(inbox, machine, &sync?, &read?))
 }
 
 /// The status of `inbox` on the host `machine`, which keeps no store of the
@@ -33,35 +30,28 @@ pub fn status(stores: &Stores, inbox: &Inbox, machine: &str) -> Result<Value, St
 /// nothing.
 pub fn unstored(inbox: &Inbox, machine: &str) -> Result<Value, String> {
     let read = read::lay(&[])?;
-    let mut answer = answer(
-        inbox,
-        machine,
-        &Backend::None,
-        &SyncHealth::NoBackend,
-        &read,
-    );
-    answer["sync"] = json!({
-        "backend": null,
-        "said": "this host keeps no store of the drive yet",
-    });
+    let mut answer = answer(inbox, machine, &Synced::NO_BACKEND, &read);
+    answer["sync"] = unstored_sync();
     Ok(answer)
 }
 
-/// The status of `inbox` on the host `machine`, given its store's backend
-/// and its sync now, and the inbox and the settings `read` there: the
+/// The sync of a drive that this host keeps no store of yet.
+pub fn unstored_sync() -> Value {
+    json!({
+        "backend": null,
+        "said": "this host keeps no store of the drive yet",
+    })
+}
+
+/// The status of `inbox` on the host `machine`, given its store's sync
+/// now, and the inbox and the settings `read` there: the
 /// drive and its store, the sync, each adapter of the settings that names
 /// this host with its cursor and last status, the policy or why it is
 /// refused, the unmoved signals by source, millpond's position in Boom's
 /// sends with the last send read, each offer that waits, the oldest first,
 /// with its key, its member, its surface, whether it marks a new intent
 /// and its time, and each event the read passed over.
-pub fn answer(
-    inbox: &Inbox,
-    machine: &str,
-    backend: &Backend,
-    health: &SyncHealth,
-    read: &Read,
-) -> Value {
+pub fn answer(inbox: &Inbox, machine: &str, sync: &Synced, read: &Read) -> Value {
     let text = read
         .settings
         .as_ref()
@@ -92,7 +82,7 @@ pub fn answer(
         "drive": inbox.drive.as_str(),
         "store": store_id(&inbox.drive),
         "host": machine,
-        "sync": sync(backend, health),
+        "sync": sync,
         "adapters": adapters,
         "policy": policy,
         "unmoved": items::unmoved(&read.inbox),
@@ -119,43 +109,11 @@ fn offers(read: &Read) -> Vec<Value> {
         .collect()
 }
 
-/// The store's sync as its health answers it: no backend; or the cloud's
-/// origin and the host or the principal it syncs as, whether it is
-/// connected, the count of
-/// events waiting on the host's copy, the last error with its time, the
-/// cloud's refusal of its token, and the cloud's refusal of a push.
-pub fn sync(backend: &Backend, health: &SyncHealth) -> Value {
-    let SyncHealth::Cloud(cloud) = health else {
-        return json!({"backend": null});
-    };
-    let (origin, host) = match backend {
-        Backend::Cloud { origin, host } => (Some(origin.to_string()), Some(host.clone())),
-        Backend::Given { origin, principal } => (Some(origin.to_string()), Some(principal.clone())),
-        Backend::None => (None, None),
-    };
-    let time = |at: &time::OffsetDateTime| at.format(&Rfc3339).unwrap_or_default();
-    json!({
-        "backend": origin,
-        "as": host,
-        "connected": cloud.connected,
-        "waiting": cloud.waiting,
-        "last_error": cloud.last_error.as_ref().map(|failure| json!({
-            "words": failure.words,
-            "at": time(&failure.at),
-        })),
-        "token_refusal": cloud.token_refusal,
-        "push_refusal": cloud.push_refusal.as_ref().map(|refusal| json!({
-            "event": refusal.event,
-            "reason": refusal.reason,
-            "since": time(&refusal.since),
-        })),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use time::OffsetDateTime;
-    use weir_resident::health::{CloudSync, Heads, SyncFailure};
+    use weir_resident::health::{CloudSync, Heads, SyncFailure, SyncHealth};
+    use weir_resident::sync::Backend;
 
     use super::*;
     use crate::events::Event;
@@ -223,9 +181,11 @@ mod tests {
             push_refusal: None,
             last_answer: None,
             head_refusal: None,
+            facts_refusal: None,
             proof: None,
         });
-        let answer = answer(&inbox(&scratch), "deneb", &backend, &health, &read);
+        let sync = Synced::new(&backend, &health);
+        let answer = answer(&inbox(&scratch), "altair", &sync, &read);
         let sync = &answer["sync"];
         assert_eq!(sync["backend"], "http://127.0.0.1:9");
         assert_eq!(sync["connected"], false);

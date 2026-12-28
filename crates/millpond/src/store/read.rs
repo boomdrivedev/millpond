@@ -27,13 +27,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use livestore_schema::Event as _;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use weir_capture::rec;
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place};
 
 use super::open::{acts, offers};
-use crate::events::{v1, v2, v3, v4, v5};
+use crate::events::{v1, v2, v3, v4, v5, v6, v7};
 
 /// How the read takes an event of the store's definition.
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +53,9 @@ enum Class {
     Landing,
     /// Moves millpond's position in Boom's sends.
     SendRead,
+    /// Lays a passed batch's records, unless its name is held or one of its
+    /// signals is moved or not held.
+    Batch,
     /// Lays nothing: the read takes each offer from the `offers` table.
     Offer,
     /// Carries nothing for the read, which passes it over.
@@ -75,6 +79,17 @@ const CLASSES: &[(&str, Class)] = &[
     (v4::ItemHanded::NAME, Class::Unread),
     (v5::CaptureOffered::NAME, Class::Offer),
     (v5::CaptureTaken::NAME, Class::Take),
+    (v6::BatchAnswered::NAME, Class::Unread),
+    (v6::BatchApplied::NAME, Class::Unread),
+    (v6::BatchProposed::NAME, Class::Unread),
+    (v6::BatchWritten::NAME, Class::Unread),
+    (v6::CaptureTaken::NAME, Class::Unread),
+    (v6::SendLanded::NAME, Class::Unread),
+    (v6::TriggerReceived::NAME, Class::Unread),
+    (v6::WindowClosed::NAME, Class::Unread),
+    (v6::WindowHanded::NAME, Class::Unread),
+    (v6::WindowSent::NAME, Class::Unread),
+    (v7::BatchPassed::NAME, Class::Batch),
 ];
 
 /// How the read takes the event `name`: its class in [`CLASSES`], and
@@ -129,7 +144,7 @@ pub struct Position {
 /// holds the capture of its key, a take or an import, by that key, its
 /// host and its time, each none while the inbox holds no capture of the
 /// key.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offered {
     pub seq: u64,
     pub key: String,
@@ -160,16 +175,37 @@ impl Offered {
     }
 }
 
+/// A curation run's batch that stands: a `v7.BatchPassed` that the read
+/// laid, with its sequence in the store.
+#[derive(Clone, Debug)]
+pub struct Batch {
+    pub seq: u64,
+    pub passed: v7::BatchPassed,
+}
+
+/// The signal of each move of `batch`, in the order of its four lists.
+fn signals_of(batch: &v7::BatchPassed) -> impl Iterator<Item = &str> {
+    let moves = batch.joins.iter().chain(&batch.attaches);
+    moves
+        .map(|moved| moved.signal.as_str())
+        .chain(batch.chores.iter().map(|chore| chore.signal.as_str()))
+        .chain(batch.others.iter().map(|other| other.signal.as_str()))
+}
+
 /// The inbox at the head of the host's copy of the store, the settings
 /// recorded there, millpond's position in Boom's sends, each offer of a
 /// member's words as the store's `offers` table holds it, in the order of
-/// its sequence, and each event the read passed over.
+/// its sequence, each batch that stands, in the store's order, and each
+/// event the read passed over.
 #[derive(Clone, Debug)]
 pub struct Read {
+    /// The number of the last event read, 0 where the store holds none.
+    pub last: u64,
     pub inbox: InboxAt,
     pub settings: Option<Recorded>,
     pub notes: Position,
     pub offers: Vec<Offered>,
+    pub batches: Vec<Batch>,
     pub passed_over: Vec<PassedOver>,
 }
 
@@ -197,6 +233,12 @@ struct Laid {
     closed: BTreeSet<String>,
     sent: BTreeSet<String>,
     landed: BTreeSet<(String, i64)>,
+    /// Each signal laid, by a capture's signals.
+    signals: BTreeSet<String>,
+    /// Each signal with a standing move laid, a rule's join among them.
+    moved: BTreeSet<String>,
+    /// Each batch's name laid.
+    batches: BTreeSet<String>,
     passed_over: Vec<PassedOver>,
 }
 
@@ -211,8 +253,16 @@ impl Laid {
                 continue;
             }
             let records = text(record, "text");
-            let append = matches!(Place::of(&place), Some(Ok(at)) if appends(&at));
-            if append {
+            let at = Place::of(&place).and_then(Result::ok);
+            match &at {
+                Some(Place::Signals(_)) => self.signals.extend(signals(&records)),
+                Some(Place::Moves) => self.moved.extend(signals(&records)),
+                Some(Place::Batch(batch)) => {
+                    self.batches.insert(batch.clone());
+                }
+                _ => {}
+            }
+            if at.is_some_and(|at| appends(&at)) {
                 append_records(self.files.entry(place).or_default(), &records);
             } else {
                 self.files.insert(place, records);
@@ -230,6 +280,17 @@ impl Laid {
     fn has_item(&self, item: &str) -> bool {
         self.files.contains_key(&item_path(item))
     }
+}
+
+/// The signal that each record of `records`, a capture's signals or moves,
+/// names. Text that is no record names none, and weir's read refuses it.
+fn signals(records: &str) -> Vec<String> {
+    rec::read(records)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|record| record.get("signal"))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Appends `added` after the records of `whole` as weir appends: a blank
@@ -281,6 +342,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let mut laid = Laid::default();
     let mut settings = None;
     let mut notes = Position::default();
+    let mut batches = Vec::new();
     for (seq, name, args) in acts {
         let records = &args["records"];
         let passed = |names: String, why: String| laid_passed(*seq, name, args, names, why);
@@ -394,6 +456,47 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                     }),
                 };
             }
+            Class::Batch => {
+                let batch: v7::BatchPassed = serde_json::from_value(args.clone())
+                    .map_err(|error| format!("the {name} at {seq} does not read: {error}"))?;
+                let why = if laid.batches.contains(&*batch.batch) {
+                    Some("its name is held".to_string())
+                } else {
+                    signals_of(&batch).find_map(|signal| {
+                        if laid.moved.contains(signal) {
+                            Some(format!("its signal {signal} has a standing move"))
+                        } else if !laid.signals.contains(signal) {
+                            Some(format!("its signal {signal} is not held"))
+                        } else {
+                            None
+                        }
+                    })
+                };
+                if let Some(why) = why {
+                    let over = passed(format!("the batch {}", *batch.batch), why);
+                    laid.passed_over.push(over);
+                    continue;
+                }
+                let mut leave = Vec::new();
+                for record in batch.records.iter() {
+                    let Some(Ok(Place::Item(item))) = Place::of(&record.place) else {
+                        continue;
+                    };
+                    if laid.has_item(&item) {
+                        let over = passed(
+                            format!("the record of the item {item}"),
+                            "the item's record is laid already".into(),
+                        );
+                        laid.passed_over.push(over);
+                        leave.push(record.place.clone());
+                    }
+                }
+                laid.lay(records, &leave);
+                batches.push(Batch {
+                    seq: *seq,
+                    passed: batch,
+                });
+            }
             Class::Offer => {}
             Class::Unread => {
                 let over = passed(String::new(), "millpond reads no such event".into());
@@ -404,10 +507,12 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let inbox = InboxAt::read(&laid.files)
         .map_err(|error| format!("the inbox read from the store is refused: {error}"))?;
     Ok(Read {
+        last: acts.last().map_or(0, |(seq, _, _)| *seq),
         inbox,
         settings,
         notes,
         offers: Vec::new(),
+        batches,
         passed_over: laid.passed_over,
     })
 }
@@ -452,7 +557,7 @@ mod tests {
     use crate::events::{self, Event};
     use crate::store::drive::local;
     use crate::store::fixture::{
-        capture_line, mcp_offer, palette_offer, Host, FAMILY, ITEM, KEY, MCP, PALETTE,
+        capture_line, mcp_offer, palette_offer, pass, signal, Host, FAMILY, ITEM, KEY, MCP, PALETTE,
     };
     use crate::store::open::{self, tests::opened};
     use crate::store::write;
@@ -1008,6 +1113,173 @@ mod tests {
                 )]
             );
         });
+    }
+
+    /// The intent that the tests' batches join.
+    const INTENT: &str = "the-shop-has-one-page";
+
+    /// altair and vega, each with the takes of the palette's words and of
+    /// `mcp`'s, and those takes.
+    fn two_hosts() -> (Host, Host, Vec<(String, Value)>) {
+        let (mut altair, mut vega) = (Host::new("altair"), Host::new("vega"));
+        let takes = [(PALETTE, "palette"), (MCP, "mcp")]
+            .map(|(key, source)| {
+                let line = capture_line(key, source);
+                let take = altair.take_line(&line, None, "2027-01-04T08:59:00Z");
+                vega.sees(&take);
+                take
+            })
+            .to_vec();
+        (altair, vega, takes)
+    }
+
+    /// The read of `takes` and then `batches`, in the store's order.
+    fn read_of(takes: &[(String, Value)], batches: &[&(String, Value)]) -> Read {
+        let acts: Vec<(u64, String, Value)> = (1..)
+            .zip(takes.iter().chain(batches.iter().copied()))
+            .map(|(seq, (name, args))| (seq, name.clone(), args.clone()))
+            .collect();
+        lay(&acts).unwrap()
+    }
+
+    /// The signals of `read` with no standing move.
+    fn unmoved(read: &Read) -> Vec<String> {
+        read.inbox
+            .unmoved()
+            .iter()
+            .map(|unmoved| unmoved.signal.signal.to_string())
+            .collect()
+    }
+
+    /// The names of the batches of `read` that stand, in the store's order.
+    fn standing(read: &Read) -> Vec<&str> {
+        read.batches
+            .iter()
+            .map(|batch| batch.passed.batch.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_passed_batch_is_laid_and_stands() {
+        let (mut altair, _, takes) = two_hosts();
+        let (first, second) = (signal(PALETTE), signal(MCP));
+        let batch = altair.pass(
+            pass("2027-01-04-a", &[(&first, INTENT)], &[&second], &[INTENT]),
+            "2027-01-04T09:00:00Z",
+        );
+        let read = read_of(&takes, &[&batch]);
+        assert!(unmoved(&read).is_empty(), "{:?}", unmoved(&read));
+        assert_eq!(standing(&read), ["2027-01-04-a"]);
+        assert_eq!(read.batches[0].seq, 3);
+        assert_eq!(read.batches[0].passed.intents[0].name.as_str(), INTENT);
+        assert!(read.inbox.item(INTENT).is_some());
+        assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+    }
+
+    /// drive-store, "Two batches that move one signal".
+    #[test]
+    fn a_passed_batch_of_a_moved_signal_is_passed_over_whole() {
+        let (mut altair, mut vega, takes) = two_hosts();
+        let (first, second) = (signal(PALETTE), signal(MCP));
+        let at = "2027-01-04T09:00:00Z";
+        let ours = altair.pass(pass("2027-01-04-a", &[], &[&first], &[]), at);
+        let theirs = vega.pass(pass("2027-01-04-b", &[], &[&second, &first], &[]), at);
+        let read = read_of(&takes, &[&ours, &theirs]);
+        assert_eq!(standing(&read), ["2027-01-04-a"]);
+        assert_eq!(unmoved(&read), [second]);
+        assert_eq!(
+            passed(&read),
+            [(
+                "v7.BatchPassed".into(),
+                "vega".into(),
+                format!("its signal {first} has a standing move")
+            )]
+        );
+        assert_eq!(read.passed_over[0].names, "the batch 2027-01-04-b");
+    }
+
+    /// A signal that a rule joined on the other host, as its capture
+    /// landed, has a standing move.
+    #[test]
+    fn a_passed_batch_of_a_signal_that_a_rule_joined_is_passed_over() {
+        let (mut altair, mut vega) = (Host::new("altair"), Host::new("vega"));
+        let joined = altair.take("sluice", "0.97.0", Some(FAMILY), "2026-11-19T10:03:00Z");
+        vega.take("sluice", "0.97.0", None, "2026-11-19T10:04:00Z");
+        let batch = vega.pass(
+            pass("2026-11-19-a", &[], &[&signal(KEY)], &[]),
+            "2026-11-19T10:05:00Z",
+        );
+        let read = read_of(&[joined], &[&batch]);
+        assert!(standing(&read).is_empty());
+        assert_eq!(read.inbox.item_signals(ITEM).len(), 1);
+        let why = format!("its signal {} has a standing move", signal(KEY));
+        assert_eq!(
+            passed(&read),
+            [("v7.BatchPassed".into(), "vega".into(), why)]
+        );
+    }
+
+    #[test]
+    fn a_passed_batch_of_a_signal_not_held_is_passed_over() {
+        let (mut altair, _, takes) = two_hosts();
+        let first = signal(PALETTE);
+        let batch = altair.pass(
+            pass("2027-01-04-a", &[], &[&first], &[]),
+            "2027-01-04T09:00:00Z",
+        );
+        let read = read_of(&takes[1..], &[&batch]);
+        assert!(standing(&read).is_empty());
+        let why = format!("its signal {first} is not held");
+        assert_eq!(
+            passed(&read),
+            [("v7.BatchPassed".into(), "altair".into(), why)]
+        );
+    }
+
+    #[test]
+    fn a_passed_batch_of_a_held_name_is_passed_over() {
+        let (mut altair, mut vega, takes) = two_hosts();
+        let (first, second) = (signal(PALETTE), signal(MCP));
+        let at = "2027-01-04T09:00:00Z";
+        let ours = altair.pass(pass("2027-01-04-a", &[], &[&first], &[]), at);
+        let theirs = vega.pass(pass("2027-01-04-a", &[], &[&second], &[]), at);
+        let read = read_of(&takes, &[&ours, &theirs]);
+        assert_eq!(standing(&read), ["2027-01-04-a"]);
+        assert_eq!(unmoved(&read), [second]);
+        assert_eq!(
+            passed(&read),
+            [(
+                "v7.BatchPassed".into(),
+                "vega".into(),
+                "its name is held".into()
+            )]
+        );
+    }
+
+    /// Each host made the intent's item in its own copy: both batches
+    /// stand, with the first's record of the item.
+    #[test]
+    fn a_passed_batch_that_joins_an_intent_joined_before_stands() {
+        let (mut altair, mut vega, takes) = two_hosts();
+        let (first, second) = (signal(PALETTE), signal(MCP));
+        let ours = altair.pass(
+            pass("2027-01-04-a", &[(&first, INTENT)], &[], &[]),
+            "2027-01-04T09:00:00Z",
+        );
+        let theirs = vega.pass(
+            pass("2027-01-04-b", &[(&second, INTENT)], &[], &[]),
+            "2027-01-04T09:01:00Z",
+        );
+        let read = read_of(&takes, &[&ours, &theirs]);
+        assert_eq!(standing(&read), ["2027-01-04-a", "2027-01-04-b"]);
+        assert_eq!(read.inbox.item_signals(INTENT).len(), 2);
+        let item = read.inbox.item(INTENT).unwrap();
+        assert_eq!(item.item.named_at, "2027-01-04T09:00:00Z");
+        assert_eq!(read.passed_over.len(), 1, "{:?}", read.passed_over);
+        assert_eq!(
+            read.passed_over[0].names,
+            format!("the record of the item {INTENT}")
+        );
     }
 
     /// One of two hosts' events in an interleaving: the first host's, the

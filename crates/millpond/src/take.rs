@@ -47,7 +47,13 @@ impl TakeInbox for StoreInbox<'_> {
                     return Ok((None, Wrote::Held));
                 }
                 let write = write_of(&head.inbox, taken)?;
-                Ok((Some(Formed { act, write }), Wrote::Taken))
+                Ok((
+                    Some(Formed {
+                        act: act.clone(),
+                        write,
+                    }),
+                    Wrote::Taken,
+                ))
             })
             .map_err(Refusal)
     }
@@ -97,7 +103,7 @@ pub fn act(taken: &Taken, adapter: Option<String>) -> Act {
 }
 
 /// The settings that `read` holds.
-fn settings_of(read: &Read) -> Result<Settings, String> {
+pub(crate) fn settings_of(read: &Read) -> Result<Settings, String> {
     Settings::read(
         read.settings
             .as_ref()

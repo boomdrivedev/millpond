@@ -1,0 +1,75 @@
+# Millpond's curation kind: one agent sorts what a drive
+# captured, and a command hands its file to millpond
+# (a-drive-runs-one-curation-at-a-time). It opens no intent and starts no
+# work (a-curation-run-opens-no-intent-and-starts-no-work): a new intent, an
+# elaboration and a chore each wait for a member's yes.
+#
+# Whoever launches it, a tool or a person, gives two things. The parameters
+# are the drive's id and nothing else. The brief names the drive, the intents
+# that it has with their states, the kinds that an elaboration can be, and the
+# drive's registered repositories.
+#
+# `sort` is an agent that reads each signal that nobody has moved and writes
+# one report, sorted.json, in the place's own folder. It sorts for no one
+# repository, so its `context` lists the goals, the intent and the brief, in
+# that order, and no repository's rules
+# (a-stage-that-plans-holds-the-context-and-a-stage-that-builds-from-a-plan-holds-the-plan).
+# flume takes the brief from that list alone, so the prompt places none
+# (a-launched-session-starts-with-what-its-stage-its-repository-and-its-work-name).
+# So it needs a flume that reads `context`. An older one passes over it with
+# no word, and the agent starts with no brief.
+# The agent runs in full (no-agent-stops-at-a-prompt-no-member-sees), and sets
+# Claude Code's autoCompactWindow for itself alone, to 600000, the window of a
+# stage that judges. The kind names no model.
+#
+# `hand` runs bin/hand-over.sh of this package on the file that holds the
+# launch's parameters, the drive's id. Its exits: 4 where millpond took the
+# file, 3 where the file goes back to the agent, once, and 5 where the sort
+# ends as failed. The good end has an exit of its own since flume calls a
+# command that exits 0 and commits nothing a failed run.
+#
+# The kind lands, so that flume ends its place by itself. No stage delivers a
+# commit, so the branch is empty, nothing merges, and flume records the end
+# as done with nothing to land. With `lands = false` the place would wait at
+# its final state for its caller to end it. A sort may have no caller that
+# waits for it, and the drive's one sort would then stay live for good.
+#
+# weir's form of a statechart has a title and a label, so the kind reads by
+# them (a-kind-reads-by-its-label).
+
+[kinds.curate]
+title = "A sort of the inbox"
+label = "Sort"
+version = 1
+branch = "curate"
+starts_unready = true
+lands = true
+
+[kinds.curate.regions.main]
+initial = "sort"
+
+[kinds.curate.regions.main.states.sort]
+machine = "stage"
+params = { agents = [
+  { mode = "full", programs = { claude = { settings = { autoCompactWindow = 600000 } } } },
+], deliverables = [
+  "report:{{state}}/sorted.json",
+], prompt = "prompts/sort.md", context = [
+  "goals",
+  "intent",
+  "brief",
+] }
+transitions = [{ when = { final = "passed" }, to = "hand" }]
+
+[kinds.curate.regions.main.states.hand]
+machine = "command"
+params = { command = ["bin/hand-over.sh", "{{params}}"], max_send_backs = 1 }
+transitions = [
+  { when = { ev = "stage.exit", is = 4 }, to = "over" },
+  { when = { ev = "stage.exit", is = 5 }, to = "over" },
+  { when = { ev = "stage.exit", is = 3 }, to = "sort" },
+  { when = { final = "failed" }, to = "over" },
+]
+
+[kinds.curate.regions.main.states.over]
+final = true

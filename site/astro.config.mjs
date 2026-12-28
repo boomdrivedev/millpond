@@ -39,6 +39,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Start', link: '/' },
         { label: 'How it works', link: '/how-it-works/' },
+        { label: 'Keep it running', link: '/setup/' },
         { label: 'How it fits', link: '/how-it-fits/' },
         { label: 'Design', link: '/design/' },
         { label: 'Roadmap', link: '/roadmap/' },

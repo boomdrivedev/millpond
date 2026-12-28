@@ -42,12 +42,13 @@ check passes or an observation holds. The step names are the plan's, in agentplo
    the reader and curation tools, and the plugin ships the curate and
    read skills.
 
-   _Needs_ P3. _Done when_ a session on a trial inbox proposes a batch
-   of fifty, you change a row, and one `moves` call writes the batch as
-   changed. A reader's excerpt missing from the raw material is refused.
+   _Needs_ P3. _Done when_ a session on a trial inbox sorts fifty
+   signals, and one `curate` call writes their moves as one batch, which
+   stands with no yes. A reader's excerpt missing from the raw material
+   is refused.
 
 5. **P5 · The herdr plugin.** It shows the count and age of unmoved
-   signals by source, and opens a proposed batch for review row by row.
+   signals by source, and opens a batch row by row.
 
    _Needs_ P3. _Done when_ its counts match `millpond status --json` on
    the trial inbox.
@@ -90,7 +91,7 @@ check passes or an observation holds. The step names are the plan's, in agentplo
   inbox in millpond's store for the drive, and `crew signal` writes
   through `millpond land --drive <id>`.
 - **S3, swancloud.** One list names each part, its drive, host and
-  schedule. A timer per drive runs `millpond tick --drive <id>`, and the
+  schedule. `millpond host` ticks each drive that the host keeps, and the
   doctor shows a row per part.
 - **C3 and C4, crew.** crew's reader writes signals with millpond's
   `read`, and crew's curator works each inbox through millpond's tools.

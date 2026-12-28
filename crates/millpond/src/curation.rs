@@ -1,0 +1,1522 @@
+//! What a curation run reads of a drive's inbox and what it writes
+//! (a-batch-that-passes-its-gates-is-one-event-and-curation-hands-it-over-in-one-file).
+//!
+//! [`signals`] lists each signal with no standing move, with its words.
+//! [`curate`] takes the run's one file of moves: it refuses the file whole,
+//! naming each wrong entry by its list and its place, or writes its moves
+//! as one `v7.BatchPassed`. What curation sorts always stands, for a signal
+//! of any source, and no setting decides it. A run opens no intent and starts no work
+//! (a-curation-run-opens-no-intent-and-starts-no-work): a new intent waits
+//! in its batch for the tick ([`crate::intents`]).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use jiff::Timestamp;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Map, Value};
+use weir_attach::KeptDrive;
+use weir_signals::{InboxAt, SignalId};
+
+use crate::boom;
+use crate::clock;
+use crate::events::v7;
+use crate::intents::{self, Intents, IN_PROGRESS};
+use crate::offers::FACT;
+use crate::status;
+use crate::store::kept::Kept;
+use crate::store::open::Stores;
+use crate::store::read::{self, Batch, Read};
+use crate::store::write::Pass;
+use crate::tick;
+
+/// `millpond signals --unmoved`: the drive `kept` and [`unmoved`] of its
+/// inbox, its store read once and never waited on, and none where this host
+/// keeps no store of it yet.
+pub fn signals(stores: &Stores, kept: &Kept) -> Result<Value, String> {
+    let read = stores.read_kept(kept)?;
+    Ok(json!({
+        "drive": kept.drive.as_str(),
+        "signals": unmoved(&read.inbox),
+    }))
+}
+
+/// Each signal of `inbox` with no standing move, by its capture's event
+/// time, compared as instants, the oldest first, then by its name: its
+/// source, its time, who asserted it, its excerpt, and whether its capture
+/// is marked as a new intent.
+fn unmoved(inbox: &InboxAt) -> Vec<Value> {
+    let marked = weir_policy::Value::Bool(true);
+    let mut entries: Vec<(Option<Timestamp>, String, Value)> = inbox
+        .unmoved()
+        .into_iter()
+        .filter_map(|unmoved| {
+            let signal = unmoved.signal;
+            let capture = inbox.capture(&signal.signal.key)?;
+            let name = signal.signal.to_string();
+            let entry = json!({
+                "signal": name,
+                "source": capture.source,
+                "event_at": capture.event_at,
+                "asserted_by": signal.asserted_by,
+                "excerpt": signal.excerpt,
+                "new_intent": capture
+                    .facts
+                    .get(FACT)
+                    .is_some_and(|values| values.contains(&marked)),
+            });
+            Some((capture.event_at.parse().ok(), name, entry))
+        })
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    entries.into_iter().map(|(_, _, entry)| entry).collect()
+}
+
+/// The six lists of a run's file, in the order that a refusal reads them.
+const JOINS: &str = "joins";
+const ATTACHES: &str = "attaches";
+const CHORES: &str = "chores";
+const OTHERS: &str = "others";
+const INTENTS: &str = "intents";
+const ELABORATIONS: &str = "elaborations";
+
+/// The most questions that an elaboration or a chore holds.
+const MOST_QUESTIONS: usize = 3;
+
+/// The most characters of a run's name.
+const LONGEST_RUN: usize = 200;
+
+/// The most characters of a chore's repository.
+const LONGEST_REPOSITORY: usize = 200;
+
+/// One wrong entry of a run's file: its list, its place in it from 0, and
+/// why it is wrong.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wrong {
+    list: &'static str,
+    place: usize,
+    why: String,
+}
+
+impl fmt::Display for Wrong {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "`{}[{}]`: {}", self.list, self.place, self.why)
+    }
+}
+
+/// The refusal of a file for each of `wrong`, in the file's order.
+fn refusal(mut wrong: Vec<Wrong>) -> String {
+    let order = |list: &str| {
+        [JOINS, ATTACHES, CHORES, OTHERS, INTENTS, ELABORATIONS]
+            .iter()
+            .position(|named| *named == list)
+    };
+    wrong.sort_by_key(|entry| (order(entry.list), entry.place));
+    let named: Vec<String> = wrong.iter().map(Wrong::to_string).collect();
+    format!("the file is refused whole: {}", named.join("; "))
+}
+
+/// A curation run's file: its six lists, each entry in the form that
+/// `v7.BatchPassed` gives it.
+#[derive(Clone, Debug, Default)]
+pub struct File {
+    joins: Vec<v7::Move>,
+    attaches: Vec<v7::Move>,
+    chores: Vec<v7::Chore>,
+    others: Vec<v7::Other>,
+    intents: Vec<v7::NewIntent>,
+    elaborations: Vec<v7::Elaboration>,
+}
+
+impl File {
+    /// The file that `text` holds: one object of the six lists and no other
+    /// key, each entry with the fields of its form and no other, and each
+    /// text within its bounds. A file of another form is refused naming
+    /// each place that is wrong.
+    pub fn read(text: &str) -> Result<File, String> {
+        let value: Value =
+            serde_json::from_str(text).map_err(|error| format!("the file is no JSON: {error}"))?;
+        let Value::Object(mut lists) = value else {
+            return Err("the file is not one JSON object".into());
+        };
+        let mut wrong = Vec::new();
+        let file = File {
+            joins: entries(&mut lists, JOINS, &["signal", "intent"], &mut wrong)?,
+            attaches: entries(&mut lists, ATTACHES, &["signal", "intent"], &mut wrong)?,
+            chores: entries(
+                &mut lists,
+                CHORES,
+                &["signal", "repository", "subject", "why", "questions"],
+                &mut wrong,
+            )?,
+            others: entries(
+                &mut lists,
+                OTHERS,
+                &["signal", "move", "claim", "why"],
+                &mut wrong,
+            )?,
+            intents: entries(
+                &mut lists,
+                INTENTS,
+                &["name", "subject", "brief"],
+                &mut wrong,
+            )?,
+            elaborations: entries(
+                &mut lists,
+                ELABORATIONS,
+                &["kind", "intents", "why", "questions"],
+                &mut wrong,
+            )?,
+        };
+        if let Some(key) = lists.keys().next() {
+            return Err(format!(
+                "the file holds `{key}`, which is none of its lists"
+            ));
+        }
+        if wrong.is_empty() {
+            wrong = file.out_of_bounds();
+        }
+        if wrong.is_empty() {
+            Ok(file)
+        } else {
+            Err(refusal(wrong))
+        }
+    }
+
+    /// The signal of each entry of the four lists of moves, with its list
+    /// and its place in it.
+    fn moved(&self) -> Vec<(&'static str, usize, &str)> {
+        let signals: [(&'static str, Vec<&str>); 4] = [
+            (
+                JOINS,
+                self.joins.iter().map(|join| join.signal.as_str()).collect(),
+            ),
+            (
+                ATTACHES,
+                self.attaches
+                    .iter()
+                    .map(|attach| attach.signal.as_str())
+                    .collect(),
+            ),
+            (
+                CHORES,
+                self.chores
+                    .iter()
+                    .map(|chore| chore.signal.as_str())
+                    .collect(),
+            ),
+            (
+                OTHERS,
+                self.others
+                    .iter()
+                    .map(|other| other.signal.as_str())
+                    .collect(),
+            ),
+        ];
+        signals
+            .into_iter()
+            .flat_map(|(list, signals)| {
+                signals
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(place, signal)| (list, place, signal))
+            })
+            .collect()
+    }
+
+    /// Whether a list names an intent, so that Boom must be asked.
+    fn names_an_intent(&self) -> bool {
+        !(self.joins.is_empty() && self.attaches.is_empty() && self.intents.is_empty())
+    }
+
+    /// Each entry with a text that `v7.BatchPassed` takes none of, so the
+    /// refusal names the entry and not the event.
+    fn out_of_bounds(&self) -> Vec<Wrong> {
+        let mut texts = Texts::default();
+        for (list, moves) in [(JOINS, &self.joins), (ATTACHES, &self.attaches)] {
+            for (place, entry) in moves.iter().enumerate() {
+                texts.name(list, place, "intent", &entry.intent);
+            }
+        }
+        for (place, chore) in self.chores.iter().enumerate() {
+            texts.line(CHORES, place, "subject", &chore.subject, Some(200));
+            texts.text(CHORES, place, "why", &chore.why, Some(300));
+            let questions = chore.questions.iter().map(|question| &question.text);
+            texts.questions(CHORES, place, questions);
+        }
+        for (place, other) in self.others.iter().enumerate() {
+            texts.text(OTHERS, place, "why", &other.why, Some(300));
+            if let Some(claim) = &other.claim {
+                if !is_claim(claim) {
+                    let why = format!(
+                        "its `claim` is `{claim}`, not `<name>@<version>`, a name of lowercase \
+                         words and digits joined by `-` and a version of 12 lowercase hex digits"
+                    );
+                    texts.wrong(OTHERS, place, why);
+                }
+            }
+        }
+        for (place, intent) in self.intents.iter().enumerate() {
+            texts.name(INTENTS, place, "name", &intent.name);
+            texts.line(INTENTS, place, "subject", &intent.subject, None);
+            texts.text(INTENTS, place, "brief", &intent.brief, None);
+        }
+        for (place, elaboration) in self.elaborations.iter().enumerate() {
+            texts.text(ELABORATIONS, place, "kind", &elaboration.kind, Some(200));
+            if elaboration.kind.contains('@') {
+                let why = "its `kind` names a version, and the launch picks the kind's version";
+                texts.wrong(ELABORATIONS, place, why.into());
+            }
+            texts.text(ELABORATIONS, place, "why", &elaboration.why, Some(300));
+            let questions = elaboration.questions.iter().map(|question| &question.text);
+            texts.questions(ELABORATIONS, place, questions);
+            if elaboration.intents.is_empty() {
+                texts.wrong(ELABORATIONS, place, "its `intents` is empty".into());
+            }
+        }
+        texts.wrong
+    }
+}
+
+/// The entries of the list `list`, taken out of `lists`, each with `fields`
+/// and no other. A list that is not there refuses the file; an entry out of
+/// its form goes to `wrong`.
+fn entries<T: DeserializeOwned>(
+    lists: &mut Map<String, Value>,
+    list: &'static str,
+    fields: &[&str],
+    wrong: &mut Vec<Wrong>,
+) -> Result<Vec<T>, String> {
+    let entries = match lists.remove(list) {
+        Some(Value::Array(entries)) => entries,
+        Some(_) => return Err(format!("the file's `{list}` is not a list")),
+        None => {
+            return Err(format!(
+                "the file holds no `{list}`, and each of its six lists is there, empty or not"
+            ))
+        }
+    };
+    let mut read = Vec::new();
+    for (place, entry) in entries.into_iter().enumerate() {
+        let unknown = entry
+            .as_object()
+            .and_then(|entry| entry.keys().find(|key| !fields.contains(&key.as_str())));
+        let taken = match unknown {
+            Some(key) => Err(format!("holds `{key}`, which is no field of an entry")),
+            None if !entry.is_object() => Err("is not an object".to_string()),
+            None => match unknown_of_a_question(&entry) {
+                Some(why) => Err(why),
+                None => serde_json::from_value(entry).map_err(|error| error.to_string()),
+            },
+        };
+        match taken {
+            Ok(entry) => read.push(entry),
+            Err(why) => wrong.push(Wrong { list, place, why }),
+        }
+    }
+    Ok(read)
+}
+
+/// What is wrong with the first question of `entry` that holds a field
+/// other than `text`.
+fn unknown_of_a_question(entry: &Value) -> Option<String> {
+    let questions = entry.get("questions")?.as_array()?;
+    questions.iter().enumerate().find_map(|(at, question)| {
+        let key = question.as_object()?.keys().find(|key| *key != "text")?;
+        Some(format!(
+            "its `questions[{at}]` holds `{key}`, which is no field of a question"
+        ))
+    })
+}
+
+/// The check of each text of a file against the bounds of its event.
+#[derive(Default)]
+struct Texts {
+    wrong: Vec<Wrong>,
+}
+
+impl Texts {
+    fn wrong(&mut self, list: &'static str, place: usize, why: String) {
+        self.wrong.push(Wrong { list, place, why });
+    }
+
+    /// Holds `text` to one character or more, and `most` at the most.
+    fn text(
+        &mut self,
+        list: &'static str,
+        place: usize,
+        field: &str,
+        text: &str,
+        most: Option<usize>,
+    ) {
+        if text.is_empty() {
+            self.wrong(list, place, format!("its `{field}` is empty"));
+        }
+        if let Some(most) = most.filter(|most| text.chars().count() > *most) {
+            self.wrong(
+                list,
+                place,
+                format!("its `{field}` is longer than {most} characters"),
+            );
+        }
+    }
+
+    /// Holds `text` to one line too.
+    fn line(
+        &mut self,
+        list: &'static str,
+        place: usize,
+        field: &str,
+        text: &str,
+        most: Option<usize>,
+    ) {
+        self.text(list, place, field, text, most);
+        if text.contains(['\n', '\r']) {
+            self.wrong(list, place, format!("its `{field}` is more than one line"));
+        }
+    }
+
+    /// Holds `questions` to [`MOST_QUESTIONS`], each of one character or
+    /// more.
+    fn questions<'a>(
+        &mut self,
+        list: &'static str,
+        place: usize,
+        questions: impl ExactSizeIterator<Item = &'a String>,
+    ) {
+        if questions.len() > MOST_QUESTIONS {
+            self.wrong(
+                list,
+                place,
+                format!("its `questions` holds more than {MOST_QUESTIONS}"),
+            );
+        }
+        for (at, text) in questions.enumerate() {
+            self.text(list, place, &format!("questions[{at}].text"), text, None);
+        }
+    }
+
+    /// Holds `text` to an intent's name.
+    fn name(&mut self, list: &'static str, place: usize, field: &str, text: &str) {
+        if !is_name(text) {
+            self.wrong(
+                list,
+                place,
+                format!("its `{field}` is `{text}`, not lowercase words and digits joined by `-`"),
+            );
+        }
+    }
+}
+
+/// Whether `brief` quotes `signal`: it has a quoted line, which starts with
+/// `> `, and it names the signal's id whole, so that `…#1` is not read in
+/// `…#12`.
+fn quotes(brief: &str, signal: &str) -> bool {
+    let names = brief.match_indices(signal).any(|(at, _)| {
+        let after = brief[at + signal.len()..].chars().next();
+        !after.is_some_and(|c| c.is_ascii_digit())
+    });
+    names && brief.lines().any(|line| line.starts_with("> "))
+}
+
+/// Whether `text` is a name in Boom: lowercase words and digits joined by
+/// `-`.
+fn is_name(text: &str) -> bool {
+    text.split('-').all(|word| {
+        !word.is_empty()
+            && word
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    })
+}
+
+/// Whether `text` is a repository as `v7.BatchPassed` takes one:
+/// `owner/name`, each of ASCII letters, digits, `_`, `.` and `-`, the owner
+/// starting with a letter or a digit, [`LONGEST_REPOSITORY`] at the most.
+fn is_repository(text: &str) -> bool {
+    let sound = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    };
+    text.len() <= LONGEST_REPOSITORY
+        && text.split_once('/').is_some_and(|(owner, name)| {
+            sound(owner) && sound(name) && owner.starts_with(|c: char| c.is_ascii_alphanumeric())
+        })
+}
+
+/// Whether `text` is a claim at a version, `<name>@<version>`.
+fn is_claim(text: &str) -> bool {
+    text.split_once('@').is_some_and(|(name, version)| {
+        is_name(name)
+            && version.len() == 12
+            && version
+                .chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+    })
+}
+
+/// What the entries of a file are checked against: the head of the drive's
+/// store, Boom's intents, none where the file names no intent, and the
+/// drive as the host's `host.toml` files list it, none where they do not.
+pub struct Against<'a> {
+    pub inbox: &'a InboxAt,
+    pub batches: &'a [Batch],
+    pub intents: &'a Intents,
+    pub drive: Option<&'a KeptDrive>,
+}
+
+impl Against<'_> {
+    /// The registered address of `repository`, which the drive may keep
+    /// under an earlier name of it.
+    fn registered(&self, repository: &str) -> Option<&str> {
+        self.drive?
+            .repositories
+            .iter()
+            .find(|kept| {
+                std::iter::once(&kept.address)
+                    .chain(&kept.was)
+                    .any(|name| name.eq_ignore_ascii_case(repository))
+            })
+            .map(|kept| kept.address.as_str())
+    }
+
+    /// Why a chore of `repository` is refused.
+    fn unregistered(&self, repository: &str) -> String {
+        let kept: Vec<&str> = self
+            .drive
+            .iter()
+            .flat_map(|drive| &drive.repositories)
+            .map(|kept| kept.address.as_str())
+            .collect();
+        let list = if kept.is_empty() {
+            "host.toml gives the drive no repository".to_string()
+        } else {
+            format!("the drive's repositories: {}", kept.join(", "))
+        };
+        format!("`{repository}` is no registered repository of the drive; {list}")
+    }
+
+    /// The state that Boom holds the intent `name` in, in words.
+    fn state(&self, name: &str) -> String {
+        match self.intents.state(name) {
+            Some(state) => format!("Boom holds the intent `{name}` as `{state}`"),
+            None => format!("Boom holds no intent `{name}`"),
+        }
+    }
+
+    /// Every wrong entry of `file`, weir's refusal of a move among them,
+    /// for a batch named `batch` made at `at`.
+    pub fn wrong(&self, file: &File, batch: &str, at: &str) -> Vec<Wrong> {
+        let mut wrong = Vec::new();
+        self.wrong_signals(file, &mut wrong);
+        self.wrong_moves(file, &mut wrong);
+        self.wrong_intents(file, &mut wrong);
+        wrong.extend(self.refused_by_weir(file, &wrong, batch, at));
+        wrong
+    }
+
+    /// Each signal that the inbox does not hold, that has a standing move,
+    /// or that stands in more than one entry.
+    fn wrong_signals(&self, file: &File, wrong: &mut Vec<Wrong>) {
+        let moved = file.moved();
+        let mut places: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (list, place, signal) in &moved {
+            places
+                .entry(signal)
+                .or_default()
+                .push(format!("`{list}[{place}]`"));
+        }
+        for (list, place, signal) in moved {
+            let id = SignalId::parse(signal);
+            let held = id
+                .as_ref()
+                .ok()
+                .and_then(|id| self.inbox.signal(id).map(|_| id));
+            let why = match held {
+                None => Some(format!("the inbox holds no signal `{signal}`")),
+                Some(id) => self.inbox.standing(id).map(|(_, stands)| {
+                    format!(
+                        "the signal `{signal}` has a standing move, `{}` to `{}`",
+                        stands.word, stands.target
+                    )
+                }),
+            };
+            let twice = Some(&places[signal])
+                .filter(|places| places.len() > 1)
+                .map(|places| {
+                    format!(
+                        "the signal `{signal}` stands in {}, and a signal has one move",
+                        places.join(" and ")
+                    )
+                });
+            wrong.extend(
+                [why, twice]
+                    .into_iter()
+                    .flatten()
+                    .map(|why| Wrong { list, place, why }),
+            );
+        }
+    }
+
+    /// Each join, attach, chore and other move whose target cannot stand.
+    fn wrong_moves(&self, file: &File, wrong: &mut Vec<Wrong>) {
+        let new: BTreeSet<&str> = file.intents.iter().map(|new| new.name.as_str()).collect();
+        let mut add = |list, place, why| wrong.push(Wrong { list, place, why });
+        for (place, join) in file.joins.iter().enumerate() {
+            let name = join.intent.as_str();
+            if !new.contains(name) && self.intents.state(name) != Some("proposed") {
+                add(
+                    JOINS,
+                    place,
+                    format!(
+                        "{}, and a join names a new intent of the file or a proposed one",
+                        self.state(name)
+                    ),
+                );
+            }
+        }
+        for (place, attach) in file.attaches.iter().enumerate() {
+            let name = attach.intent.as_str();
+            if self.intents.state(name) != Some(IN_PROGRESS) {
+                add(
+                    ATTACHES,
+                    place,
+                    format!("{}, and an attach names one in progress", self.state(name)),
+                );
+            }
+        }
+        for (place, chore) in file.chores.iter().enumerate() {
+            match self.registered(&chore.repository) {
+                None => add(CHORES, place, self.unregistered(&chore.repository)),
+                Some(address) if !is_repository(address) => {
+                    let why = format!(
+                        "host.toml gives the repository as `{address}`, and a batch takes \
+                         `owner/name` of ASCII letters, digits, `_`, `.` and `-`, \
+                         {LONGEST_REPOSITORY} characters at the most"
+                    );
+                    add(CHORES, place, why);
+                }
+                Some(_) => {}
+            }
+        }
+        for (place, other) in file.others.iter().enumerate() {
+            let why = match (&other.move_, &other.claim) {
+                (v7::OtherMove::Drop, Some(claim)) => {
+                    format!("a `drop` names no claim, and it names `{claim}`")
+                }
+                (v7::OtherMove::Answered, None) => "an `answered` names its claim".to_string(),
+                (v7::OtherMove::Challenge, None) => "a `challenge` names its claim".to_string(),
+                _ => continue,
+            };
+            add(OTHERS, place, why);
+        }
+    }
+
+    /// Each new intent whose name is held already, that no join names,
+    /// whose brief does not quote each signal joined into it, or that is not
+    /// in one elaboration, and each elaboration that names an intent which
+    /// is not new in the file and which no attach of the file names.
+    fn wrong_intents(&self, file: &File, wrong: &mut Vec<Wrong>) {
+        let mut add = |list, place, why| wrong.push(Wrong { list, place, why });
+        for (place, new) in file.intents.iter().enumerate() {
+            let name = new.name.as_str();
+            let batch = self.batches.iter().find(|batch| {
+                let mut held = batch.passed.intents.iter();
+                held.any(|held| held.name.as_str() == name)
+            });
+            if self.intents.state(name).is_some() {
+                let why = format!("{}, and a new intent takes a new name", self.state(name));
+                add(INTENTS, place, why);
+            } else if let Some(batch) = batch {
+                let why = format!(
+                    "the batch `{}` holds the new intent `{name}` already",
+                    batch.passed.batch.as_str()
+                );
+                add(INTENTS, place, why);
+            }
+            if let Some(first) = file.intents[..place]
+                .iter()
+                .position(|held| held.name.as_str() == name)
+            {
+                let why = format!("`intents[{first}]` holds the name `{name}` already");
+                add(INTENTS, place, why);
+            }
+            let joined: BTreeSet<&str> = file
+                .joins
+                .iter()
+                .filter(|join| join.intent.as_str() == name)
+                .map(|join| join.signal.as_str())
+                .collect();
+            if joined.is_empty() {
+                add(INTENTS, place, format!("no join names the intent `{name}`"));
+            }
+            for signal in joined {
+                if !quotes(&new.brief, signal) {
+                    let why = format!(
+                        "the brief of `{name}` does not quote the signal `{signal}`: \
+                         it gives the words after `> ` and a line with the signal's id"
+                    );
+                    add(INTENTS, place, why);
+                }
+            }
+            let covered = file
+                .elaborations
+                .iter()
+                .flat_map(|elaboration| &elaboration.intents)
+                .filter(|held| held.as_str() == name)
+                .count();
+            if covered != 1 {
+                let many = match covered {
+                    0 => "no elaboration".to_string(),
+                    _ => format!("{covered} places of the elaborations"),
+                };
+                let why = format!("the intent `{name}` stands in {many}, and a new one in one");
+                add(INTENTS, place, why);
+            }
+        }
+        let new = file.intents.iter().map(|new| new.name.as_str());
+        let attached = file.attaches.iter().map(|attach| attach.intent.as_str());
+        let covers: BTreeSet<&str> = new.chain(attached).collect();
+        for (place, elaboration) in file.elaborations.iter().enumerate() {
+            for name in &elaboration.intents {
+                let name = name.as_str();
+                if !covers.contains(name) {
+                    let why = format!(
+                        "it covers `{name}`, which is no new intent of the file and which no \
+                         attach of the file names"
+                    );
+                    add(ELABORATIONS, place, why);
+                }
+            }
+        }
+    }
+
+    /// Each move that weir's check of the batch refuses, in weir's words,
+    /// among the entries that `wrong` does not name yet.
+    fn refused_by_weir(&self, file: &File, wrong: &[Wrong], batch: &str, at: &str) -> Vec<Wrong> {
+        let sound = |list: &str, place: usize| {
+            !wrong
+                .iter()
+                .any(|entry| entry.list == list && entry.place == place)
+        };
+        let rest = File {
+            joins: kept(&file.joins, |place, _| sound(JOINS, place)),
+            attaches: kept(&file.attaches, |place, _| sound(ATTACHES, place)),
+            chores: kept(&file.chores, |place, _| sound(CHORES, place)),
+            others: kept(&file.others, |place, _| sound(OTHERS, place)),
+            ..File::default()
+        };
+        if rest.moved().is_empty() {
+            return Vec::new();
+        }
+        let Err(refused) = rest.pass(batch, "", self.intents).form(self.inbox, at) else {
+            return Vec::new();
+        };
+        let moved = file.moved();
+        refused
+            .0
+            .iter()
+            .flat_map(|not_taken| {
+                let named: Vec<Wrong> = moved
+                    .iter()
+                    .filter(|(_, _, signal)| *signal == not_taken.what)
+                    .map(|(list, place, _)| Wrong {
+                        list,
+                        place: *place,
+                        why: not_taken.to_string(),
+                    })
+                    .collect();
+                named
+            })
+            .collect()
+    }
+}
+
+/// The entries of `list` that `keeps` keeps, by its place and itself.
+fn kept<T: Clone>(list: &[T], keeps: impl Fn(usize, &T) -> bool) -> Vec<T> {
+    list.iter()
+        .enumerate()
+        .filter(|(place, entry)| keeps(*place, entry))
+        .map(|(_, entry)| entry.clone())
+        .collect()
+}
+
+impl File {
+    /// The batch `batch` of these moves, which the run `run` wrote, where
+    /// Boom holds `intents`.
+    fn pass(self, batch: &str, run: &str, intents: &Intents) -> Pass {
+        Pass {
+            batch: batch.to_string(),
+            run: run.to_string(),
+            joins: self.joins,
+            attaches: self.attaches,
+            chores: self.chores,
+            others: self.others,
+            intents: self.intents,
+            elaborations: self.elaborations,
+            in_progress: intents.in_progress().map(str::to_string).collect(),
+        }
+    }
+}
+
+/// The name of the next batch of `inbox` at `at`: its day in UTC and the
+/// first letters, `a` to `z` and then `aa`, that no batch of the inbox has
+/// had.
+fn next_batch(inbox: &InboxAt, at: Timestamp) -> String {
+    let day = at.strftime("%Y-%m-%d").to_string();
+    (1..)
+        .map(|count| format!("{day}-{}", letters(count)))
+        .find(|name| inbox.batch(name).is_none())
+        .expect("the counts have no end")
+}
+
+/// The letters of `count`, from 1: `a` to `z`, then `aa`, `ab` and on.
+fn letters(mut count: usize) -> String {
+    let mut letters = Vec::new();
+    while count > 0 {
+        count -= 1;
+        letters.push(char::from(b'a' + (count % 26) as u8));
+        count /= 26;
+    }
+    letters.iter().rev().collect()
+}
+
+/// The batch that `file` of the run `run` comes to at the head `read`,
+/// against Boom's `intents` and the listed `drive`, made at the instant
+/// `now`: every move of the file, or none where it holds no move.
+fn judge(
+    file: &File,
+    run: &str,
+    read: &Read,
+    intents: &Intents,
+    drive: Option<&KeptDrive>,
+    now: Timestamp,
+    at: &str,
+) -> Result<Option<Pass>, String> {
+    let batch = next_batch(&read.inbox, now);
+    let against = Against {
+        inbox: &read.inbox,
+        batches: &read.batches,
+        intents,
+        drive,
+    };
+    let wrong = against.wrong(file, &batch, at);
+    if !wrong.is_empty() {
+        return Err(refusal(wrong));
+    }
+    let mut file = file.clone();
+    for chore in &mut file.chores {
+        if let Some(address) = against.registered(&chore.repository) {
+            chore.repository = address.to_string();
+        }
+    }
+    Ok((!file.moved().is_empty()).then(|| file.pass(&batch, run, intents)))
+}
+
+/// `millpond curate`: takes `text`, the file of the curation run `run`, to
+/// the inbox of the drive `kept` on the host `machine`. The file's form is
+/// read first, then the host's drives, then Boom's intents, only where the
+/// file names one and with the store let go; and then one hold of the store
+/// reads the head, checks each entry, forms the batch and commits it, so
+/// the batch stands on the head it was checked at
+/// (a-millpond-command-opens-its-store-only-to-read-or-write-it). Where the
+/// batch holds a new intent, it is then proposed in Boom at once, as a tick
+/// proposes it ([`tick::propose`]). The batch stands whatever comes of that,
+/// so what is not proposed goes to the answer's `errors`, and a later tick
+/// proposes it. The answer gives the batch, none where the file moves
+/// nothing, the signals that passed, the batch's new intents, those proposed
+/// and the store's sync.
+pub fn curate(
+    stores: &Stores,
+    kept: &Kept,
+    machine: &str,
+    text: &str,
+    run: &str,
+) -> Result<Value, String> {
+    if run.is_empty() {
+        return Err("`--run` is empty, and a batch names the run that wrote it".into());
+    }
+    if run.chars().count() > LONGEST_RUN {
+        return Err(format!(
+            "`--run` is longer than {LONGEST_RUN} characters, the most that a batch takes"
+        ));
+    }
+    let file = File::read(text)?;
+    let listed = stores
+        .accounts
+        .drives()
+        .map_err(|error| error.to_string())?
+        .drives
+        .into_iter()
+        .find(|drive| drive.id == kept.drive.as_str());
+    let intents = if file.names_an_intent() {
+        intents::ask(boom::program().as_deref(), kept.drive.as_str())
+            .map_err(|why| format!("the file is refused, as Boom's intents are not read: {why}"))?
+    } else {
+        Intents::default()
+    };
+    let (now, at) = (clock::now(), clock::stamp());
+    let judged = |read: &Read| judge(&file, run, read, &intents, listed.as_ref(), now, &at);
+    // A drive with no store on this host holds no signal, so its file is
+    // refused or empty, and the store is not made for it.
+    if !kept.stored {
+        judged(&read::lay(&[])?)?;
+        let sync = status::unstored_sync();
+        return Ok(answer(kept, &file, None, sync, &[], &[]));
+    }
+    let held = stores.hold(&kept.drive)?;
+    let written = held.write(machine, &at, |head| {
+        let pass = judged(head)?;
+        let formed = pass
+            .clone()
+            .map(|pass| pass.form(&head.inbox, &at))
+            .transpose()
+            .map_err(|refused| refused.to_string())?;
+        Ok((formed, pass))
+    });
+    let sync = held.sync();
+    let opens = matches!(&written, Ok(Some(pass)) if !pass.intents.is_empty());
+    // The events are read before the sync, as [`tick::batches`] asks.
+    let stand = opens.then(|| {
+        let acts = held.acts()?;
+        tick::batches(&acts, &held.sync()?)
+    });
+    held.shut();
+    // A batch that is written is answered as written, whatever its sync says.
+    let pass = written?;
+    let sync = sync.map_or_else(|why| json!({"said": why}), |sync| json!(sync));
+    let mut errors = Vec::new();
+    let proposed = match stand {
+        None => Vec::new(),
+        Some(Ok(batches)) => {
+            let boom = boom::program();
+            let boom = boom.as_deref();
+            tick::propose(stores, &kept.drive, machine, boom, &batches, &mut errors)
+        }
+        Some(Err(why)) => {
+            errors.push(format!("the new intents are not proposed yet: {why}"));
+            Vec::new()
+        }
+    };
+    Ok(answer(kept, &file, pass.as_ref(), sync, &proposed, &errors))
+}
+
+/// The answer of [`curate`] for `file`, whose every move `pass` holds, with
+/// the intents `proposed` in Boom and the `errors` of their proposal.
+fn answer(
+    kept: &Kept,
+    file: &File,
+    pass: Option<&Pass>,
+    sync: Value,
+    proposed: &[String],
+    errors: &[String],
+) -> Value {
+    let moved = file.moved().into_iter();
+    let passed: Vec<&str> = moved.map(|(_, _, signal)| signal).collect();
+    let intents: Vec<&str> = pass
+        .iter()
+        .flat_map(|pass| &pass.intents)
+        .map(|new| new.name.as_str())
+        .collect();
+    json!({
+        "drive": kept.drive.as_str(),
+        "batch": pass.map(|pass| pass.batch.as_str()),
+        "passed": passed,
+        "intents": intents,
+        "proposed": proposed,
+        "sync": sync,
+        "errors": errors,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use weir_attach::Repository;
+
+    use super::*;
+    use crate::store::fixture::{self, signal, Host, MCP, PALETTE};
+
+    const PAGE: &str = "the-shop-has-one-page";
+    const RUN: &str = "0123456789ab/curate--2027-01-04-a";
+    const AT: &str = "2027-01-04T09:00:00Z";
+    const RELEASE: &str = "release/github/boomdrivedev/sluice/0.97.0";
+
+    /// The text of a file whose lists are those of `lists`, each other list
+    /// empty.
+    fn text(lists: Value) -> String {
+        let mut file = json!({
+            "joins": [], "attaches": [], "chores": [],
+            "others": [], "intents": [], "elaborations": [],
+        });
+        for (list, entries) in lists.as_object().unwrap() {
+            file[list] = entries.clone();
+        }
+        file.to_string()
+    }
+
+    fn file(lists: Value) -> File {
+        File::read(&text(lists)).unwrap()
+    }
+
+    /// The part of a brief that quotes `signal`.
+    fn quote(signal: &str) -> String {
+        format!("> One page\n\nmember-7f3a, 2027-01-04 08:58 UTC, {signal}\n")
+    }
+
+    /// The new intent `name`, whose brief quotes `signal`, and the
+    /// elaboration of it.
+    fn new_intent(name: &str, signal: &str) -> (Value, Value) {
+        (
+            json!({"name": name, "subject": "The shop has one page", "brief": quote(signal)}),
+            json!({"kind": "ruling", "intents": [name], "why": "The words state it whole.", "questions": []}),
+        )
+    }
+
+    /// A file that joins the signal `joined` into the new intent [`PAGE`].
+    fn joining(joined: &str) -> Value {
+        let (intent, elaboration) = new_intent(PAGE, joined);
+        json!({
+            "joins": [{"signal": joined, "intent": PAGE}],
+            "intents": [intent],
+            "elaborations": [elaboration],
+        })
+    }
+
+    fn chore(signal: &str, repository: &str) -> Value {
+        json!({
+            "signal": signal, "repository": repository,
+            "subject": "Correct the street", "why": "The words name the one line to change.",
+            "questions": [],
+        })
+    }
+
+    /// A host with no settings and an unmoved signal of the palette, one of
+    /// `mcp` and one of a release.
+    fn host() -> Host {
+        let mut host = Host::new("altair");
+        for (key, source) in [(PALETTE, "palette"), (MCP, "mcp"), (RELEASE, "release")] {
+            let line = fixture::capture_line(key, source);
+            host.take_line(&line, None, "2027-01-04T08:59:00Z");
+        }
+        host
+    }
+
+    /// The drive with its registered repositories `acme/shop`, once
+    /// `acme/store`, and `acme/site`.
+    fn drive() -> KeptDrive {
+        let repository = |address: &str, was: &[&str]| Repository {
+            address: address.into(),
+            was: was.iter().map(|name| name.to_string()).collect(),
+        };
+        KeptDrive {
+            id: "d1".into(),
+            name: None,
+            repositories: vec![
+                repository("acme/shop", &["acme/store"]),
+                repository("acme/site", &[]),
+            ],
+            account: None,
+        }
+    }
+
+    /// What `lists` comes to at the head of `host`, where Boom holds
+    /// `intents`.
+    fn judged(host: &Host, lists: Value, intents: &[(&str, &str)]) -> Result<Option<Pass>, String> {
+        judge(
+            &file(lists),
+            RUN,
+            &host.read(),
+            &Intents::of(intents),
+            Some(&drive()),
+            AT.parse().unwrap(),
+            AT,
+        )
+    }
+
+    /// The refusal of `lists`, which holds each of `words`.
+    fn refused(host: &Host, lists: Value, intents: &[(&str, &str)], words: &[&str]) {
+        let why = match judged(host, lists, intents) {
+            Err(why) => why,
+            Ok(_) => panic!("the file was taken, and {words:?} is refused"),
+        };
+        for word in words {
+            assert!(why.contains(word), "{word:?} in {why}");
+        }
+    }
+
+    #[test]
+    fn file_of_another_form_is_refused_by_its_place() {
+        let mut lacks: Value = serde_json::from_str(&text(json!({}))).unwrap();
+        lacks.as_object_mut().unwrap().remove("others");
+        let mut bolt = chore("a#1", "acme/shop");
+        bolt["bolt"] = json!("b1");
+        let mut long = chore("a#1", "acme/shop");
+        long["subject"] = json!("s".repeat(201));
+        let claimed = |claim: &str| {
+            text(json!({"others": [
+                {"signal": "a#1", "move": "answered", "claim": claim, "why": "w"},
+            ]}))
+        };
+        let cases: [(String, &[&str]); 15] = [
+            ("[]".into(), &["not one JSON object"]),
+            ("{".into(), &["no JSON"]),
+            (lacks.to_string(), &["`others`"]),
+            (text(json!({"units": []})), &["`units`"]),
+            (text(json!({"joins": {}})), &["`joins` is not a list"]),
+            (
+                text(json!({"chores": [chore("a#1", "acme/shop"), bolt]})),
+                &["`chores[1]`", "`bolt`"],
+            ),
+            (
+                text(json!({"chores": [{"signal": "a#1", "questions": []}], "joins": ["a#1"]})),
+                &["`chores[0]`", "repository", "`joins[0]`", "not an object"],
+            ),
+            (text(json!({"chores": [long]})), &["`chores[0]`", "200"]),
+            (
+                text(json!({"joins": [{"signal": "a#1", "intent": "One page"}]})),
+                &["`joins[0]`", "`One page`"],
+            ),
+            (
+                text(json!({"intents": [{"name": "a", "subject": "One\ntwo", "brief": "b"}]})),
+                &["`intents[0]`", "more than one line"],
+            ),
+            (claimed("a"), &["`others[0]`", "`<name>@<version>`"]),
+            (claimed("a@fcead2aaae5"), &["`others[0]`", "12 lowercase"]),
+            (claimed("a@FCEAD2AAAE5B"), &["`others[0]`", "12 lowercase"]),
+            (claimed("a--b@fcead2aaae5b"), &["`others[0]`", "`a--b@"]),
+            (claimed("-a@fcead2aaae5b"), &["`others[0]`", "`-a@"]),
+        ];
+        for (text, words) in cases {
+            let why = File::read(&text).expect_err(&text);
+            for word in words {
+                assert!(why.contains(word), "{word:?} in {why}");
+            }
+        }
+    }
+
+    /// An elaboration and a chore each hold none to three questions, each an
+    /// object of one text with words (curation, "No questions given", "Four
+    /// questions", "A question with no words").
+    #[test]
+    fn file_with_wrong_questions_is_refused_by_its_place() {
+        let one = json!({"text": "What is the street now?"});
+        let cases: [(Value, &[&str]); 5] = [
+            (Value::Null, &["missing field `questions`"]),
+            (json!([one, one, one, one]), &["`questions`", "more than 3"]),
+            (
+                json!([one, {"text": ""}]),
+                &["`questions[1].text`", "empty"],
+            ),
+            (
+                json!([{"text": "Which?", "guess": "This"}]),
+                &["`questions[0]`", "`guess`"],
+            ),
+            (json!(["Which?"]), &["invalid type"]),
+        ];
+        for (questions, words) in cases {
+            for (list, mut entry) in [
+                (CHORES, chore("a#1", "acme/shop")),
+                (ELABORATIONS, new_intent(PAGE, "a#1").1),
+            ] {
+                match &questions {
+                    Value::Null => drop(entry.as_object_mut().unwrap().remove("questions")),
+                    questions => entry["questions"] = questions.clone(),
+                }
+                let mut lists = json!({});
+                lists[list] = json!([entry]);
+                let why = File::read(&text(lists)).expect_err(list);
+                assert!(why.contains(&format!("`{list}[0]`")), "{why}");
+                for word in words {
+                    assert!(why.contains(word), "{word:?} in {why}");
+                }
+            }
+        }
+        let mut three = chore("a#1", "acme/shop");
+        three["questions"] = json!([one, one, one]);
+        let read = file(json!({"chores": [three]}));
+        assert_eq!(read.chores[0].questions.len(), 3);
+    }
+
+    /// An elaboration and a chore each hold a why of 1 to 300 characters
+    /// (curation, "No reason given", "An empty reason").
+    #[test]
+    fn file_with_a_wrong_why_is_refused_by_its_place() {
+        let cases: [(Value, &[&str]); 3] = [
+            (Value::Null, &["missing field `why`"]),
+            (json!(""), &["`why` is empty"]),
+            (json!("w".repeat(301)), &["`why`", "longer than 300"]),
+        ];
+        for (why, words) in cases {
+            for (list, mut entry) in [
+                (CHORES, chore("a#1", "acme/shop")),
+                (ELABORATIONS, new_intent(PAGE, "a#1").1),
+            ] {
+                match &why {
+                    Value::Null => drop(entry.as_object_mut().unwrap().remove("why")),
+                    why => entry["why"] = why.clone(),
+                }
+                let mut lists = json!({});
+                lists[list] = json!([entry]);
+                let said = File::read(&text(lists)).expect_err(list);
+                assert!(said.contains(&format!("`{list}[0]`")), "{said}");
+                for word in words {
+                    assert!(said.contains(word), "{word:?} in {said}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn file_of_six_empty_lists_is_an_empty_run() {
+        let judged = judged(&host(), json!({}), &[]).unwrap();
+        assert!(judged.is_none());
+    }
+
+    #[test]
+    fn entry_two_wrong_entries_are_each_named() {
+        let lists = json!({
+            "joins": [
+                {"signal": signal(PALETTE), "intent": PAGE},
+                {"signal": "palette/none#1", "intent": PAGE},
+            ],
+            "chores": [chore(&signal(MCP), "acme/shopp")],
+        });
+        refused(
+            &host(),
+            lists,
+            &[(PAGE, "proposed")],
+            &[
+                "`chores[0]`",
+                "`acme/shopp`",
+                "`joins[1]`",
+                "holds no signal `palette/none#1`",
+            ],
+        );
+    }
+
+    #[test]
+    fn entry_a_signal_in_two_lists_is_refused() {
+        let mut lists = joining(&signal(PALETTE));
+        lists["chores"] = json!([chore(&signal(PALETTE), "acme/shop")]);
+        let both = format!("`{}` stands in `joins[0]` and `chores[0]`", signal(PALETTE));
+        refused(&host(), lists, &[], &[&both]);
+    }
+
+    #[test]
+    fn entry_a_signal_with_a_standing_move_is_refused() {
+        let mut host = host();
+        host.pass(
+            fixture::pass("2027-01-04-a", &[], &[&signal(PALETTE)], &[]),
+            AT,
+        );
+        let lists = json!({"chores": [chore(&signal(PALETTE), "acme/shop")]});
+        let words = [
+            &signal(PALETTE),
+            "has a standing move",
+            "`route` to `acme/shop`",
+        ];
+        refused(&host, lists, &[], &words);
+    }
+
+    #[test]
+    fn entry_a_join_into_a_proposed_intent_stands() {
+        let lists = json!({"joins": [{"signal": signal(PALETTE), "intent": PAGE}]});
+        let judged = judged(&host(), lists, &[(PAGE, "proposed")]).unwrap();
+        let pass = judged.unwrap();
+        assert_eq!(pass.joins.len(), 1);
+        assert!(pass.intents.is_empty());
+    }
+
+    #[test]
+    fn entry_a_join_into_another_intent_is_refused_by_its_state() {
+        let lists = json!({"joins": [{"signal": signal(PALETTE), "intent": PAGE}]});
+        let host = host();
+        let words = ["`joins[0]`", PAGE, "`in_progress`"];
+        refused(&host, lists.clone(), &[(PAGE, "in_progress")], &words);
+        refused(&host, lists, &[], &["`joins[0]`", "Boom holds no intent"]);
+    }
+
+    #[test]
+    fn entry_a_new_intent_that_boom_holds_is_refused() {
+        refused(
+            &host(),
+            joining(&signal(PALETTE)),
+            &[(PAGE, "rejected")],
+            &["`intents[0]`", PAGE, "`rejected`"],
+        );
+    }
+
+    #[test]
+    fn entry_a_new_intent_that_waits_for_the_tick_is_refused() {
+        let mut host = host();
+        let first = signal(PALETTE);
+        host.pass(
+            fixture::pass("2027-01-04-a", &[(&first, PAGE)], &[], &[PAGE]),
+            AT,
+        );
+        let words = ["`intents[0]`", PAGE, "the batch `2027-01-04-a`"];
+        refused(&host, joining(&signal(MCP)), &[], &words);
+    }
+
+    #[test]
+    fn entry_a_new_intent_is_joined_and_in_one_elaboration() {
+        let host = host();
+        let mut alone = joining(&signal(PALETTE));
+        alone["elaborations"] = json!([]);
+        refused(&host, alone, &[], &["`intents[0]`", PAGE, "no elaboration"]);
+
+        let mut twice = joining(&signal(PALETTE));
+        let one = twice["elaborations"][0].clone();
+        twice["elaborations"] = json!([one, one]);
+        refused(&host, twice, &[], &["`intents[0]`", "2 places"]);
+
+        let mut unjoined = joining(&signal(PALETTE));
+        unjoined["joins"] = json!([]);
+        refused(&host, unjoined, &[], &["`intents[0]`", "no join names"]);
+
+        let mut doubled = joining(&signal(PALETTE));
+        let one = doubled["intents"][0].clone();
+        doubled["intents"] = json!([one, one]);
+        refused(&host, doubled, &[], &["`intents[1]`", "`intents[0]` holds"]);
+
+        let mut unknown = joining(&signal(PALETTE));
+        unknown["elaborations"][0]["intents"] = json!([PAGE, "another"]);
+        refused(&host, unknown, &[], &["`elaborations[0]`", "`another`"]);
+    }
+
+    /// An elaboration covers an intent in progress that an attach of the
+    /// file names, alone or beside a new intent, and the attach needs none
+    /// (curation, "An intent in progress that the batch adds to").
+    #[test]
+    fn entry_an_elaboration_covers_an_intent_that_an_attach_names() {
+        let host = host();
+        let held = [("the-shop-is-fast", "in_progress")];
+        let attach = json!([{"signal": signal(MCP), "intent": "the-shop-is-fast"}]);
+        let (_, mut elaboration) = new_intent("the-shop-is-fast", "");
+        elaboration["kind"] = json!("research");
+
+        let alone = json!({"attaches": attach, "elaborations": [elaboration]});
+        let pass = judged(&host, alone, &held).unwrap().unwrap();
+        assert!(pass.intents.is_empty());
+        assert_eq!(pass.elaborations.len(), 1);
+        assert_eq!(pass.elaborations[0].intents[0].as_str(), "the-shop-is-fast");
+
+        let mut both = joining(&signal(PALETTE));
+        both["attaches"] = attach;
+        let bare = judged(&host, both.clone(), &held).unwrap().unwrap();
+        assert_eq!(bare.elaborations.len(), 1);
+        both["elaborations"][0]["intents"] = json!([PAGE, "the-shop-is-fast"]);
+        let pass = judged(&host, both, &held).unwrap().unwrap();
+        assert_eq!(pass.elaborations[0].intents.len(), 2);
+    }
+
+    /// An elaboration of an intent that the file adds nothing to, or that a
+    /// join adds to while its first yes still waits, is refused (curation,
+    /// "An intent that the batch adds nothing to", "A proposed intent that a
+    /// join names").
+    #[test]
+    fn entry_an_elaboration_of_an_intent_with_no_attach_is_refused() {
+        let host = host();
+        let (_, elaboration) = new_intent(PAGE, "");
+        let words = ["`elaborations[0]`", PAGE, "no attach"];
+        let alone = json!({"elaborations": [elaboration]});
+        refused(&host, alone, &[(PAGE, "in_progress")], &words);
+        let joined = json!({
+            "joins": [{"signal": signal(PALETTE), "intent": PAGE}],
+            "elaborations": [elaboration],
+        });
+        refused(&host, joined, &[(PAGE, "proposed")], &words);
+    }
+
+    /// A new intent's brief quotes each signal joined into it: a brief that
+    /// retells the words, one with a quote and no id, one that names another
+    /// id with the same start, and one that quotes the first of two signals
+    /// are each refused, naming the intent and the signal (curation, "A brief
+    /// that retells", "A brief that leaves out one of two signals").
+    #[test]
+    fn entry_a_brief_that_does_not_quote_a_joined_signal_is_refused() {
+        let host = host();
+        let first = signal(PALETTE);
+        let retold = format!("Someone wants one page, in {first}.\n");
+        for brief in [
+            retold.as_str(),
+            "> One page\n\nmember-7f3a\n",
+            &quote(&format!("{first}2")),
+        ] {
+            let mut lists = joining(&first);
+            lists["intents"][0]["brief"] = json!(brief);
+            let words = ["`intents[0]`", PAGE, "does not quote", &first];
+            refused(&host, lists, &[], &words);
+        }
+
+        let mut two = joining(&first);
+        let second = json!({"signal": signal(MCP), "intent": PAGE});
+        two["joins"].as_array_mut().unwrap().push(second);
+        let unquoted = format!("does not quote the signal `{}`", signal(MCP));
+        refused(&host, two, &[], &["`intents[0]`", &unquoted]);
+    }
+
+    /// An attach onto an intent that is not in progress is refused by its
+    /// state, and onto one that Boom does not hold by its name (curation,
+    /// "An attach to an intent that is not in progress", "An attach to an
+    /// intent that Boom does not hold").
+    #[test]
+    fn entry_an_attach_to_an_intent_not_in_progress_is_refused_by_its_state() {
+        let host = host();
+        let lists = json!({"attaches": [{"signal": signal(PALETTE), "intent": PAGE}]});
+        for state in ["proposed", "done", "canceled"] {
+            let named = format!("`{state}`");
+            let words = ["`attaches[0]`", PAGE, &named];
+            refused(&host, lists.clone(), &[(PAGE, state)], &words);
+        }
+        let words = ["`attaches[0]`", "Boom holds no intent", PAGE];
+        refused(&host, lists, &[("another", "in_progress")], &words);
+    }
+
+    /// Two signals attached to one intent in progress, of which the inbox
+    /// has no item, are one batch that proposes nothing and stands once it
+    /// is read again, with no word of what is in progress (curation, "Two
+    /// captures of one intent in progress").
+    #[test]
+    fn entry_an_attach_to_an_intent_in_progress_stands() {
+        let mut host = host();
+        let lists = json!({"attaches": [
+            {"signal": signal(PALETTE), "intent": PAGE},
+            {"signal": signal(MCP), "intent": PAGE},
+        ]});
+        let held = [(PAGE, "in_progress"), ("another", "done")];
+        let pass = judged(&host, lists, &held).unwrap().unwrap();
+        assert_eq!(pass.attaches.len(), 2);
+        assert!(pass.intents.is_empty());
+        assert_eq!(pass.in_progress, [PAGE]);
+        host.pass(pass, AT);
+        let read = host.read();
+        assert_eq!(read.batches.len(), 1, "{:?}", read.passed_over);
+        assert_eq!(read.inbox.item_signals(PAGE).len(), 2);
+        assert!(read.inbox.item(PAGE).is_none());
+        assert_eq!(read.inbox.unmoved().len(), 1);
+    }
+
+    #[test]
+    fn entry_a_chore_of_no_registered_repository_is_refused() {
+        let lists = json!({"chores": [chore(&signal(PALETTE), "acme/shopp")]});
+        let host = host();
+        let words = ["`chores[0]`", "`acme/shopp`", "acme/shop, acme/site"];
+        refused(&host, lists.clone(), &[], &words);
+        let none = Intents::default();
+        let at = AT.parse().unwrap();
+        let Err(why) = judge(&file(lists), RUN, &host.read(), &none, None, at, AT) else {
+            panic!("a chore of no drive's repository was taken");
+        };
+        assert!(why.contains("gives the drive no repository"), "{why}");
+    }
+
+    /// A registered address that the event's form refuses is refused
+    /// before the batch is formed (curation, "A registered repository that
+    /// a batch cannot name").
+    #[test]
+    fn entry_a_chore_of_an_address_that_a_batch_takes_none_of_is_refused() {
+        let long = format!("acme/{}", "s".repeat(196));
+        for address in [
+            "acme/shop/web",
+            "acme",
+            "-acme/shop",
+            "acme/the shop",
+            &long,
+        ] {
+            assert!(!is_repository(address), "{address}");
+            let mut drive = drive();
+            drive.repositories[0].address = address.into();
+            let lists = json!({"chores": [chore(&signal(PALETTE), address)]});
+            let none = Intents::default();
+            let at = AT.parse().unwrap();
+            let read = host().read();
+            let judged = judge(&file(lists), RUN, &read, &none, Some(&drive), at, AT);
+            let Err(why) = judged else {
+                panic!("a chore of `{address}` was taken");
+            };
+            assert!(why.contains("`chores[0]`"), "{why}");
+            assert!(why.contains("`owner/name`"), "{why}");
+        }
+        assert!(is_repository(&long[..200]));
+        assert!(is_repository("Acme_1/.shop-web"));
+    }
+
+    #[test]
+    fn entry_a_chore_names_the_registered_address() {
+        for named in ["acme/shop", "Acme/Shop", "acme/store"] {
+            let lists = json!({"chores": [chore(&signal(PALETTE), named)]});
+            let judged = judged(&host(), lists, &[]).unwrap();
+            let chores = judged.unwrap().chores;
+            assert_eq!(chores.len(), 1, "{named}");
+            assert_eq!(chores[0].repository, "acme/shop", "{named}");
+            assert_eq!(chores[0].signal.as_str(), signal(PALETTE));
+        }
+    }
+
+    #[test]
+    fn entry_each_other_move_names_a_claim_as_its_word_asks() {
+        let claim = "a-page-has-one-line@fcead2aaae5b";
+        let host = host();
+        let other = |word: &str, claim: Option<&str>| {
+            json!({"others": [{
+                "signal": signal(PALETTE), "move": word, "claim": claim, "why": "It is said.",
+            }]})
+        };
+        for (word, claim) in [
+            ("drop", None),
+            ("answered", Some(claim)),
+            ("challenge", Some(claim)),
+        ] {
+            let judged = judged(&host, other(word, claim), &[]).unwrap();
+            assert_eq!(judged.unwrap().others.len(), 1, "{word}");
+        }
+        for (word, claim) in [
+            ("drop", Some(claim)),
+            ("answered", None),
+            ("challenge", None),
+        ] {
+            refused(&host, other(word, claim), &[], &["`others[0]`", word]);
+        }
+    }
+
+    /// Every move stands, for a signal of each source, with no settings
+    /// recorded (curation, "Signals of two sources", "No settings
+    /// recorded").
+    #[test]
+    fn batch_holds_every_move_of_any_source() {
+        let mut lists = joining(&signal(PALETTE));
+        let joined = json!({"signal": signal(RELEASE), "intent": PAGE});
+        lists["joins"].as_array_mut().unwrap().push(joined);
+        let both = [quote(&signal(PALETTE)), quote(&signal(RELEASE))];
+        lists["intents"][0]["brief"] = json!(both.join("\n"));
+        lists["chores"] = json!([chore(&signal(MCP), "acme/shop")]);
+        let host = host();
+        assert!(host.read().settings.is_none());
+        let pass = judged(&host, lists, &[]).unwrap().unwrap();
+        assert_eq!(pass.joins.len(), 2);
+        assert_eq!(pass.chores.len(), 1);
+        assert_eq!(pass.intents.len(), 1);
+        assert_eq!(pass.elaborations.len(), 1);
+    }
+
+    /// A batch names its day and letter, and its run (curation, "The first
+    /// two batches of a day").
+    #[test]
+    fn batch_names_its_run_and_the_next_letter() {
+        let mut host = host();
+        let lists = json!({"chores": [chore(&signal(PALETTE), "acme/shop")]});
+        let first = judged(&host, lists, &[]).unwrap().unwrap();
+        assert_eq!(first.batch, "2027-01-04-a");
+        assert_eq!(first.run, RUN);
+        host.pass(first, AT);
+        assert_eq!(
+            next_batch(&host.head(), AT.parse().unwrap()),
+            "2027-01-04-b"
+        );
+        let named: Vec<String> = [1, 26, 27, 52, 53, 702, 703].map(letters).into();
+        assert_eq!(named, ["a", "z", "aa", "az", "ba", "zz", "aaa"]);
+    }
+}

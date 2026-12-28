@@ -421,8 +421,9 @@ answer, three at the most, and none where nothing is missing. The `brief`
 of a new intent quotes each signal joined into it: its words after `> `,
 and a line with its id. Each new intent stands in one elaboration. An
 elaboration can also cover an intent in progress that an entry of
-`attaches` names, where the batch adds something new to it. The run hands
-the file over once, naming itself by its place:
+`attaches` names, where the batch adds something new to it. Such an intent
+stands in one elaboration at the most. The run hands the file over once,
+naming itself by its place:
 
 ```sh
 millpond curate batch.json --drive family --run 0123456789ab/curate--2027-01-04-a

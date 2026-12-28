@@ -645,7 +645,8 @@ impl Against<'_> {
     /// Each new intent whose name is held already, that no join names,
     /// whose brief does not quote each signal joined into it, or that is not
     /// in one elaboration, and each elaboration that names an intent which
-    /// is not new in the file and which no attach of the file names.
+    /// is not new in the file and which no attach of the file names, or one
+    /// in progress that an elaboration names already.
     fn wrong_intents(&self, file: &File, wrong: &mut Vec<Wrong>) {
         let mut add = |list, place, why| wrong.push(Wrong { list, place, why });
         for (place, new) in file.intents.iter().enumerate() {
@@ -704,18 +705,34 @@ impl Against<'_> {
                 add(INTENTS, place, why);
             }
         }
-        let new = file.intents.iter().map(|new| new.name.as_str());
-        let attached = file.attaches.iter().map(|attach| attach.intent.as_str());
-        let covers: BTreeSet<&str> = new.chain(attached).collect();
+        let new: BTreeSet<&str> = file.intents.iter().map(|new| new.name.as_str()).collect();
+        let attached: BTreeSet<&str> = file
+            .attaches
+            .iter()
+            .map(|attach| attach.intent.as_str())
+            .collect();
+        let mut first: BTreeMap<&str, usize> = BTreeMap::new();
         for (place, elaboration) in file.elaborations.iter().enumerate() {
             for name in &elaboration.intents {
                 let name = name.as_str();
-                if !covers.contains(name) {
+                // The check of `intents` counts the places of a new one.
+                if new.contains(name) {
+                    continue;
+                }
+                if !attached.contains(name) {
                     let why = format!(
                         "it covers `{name}`, which is no new intent of the file and which no \
                          attach of the file names"
                     );
                     add(ELABORATIONS, place, why);
+                } else if let Some(held) = first.get(name) {
+                    let why = format!(
+                        "`elaborations[{held}]` covers the intent `{name}` already, and one in \
+                         progress stands in one at the most"
+                    );
+                    add(ELABORATIONS, place, why);
+                } else {
+                    first.insert(name, place);
                 }
             }
         }
@@ -1338,6 +1355,34 @@ mod tests {
         both["elaborations"][0]["intents"] = json!([PAGE, "the-shop-is-fast"]);
         let pass = judged(&host, both, &held).unwrap().unwrap();
         assert_eq!(pass.elaborations[0].intents.len(), 2);
+    }
+
+    /// An intent in progress stands in one elaboration at the most, however
+    /// many attaches name it: a second one is refused, and so is one that
+    /// names it twice (curation, "An intent in progress in two elaborations").
+    #[test]
+    fn entry_an_intent_in_progress_stands_in_one_elaboration_at_the_most() {
+        let host = host();
+        let name = "the-shop-is-fast";
+        let held = [(name, "in_progress")];
+        let attaches = json!([
+            {"signal": signal(MCP), "intent": name},
+            {"signal": signal(PALETTE), "intent": name},
+        ]);
+        let (_, elaboration) = new_intent(name, "");
+
+        let once = json!({"attaches": attaches, "elaborations": [elaboration]});
+        let pass = judged(&host, once, &held).unwrap().unwrap();
+        assert_eq!(pass.elaborations.len(), 1);
+
+        let two = json!({"attaches": attaches, "elaborations": [elaboration, elaboration]});
+        let words = ["`elaborations[1]`", "`elaborations[0]` covers", name];
+        refused(&host, two, &held, &words);
+
+        let mut doubled = elaboration;
+        doubled["intents"] = json!([name, name]);
+        let doubled = json!({"attaches": attaches, "elaborations": [doubled]});
+        refused(&host, doubled, &held, &["`elaborations[0]` covers", name]);
     }
 
     /// An elaboration of an intent that the file adds nothing to, or that a

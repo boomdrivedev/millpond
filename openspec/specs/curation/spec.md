@@ -232,6 +232,18 @@ elaboration SHALL start nothing, and waits for a member's yes.
 - **WHEN** Boom holds `the-shop-has-one-page` as `proposed`, and a file joins a signal into it and holds an elaboration that covers it
 - **THEN** it is refused, naming that elaboration and the intent
 
+### Requirement: An intent in progress stands in one elaboration at the most
+
+An intent in progress SHALL stand in one entry of `elaborations` at the
+most, once in it, however many attaches name it. `millpond curate` SHALL
+refuse each further place that names it, naming the entry, the first
+entry and that intent.
+
+#### Scenario: An intent in progress in two elaborations
+
+- **WHEN** Boom holds `the-shop-is-fast` as `in_progress`, a file attaches a signal to it, and two of the file's elaborations cover it
+- **THEN** it is refused, naming the second elaboration, the first and the intent
+
 ### Requirement: Each new intent's brief quotes each signal joined into it
 
 `millpond curate` SHALL refuse an entry of `intents` whose brief has no

@@ -40,10 +40,15 @@ fn offer(world: &World, delivery: &str, words: &str, new_intent: bool, at: &str)
 /// its drive, the settings of [`settings`], and two offers of the palette
 /// that a tick took: the page, marked as a new intent, and the street.
 fn world() -> World {
+    world_where_the_page_is_marked(true)
+}
+
+/// The world of [`world`], where the page is `marked` as a new intent.
+fn world_where_the_page_is_marked(marked: bool) -> World {
     let world = World::new(&settings());
     world.registers(&["acme/shop", "acme/site"]);
     let words = "The shop has one page with its name and one line.";
-    offer(&world, FIRST, words, true, "2027-01-04T08:58:00Z");
+    offer(&world, FIRST, words, marked, "2027-01-04T08:58:00Z");
     let words = "The street in the footer is wrong.";
     offer(&world, SECOND, words, false, "2027-01-04T09:05:00Z");
     let answer = world.json(&["tick"], NOW, "");
@@ -194,9 +199,9 @@ fn signals_gives_no_moved_signal() {
     let world = world();
     curate(
         &world,
-        &json!({"chores": [chore(&palette(FIRST), "acme/shop")]}),
+        &json!({"chores": [chore(&palette(SECOND), "acme/shop")]}),
     );
-    assert_eq!(unmoved(&world), [palette(SECOND)]);
+    assert_eq!(unmoved(&world), [palette(FIRST)]);
     assert!(refused_args(&world, &["signals"]).contains("--unmoved"));
 }
 
@@ -315,7 +320,7 @@ fn curate_writes_the_questions_that_only_a_member_can_answer() {
 /// nothing (curation, "Two captures of one intent in progress").
 #[test]
 fn curate_attaches_two_captures_to_an_intent_in_progress() {
-    let world = world();
+    let world = world_where_the_page_is_marked(false);
     world.boom_holds(PAGE, "in_progress");
     let lists = json!({"attaches": [
         {"signal": palette(FIRST), "intent": PAGE},
@@ -412,7 +417,7 @@ fn curate_refuses_a_wrong_file_whole() {
 /// twice").
 #[test]
 fn curate_refuses_the_same_file_twice() {
-    let world = world();
+    let world = world_where_the_page_is_marked(false);
     let lists = json!({"chores": [
         chore(&palette(FIRST), "acme/shop"),
         chore(&palette(SECOND), "acme/shop"),

@@ -140,8 +140,10 @@ place in the file. A file whose six lists are empty SHALL write nothing.
 
 `millpond curate` SHALL check each entry of the file before it writes.
 Where one or more are wrong, it SHALL write nothing, exit 1 and name each
-wrong entry, by its list and its place in it, with why. A signal that the
-file leaves out SHALL stay unmoved, and SHALL be no error.
+wrong entry, by its list and its place in it, with why. Entries that are
+wrong for one same reason SHALL be named together, and the reason told
+once. A signal that the file leaves out SHALL stay unmoved, and SHALL be
+no error.
 
 #### Scenario: Two wrong entries
 
@@ -168,6 +170,62 @@ entry of the four lists of moves.
 
 - **WHEN** a file whose batch stands is given again
 - **THEN** it is refused, naming each signal and that it has a standing move, and the store holds one `v7.BatchPassed`
+
+### Requirement: A signal marked as a new intent gets one
+
+A signal is marked where its capture states `new_intent` as `true`
+(`intent-marks-a-capture-as-a-new-intent`). `millpond curate` SHALL refuse
+each move of a marked signal that neither joins a new intent of the same
+file nor adds to an intent made from the same words. The refusal SHALL
+name the entry and the signal, and say that it was captured as a new
+intent.
+
+#### Scenario: A marked signal in a new intent
+
+- **WHEN** a file joins a marked signal into a new intent of its own, and attaches another signal of the same matter, with no mark, to an intent in progress
+- **THEN** the batch stands with that join, that attach and that new intent
+
+#### Scenario: A marked signal in a new intent with another
+
+- **WHEN** a file joins a marked signal and one with no mark into one new intent, whose brief quotes both
+- **THEN** the batch stands with both joins
+
+#### Scenario: A marked signal attached to a near intent
+
+- **WHEN** Boom holds `visitors-reach-the-shop-by-email` as `in_progress`, one signal says `Nobody should write to the shop by email from the page.`, a marked one says `The page has a short form there, and no address.`, and a file attaches both to that intent
+- **THEN** it is refused, naming the marked signal's attach alone, that signal, and that it was captured as a new intent
+
+#### Scenario: A marked signal joined into a near intent
+
+- **WHEN** Boom holds an intent as `proposed`, no signal of it has the words of a marked one, and a file joins the marked one into it
+- **THEN** it is refused, naming that join and the signal
+
+#### Scenario: A marked signal dropped
+
+- **WHEN** a file makes a marked signal a chore, a `drop`, an `answered` or a `challenge`
+- **THEN** it is refused, naming that entry and the signal
+
+#### Scenario: A marked signal left out
+
+- **WHEN** a file moves another signal and leaves a marked one out
+- **THEN** the batch stands, and `signals` still gives the marked one
+
+#### Scenario: Two marked signals passed over
+
+- **WHEN** a file attaches one marked signal to a near intent and drops another
+- **THEN** it is refused, naming both entries and both signals, and telling the reason once
+
+### Requirement: An intent made from the same words takes a marked signal
+
+`millpond curate` SHALL take a join or an attach of a marked signal to an
+intent, proposed or in progress, of which the inbox holds a signal with
+the same words: the same text but for case, spaces and the mark that ends
+its last sentence.
+
+#### Scenario: The same words twice
+
+- **WHEN** an intent that Boom holds as `proposed` or `in_progress` has a signal that says `The page has a short form there, and no address.`, and a file joins or attaches to it a marked signal that says the same but for a capital, a space and the full stop
+- **THEN** the batch stands with that move
 
 ### Requirement: Each join names a new intent or a proposed one
 

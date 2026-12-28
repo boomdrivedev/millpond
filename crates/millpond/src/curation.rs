@@ -11,12 +11,12 @@
 //! in its batch for the tick ([`crate::intents`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
 use weir_attach::KeptDrive;
+use weir_capture::Capture;
 use weir_signals::{InboxAt, SignalId};
 
 use crate::boom;
@@ -74,7 +74,6 @@ impl Unmoved {
 /// Each signal of `inbox` with no standing move, by its capture's event
 /// time, compared as instants, the oldest first, then by its name.
 pub(crate) fn unmoved(inbox: &InboxAt) -> Vec<Unmoved> {
-    let marked = weir_policy::Value::Bool(true);
     let mut entries: Vec<(Option<Timestamp>, Unmoved)> = inbox
         .unmoved()
         .into_iter()
@@ -88,16 +87,29 @@ pub(crate) fn unmoved(inbox: &InboxAt) -> Vec<Unmoved> {
                 event_at: capture.event_at.clone(),
                 asserted_by: signal.asserted_by.clone(),
                 excerpt: signal.excerpt.clone(),
-                new_intent: capture
-                    .facts
-                    .get(FACT)
-                    .is_some_and(|values| values.contains(&marked)),
+                new_intent: is_marked(capture),
             };
             Some((capture.event_at.parse().ok(), entry))
         })
         .collect();
     entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.signal.cmp(&b.1.signal)));
     entries.into_iter().map(|(_, entry)| entry).collect()
+}
+
+/// Whether a person marked `capture` as the start of a new intent, by the
+/// fact that it states and never by its words
+/// (intent-marks-a-capture-as-a-new-intent).
+fn is_marked(capture: &Capture) -> bool {
+    let marked = weir_policy::Value::Bool(true);
+    let stated = capture.facts.get(FACT);
+    stated.is_some_and(|values| values.contains(&marked))
+}
+
+/// `text` as two signals of the same words both give it: with no case, no
+/// spaces and no mark that ends a sentence at its end.
+fn same_words(text: &str) -> String {
+    let words: String = text.split_whitespace().collect();
+    words.trim_end_matches(['.', '!', '?', '…']).to_lowercase()
 }
 
 /// The six lists of a run's file, in the order that a refusal reads them.
@@ -126,13 +138,9 @@ pub struct Wrong {
     why: String,
 }
 
-impl fmt::Display for Wrong {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "`{}[{}]`: {}", self.list, self.place, self.why)
-    }
-}
-
-/// The refusal of a file for each of `wrong`, in the file's order.
+/// The refusal of a file for each of `wrong`, in the file's order. Entries
+/// that are wrong for one same reason are named together, and it is told
+/// once.
 fn refusal(mut wrong: Vec<Wrong>) -> String {
     let order = |list: &str| {
         [JOINS, ATTACHES, CHORES, OTHERS, INTENTS, ELABORATIONS]
@@ -140,7 +148,19 @@ fn refusal(mut wrong: Vec<Wrong>) -> String {
             .position(|named| *named == list)
     };
     wrong.sort_by_key(|entry| (order(entry.list), entry.place));
-    let named: Vec<String> = wrong.iter().map(Wrong::to_string).collect();
+    let mut told: Vec<(String, Vec<String>)> = Vec::new();
+    for Wrong { list, place, why } in wrong {
+        let entry = format!("`{list}[{place}]`");
+        match told.iter_mut().find(|(held, _)| *held == why) {
+            Some((_, entries)) if entries.contains(&entry) => {}
+            Some((_, entries)) => entries.push(entry),
+            None => told.push((why, vec![entry])),
+        }
+    }
+    let named: Vec<String> = told
+        .iter()
+        .map(|(why, entries)| format!("{}: {why}", entries.join(", ")))
+        .collect();
     format!("the file is refused whole: {}", named.join("; "))
 }
 
@@ -540,6 +560,7 @@ impl Against<'_> {
         let mut wrong = Vec::new();
         self.wrong_signals(file, &mut wrong);
         self.wrong_moves(file, &mut wrong);
+        self.wrong_marks(file, &mut wrong);
         self.wrong_intents(file, &mut wrong);
         wrong.extend(self.refused_by_weir(file, &wrong, batch, at));
         wrong
@@ -640,6 +661,70 @@ impl Against<'_> {
             };
             add(OTHERS, place, why);
         }
+    }
+
+    /// Each move of a signal that a person marked as a new intent, where it
+    /// neither joins a new intent of the file nor adds to an intent made
+    /// from the same words (intent-marks-a-capture-as-a-new-intent). A signal
+    /// that the inbox does not hold, or that has a standing move, is refused
+    /// for that alone.
+    fn wrong_marks(&self, file: &File, wrong: &mut Vec<Wrong>) {
+        let mut passed_over: Vec<(&'static str, usize, &str)> = Vec::new();
+        for (list, place, signal) in file.moved() {
+            let Ok(id) = SignalId::parse(signal) else {
+                continue;
+            };
+            let Some(held) = self.inbox.signal(&id) else {
+                continue;
+            };
+            let marked = self.inbox.capture(&id.key).is_some_and(is_marked);
+            if !marked || self.inbox.standing(&id).is_some() {
+                continue;
+            }
+            let intent = match list {
+                JOINS => file.joins[place].intent.as_str(),
+                ATTACHES => file.attaches[place].intent.as_str(),
+                _ => {
+                    passed_over.push((list, place, signal));
+                    continue;
+                }
+            };
+            let is_new = file.intents.iter().any(|new| new.name.as_str() == intent);
+            if !(list == JOINS && is_new || self.made_from(intent, &held.excerpt)) {
+                passed_over.push((list, place, signal));
+            }
+        }
+        let signals: BTreeSet<String> = passed_over
+            .iter()
+            .map(|(_, _, signal)| format!("`{signal}`"))
+            .collect();
+        let named = signals.iter().cloned().collect::<Vec<_>>().join(", ");
+        let why = if signals.len() == 1 {
+            format!(
+                "the signal {named} was captured as a new intent, and no intent was made from \
+                 the same words: give it a new intent of its own"
+            )
+        } else {
+            format!(
+                "the signals {named} were each captured as a new intent, and no intent was made \
+                 from the same words: give each a new intent of its own"
+            )
+        };
+        wrong.extend(passed_over.into_iter().map(|(list, place, _)| Wrong {
+            list,
+            place,
+            why: why.clone(),
+        }));
+    }
+
+    /// Whether the inbox holds a signal of the intent `name` with the same
+    /// words as `text`.
+    fn made_from(&self, name: &str, text: &str) -> bool {
+        let words = same_words(text);
+        let signals = self.inbox.item_signals(name).into_iter();
+        signals
+            .filter_map(|id| self.inbox.signal(id))
+            .any(|signal| same_words(&signal.excerpt) == words)
     }
 
     /// Each new intent whose name is held already, that no join names,
@@ -1553,6 +1638,151 @@ mod tests {
         ] {
             refused(&host, other(word, claim), &[], &["`others[0]`", word]);
         }
+    }
+
+    const EMAIL: &str = "visitors-reach-the-shop-by-email";
+    const NO_EMAIL: &str = "Nobody should write to the shop by email from the page.";
+    const FORM: &str = "The page has a short form there, and no address.";
+
+    /// A host that took each of `said`: a key of the palette, its words and
+    /// whether the person marked them as a new intent.
+    fn host_of(said: &[(&str, &str, bool)]) -> Host {
+        let mut host = Host::new("altair");
+        for said in said {
+            takes(&mut host, *said);
+        }
+        host
+    }
+
+    fn takes(host: &mut Host, (key, words, marked): (&str, &str, bool)) {
+        let mut line: Value = serde_json::from_str(&fixture::capture_line(key, "palette")).unwrap();
+        line["capture"]["excerpt"]["text"] = json!(words);
+        line["capture"]["facts"] = json!({FACT: marked});
+        host.take_line(&line.to_string(), None, "2027-01-04T08:59:00Z");
+    }
+
+    /// Of two sentences of one matter, the marked one is not attached to the
+    /// intent in progress that the other adds to, and stands in a new intent
+    /// of the file (curation, "A marked signal attached to a near intent",
+    /// "A marked signal in a new intent").
+    #[test]
+    fn mark_beside_a_sentence_of_the_same_matter_gets_its_own_intent() {
+        let host = host_of(&[("palette/a", NO_EMAIL, false), ("palette/b", FORM, true)]);
+        let held = [(EMAIL, "in_progress")];
+        let (plain, marked) = (signal("palette/a"), signal("palette/b"));
+        let both = json!({"attaches": [
+            {"signal": plain, "intent": EMAIL},
+            {"signal": marked, "intent": EMAIL},
+        ]});
+        let why = format!(
+            "`attaches[1]`: the signal `{marked}` was captured as a new intent, and no intent \
+             was made from the same words: give it a new intent of its own"
+        );
+        refused(&host, both, &held, &[&why]);
+
+        let mut own = joining(&marked);
+        own["attaches"] = json!([{"signal": plain, "intent": EMAIL}]);
+        let pass = judged(&host, own, &held).unwrap().unwrap();
+        assert_eq!((pass.joins.len(), pass.attaches.len()), (1, 1));
+        assert_eq!(pass.intents.len(), 1);
+    }
+
+    /// A marked signal joins a proposed intent, and is attached to one in
+    /// progress, that was made from the same words but for a capital, a
+    /// space and the mark at the end, and from no others (curation, "The
+    /// same words twice", "A marked signal joined into a near intent").
+    #[test]
+    fn mark_has_done_its_work_where_an_intent_has_the_same_words() {
+        for (state, list) in [("proposed", "joins"), ("in_progress", "attaches")] {
+            let mut host = host_of(&[("palette/a", FORM, true)]);
+            let first = signal("palette/a");
+            host.pass(
+                fixture::pass("2027-01-04-a", &[(&first, PAGE)], &[], &[PAGE]),
+                AT,
+            );
+            let again = "the page has a  short form there, and no address";
+            takes(&mut host, ("palette/b", again, true));
+            takes(&mut host, ("palette/c", NO_EMAIL, true));
+            let held = [(PAGE, state)];
+            let same = json!({list: [{"signal": signal("palette/b"), "intent": PAGE}]});
+            assert!(judged(&host, same, &held).unwrap().is_some(), "{state}");
+            let near = json!({list: [{"signal": signal("palette/c"), "intent": PAGE}]});
+            let words = [&signal("palette/c"), "was captured as a new intent"];
+            refused(&host, near, &held, &words);
+        }
+    }
+
+    /// A marked signal is no chore and none of the other moves (curation,
+    /// "A marked signal dropped").
+    #[test]
+    fn mark_is_refused_as_a_chore_and_as_each_other_move() {
+        let host = host_of(&[("palette/a", FORM, true)]);
+        let marked = signal("palette/a");
+        let claim = "a-page-has-one-line@fcead2b1c3d4";
+        for (list, entry) in [
+            ("chores", chore(&marked, "acme/shop")),
+            (
+                "others",
+                json!({"signal": marked, "move": "drop", "claim": null, "why": "It asks for nothing."}),
+            ),
+            (
+                "others",
+                json!({"signal": marked, "move": "answered", "claim": claim, "why": "It holds."}),
+            ),
+            (
+                "others",
+                json!({"signal": marked, "move": "challenge", "claim": claim, "why": "It argues."}),
+            ),
+        ] {
+            let place = format!("`{list}[0]`");
+            let words = [&place, &marked, "was captured as a new intent"];
+            refused(&host, json!({list: [entry]}), &[], &words);
+        }
+    }
+
+    /// A marked signal that the file leaves out stays in the inbox, and is
+    /// no error (curation, "A marked signal left out").
+    #[test]
+    fn mark_that_the_file_leaves_out_stays_unmoved() {
+        let mut host = host_of(&[("palette/a", NO_EMAIL, false), ("palette/b", FORM, true)]);
+        let lists = json!({"chores": [chore(&signal("palette/a"), "acme/shop")]});
+        let pass = judged(&host, lists, &[]).unwrap().unwrap();
+        host.pass(pass, AT);
+        let inbox = host.head();
+        let left = unmoved(&inbox);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].signal, signal("palette/b"));
+        assert!(left[0].new_intent);
+    }
+
+    /// A marked signal and one with no mark join one new intent (curation,
+    /// "A marked signal in a new intent with another").
+    #[test]
+    fn mark_shares_a_new_intent_with_an_unmarked_signal() {
+        let host = host_of(&[("palette/a", NO_EMAIL, false), ("palette/b", FORM, true)]);
+        let (plain, marked) = (signal("palette/a"), signal("palette/b"));
+        let mut lists = joining(&marked);
+        let joined = json!({"signal": plain, "intent": PAGE});
+        lists["joins"].as_array_mut().unwrap().push(joined);
+        lists["intents"][0]["brief"] = json!([quote(&marked), quote(&plain)].join("\n"));
+        let pass = judged(&host, lists, &[]).unwrap().unwrap();
+        assert_eq!((pass.joins.len(), pass.intents.len()), (2, 1));
+    }
+
+    /// Two marked signals that are passed over are named together, and the
+    /// reason is told once (curation, "Two marked signals passed over").
+    #[test]
+    fn mark_of_two_signals_is_told_once() {
+        let host = host_of(&[("palette/a", NO_EMAIL, true), ("palette/b", FORM, true)]);
+        let (first, second) = (signal("palette/a"), signal("palette/b"));
+        let lists = json!({
+            "attaches": [{"signal": first, "intent": EMAIL}],
+            "others": [{"signal": second, "move": "drop", "claim": null, "why": "It asks for nothing."}],
+        });
+        let why = judged(&host, lists, &[(EMAIL, "in_progress")]).unwrap_err();
+        let named = format!("`attaches[0]`, `others[0]`: the signals `{first}`, `{second}` were");
+        assert!(why.contains(&named), "{why}");
+        assert_eq!(why.matches("captured as a new intent").count(), 1, "{why}");
     }
 
     /// Every move stands, for a signal of each source, with no settings

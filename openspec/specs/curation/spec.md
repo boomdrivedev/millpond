@@ -415,6 +415,11 @@ the part and the word that is wrong.
 - **WHEN** a chore's part has the `answer` `number` and holds `options`
 - **THEN** the file is refused, naming that chore, `questions[0]`, `options` and `number`
 
+#### Scenario: A pick of no option
+
+- **WHEN** a chore's part has the `answer` `several` and a `most` of 0
+- **THEN** the file is refused, naming that chore and `questions[0].most`
+
 #### Scenario: Advice in a question
 
 - **WHEN** a part holds `advice`

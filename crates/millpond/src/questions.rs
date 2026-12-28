@@ -257,7 +257,8 @@ fn wrong_answer(part: &v7::CurationQuestion, place: &str, wrong: &mut Vec<String
 }
 
 /// Bounds of `part` that cross, a start outside them and, where they count
-/// options, one that is no count or that asks for more than there are.
+/// options, one that is no count, that asks for more than there are or that
+/// lets nobody pick one.
 fn wrong_bounds(
     part: &v7::CurationQuestion,
     place: &str,
@@ -288,6 +289,11 @@ fn wrong_bounds(
                 "its `{place}.{field}` is {count}, which is no number of options"
             ));
         }
+    }
+    if most == Some(0.0) {
+        wrong.push(format!(
+            "its `{place}.most` is 0, and an answer picks one option or more"
+        ));
     }
     let options = part.options.len();
     if let Some(least) = least.filter(|least| options > 0 && *least > options as f64) {
@@ -706,6 +712,31 @@ mod tests {
             });
             refuses(json!([part]), &["`questions[0].least`", word]);
         }
+        let none = json!([{
+            "text": "Which?", "answer": "several", "most": 0, "options": sides(),
+        }]);
+        refuses(none, &["`questions[0].most`", "is 0"]);
+        let up_to_none = json!([{"text": "How many?", "answer": "number", "most": 0}]);
+        assert_eq!(refused(&up_to_none), Vec::<String>::new());
+    }
+
+    /// Each set of the table that every judge of a question shares is asked
+    /// by a run's file or refused, as its `asked` says. The table is a copy,
+    /// byte for byte, and is never edited here.
+    #[test]
+    fn each_case_of_the_shared_table_is_judged_as_it_says() {
+        let table: Value = serde_json::from_str(include_str!("questions/cases.json")).unwrap();
+        let cases = table["asks"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        let otherwise: Vec<String> = cases
+            .iter()
+            .filter_map(|case| {
+                let why = refused(&case["set"]["questions"]);
+                let asked = case["asked"].as_bool().unwrap();
+                (why.is_empty() != asked).then(|| format!("{}: {why:?}", case["case"]))
+            })
+            .collect();
+        assert_eq!(otherwise, Vec::<String>::new());
     }
 
     #[test]

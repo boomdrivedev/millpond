@@ -424,8 +424,34 @@ elaboration can also cover an intent in progress that an entry of
 `attaches` names, where the batch adds something new to it. Such an intent
 stands in one elaboration at the most. A signal that a person marked as a
 new intent joins a new intent of the file, or adds to one that was made
-from the same words. millpond refuses any other move of it. The run hands
-the file over once, naming itself by its place:
+from the same words. millpond refuses any other move of it.
+
+A question with its `text` alone is answered in words. Its `answer` can also
+be `one` or `several`, with the `options` to pick from, or `number`. A
+question can offer `suggestions`, each with where it was found, and be
+`optional`. An elaboration can name the rules that it is about in `claims`,
+each as `<name>@<version>`. This one asks which of two notes holds:
+
+```json
+{
+  "kind": "ruling",
+  "intents": ["the-page-shows-the-price"],
+  "why": "Two notes ask for opposite things.",
+  "claims": ["a-price-is-shown@0123456789ab"],
+  "questions": [
+    {
+      "text": "Should the page show the price?",
+      "answer": "one",
+      "options": [
+        { "id": "show", "label": "Show the price", "detail": "From the call on Monday" },
+        { "id": "leave", "label": "Leave it out", "detail": "From the mail on Tuesday" }
+      ]
+    }
+  ]
+}
+```
+
+The run hands the file over once, naming itself by its place:
 
 ```sh
 millpond curate batch.json --drive family --run 0123456789ab/curate--2027-01-04-a

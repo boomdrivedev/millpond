@@ -42,6 +42,9 @@ _: {
     # byte for byte (wrong-input-is-one-table-of-cases-for-each-input).
     "crates/millpond/src/**/wrong/**"
     "crates/millpond/src/**/snapshots/*.snap"
+    # The table of cases that every judge of a question shares, copied byte
+    # for byte (a-question-has-one-form-in-each-store-and-on-each-page).
+    "crates/millpond/src/questions/cases.json"
     # The pool's two workflows, kept as `sluice init actions` writes them:
     # yamlfmt moves the comments around the room for own steps, and sluice
     # then reads the workflow as one it does not write.

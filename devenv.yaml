@@ -12,8 +12,8 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
-  # The commit that production speaks: its marks.json marks stable each version
-  # millpond writes.
+  # A beta set: its marks.json marks version 7 of millpond's store beta, so
+  # millpond:schema-stable keeps it off main.
   schemas:
-    url: github:boomdrivedev/schemas/ac3cdcf11df06eff7eb14e14e7c8a3bf4425d736
+    url: github:boomdrivedev/schemas/520da9352c925a82e326a4b1a15f1f9d0d6e2f88
     flake: false

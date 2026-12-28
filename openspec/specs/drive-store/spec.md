@@ -95,6 +95,24 @@ from that copy
 - **WHEN** a tick on a host whose store speaks version 2 reads a send of Boom's
 - **THEN** the store holds a `v2.SendRead` naming the send's entry, its person, the host, the time, the keys taken and the notes left, which the pinned copy's `v2/SendRead.schema.json` holds to its form
 
+### Requirement: main pins only a set that marks millpond's store stable
+
+The task `millpond:schema-stable` SHALL fail while the `marks.json` of
+`stores/millpond/` in the pinned copy marks a version other than stable,
+naming each such version and its mark. The gate of `main` SHALL require
+it, and no bolt's gate SHALL
+(`each-tool-offers-only-schema-versions-the-cloud-speaks`).
+
+#### Scenario: A beta version pinned
+
+- **WHEN** the pinned copy's `marks.json` marks version 7 of millpond's store beta
+- **THEN** `moon run millpond:schema-stable` fails saying that version 7 is beta, and a bolt's gate asks for no such run
+
+#### Scenario: Every version stable
+
+- **WHEN** the pinned copy's `marks.json` marks each version of millpond's store stable
+- **THEN** `moon run millpond:schema-stable` passes
+
 ### Requirement: Each write is one event formed at the head of the host's copy
 
 Each write SHALL be formed by weir's operation from the inbox read at

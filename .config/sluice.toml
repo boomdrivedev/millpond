@@ -54,7 +54,12 @@ remote = "origin"
 # millpond:schema-stable on main alone, so a bolt may pin a set that marks a
 # version of millpond's store beta.
 [branches.main]
-require = ["#check-static", "#check-openspec", "millpond:schema-stable", "site:archive"]
+require = [
+  "#check-static",
+  "#check-openspec",
+  "millpond:schema-stable",
+  "site:archive",
+]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2

@@ -118,6 +118,7 @@ pub fn signal(key: &str) -> String {
 /// intents that is new, in one elaboration.
 pub fn pass(batch: &str, joins: &[(&str, &str)], chores: &[&str], new: &[&str]) -> Pass {
     let elaborations = (!new.is_empty()).then(|| v7::Elaboration {
+        claims: Vec::new(),
         intents: new
             .iter()
             .map(|name| v7::Intent(name.to_string()))

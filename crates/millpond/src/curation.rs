@@ -24,6 +24,7 @@ use crate::clock;
 use crate::events::v7;
 use crate::intents::{self, Intents, IN_PROGRESS};
 use crate::offers::FACT;
+use crate::questions;
 use crate::status;
 use crate::store::kept::Kept;
 use crate::store::open::Stores;
@@ -32,8 +33,9 @@ use crate::store::write::Pass;
 use crate::tick;
 
 /// `millpond signals --unmoved`, a plain look: the drive `kept` and
-/// [`unmoved`] of its inbox, its store read once and never waited on, and
-/// none where this host keeps no store of it yet. A run's own reading is
+/// [`unmoved`] of its inbox, with what each batch that stands asks a member,
+/// its store read once and never waited on, and none where this host keeps
+/// no store of it yet. A run's own reading is
 /// [`crate::cut::cut`].
 pub fn signals(stores: &Stores, kept: &Kept) -> Result<Value, String> {
     let read = stores.read_kept(kept)?;
@@ -41,6 +43,7 @@ pub fn signals(stores: &Stores, kept: &Kept) -> Result<Value, String> {
     Ok(json!({
         "drive": kept.drive.as_str(),
         "signals": signals,
+        "questions": questions::asked_by(&read.batches),
     }))
 }
 
@@ -119,9 +122,6 @@ const CHORES: &str = "chores";
 const OTHERS: &str = "others";
 const INTENTS: &str = "intents";
 const ELABORATIONS: &str = "elaborations";
-
-/// The most questions that an elaboration or a chore holds.
-const MOST_QUESTIONS: usize = 3;
 
 /// The most characters of a run's name.
 const LONGEST_RUN: usize = 200;
@@ -212,7 +212,7 @@ impl File {
             elaborations: entries(
                 &mut lists,
                 ELABORATIONS,
-                &["kind", "intents", "why", "questions"],
+                &["kind", "intents", "claims", "why", "questions"],
                 &mut wrong,
             )?,
         };
@@ -289,19 +289,12 @@ impl File {
         for (place, chore) in self.chores.iter().enumerate() {
             texts.line(CHORES, place, "subject", &chore.subject, Some(200));
             texts.text(CHORES, place, "why", &chore.why, Some(300));
-            let questions = chore.questions.iter().map(|question| &question.text);
-            texts.questions(CHORES, place, questions);
+            texts.questions(CHORES, place, &chore.questions);
         }
         for (place, other) in self.others.iter().enumerate() {
             texts.text(OTHERS, place, "why", &other.why, Some(300));
             if let Some(claim) = &other.claim {
-                if !is_claim(claim) {
-                    let why = format!(
-                        "its `claim` is `{claim}`, not `<name>@<version>`, a name of lowercase \
-                         words and digits joined by `-` and a version of 12 lowercase hex digits"
-                    );
-                    texts.wrong(OTHERS, place, why);
-                }
+                texts.claim(OTHERS, place, "claim", claim);
             }
         }
         for (place, intent) in self.intents.iter().enumerate() {
@@ -316,8 +309,10 @@ impl File {
                 texts.wrong(ELABORATIONS, place, why.into());
             }
             texts.text(ELABORATIONS, place, "why", &elaboration.why, Some(300));
-            let questions = elaboration.questions.iter().map(|question| &question.text);
-            texts.questions(ELABORATIONS, place, questions);
+            for (at, claim) in elaboration.claims.iter().enumerate() {
+                texts.claim(ELABORATIONS, place, &format!("claims[{at}]"), claim);
+            }
+            texts.questions(ELABORATIONS, place, &elaboration.questions);
             if elaboration.intents.is_empty() {
                 texts.wrong(ELABORATIONS, place, "its `intents` is empty".into());
             }
@@ -349,32 +344,27 @@ fn entries<T: DeserializeOwned>(
         let unknown = entry
             .as_object()
             .and_then(|entry| entry.keys().find(|key| !fields.contains(&key.as_str())));
-        let taken = match unknown {
-            Some(key) => Err(format!("holds `{key}`, which is no field of an entry")),
-            None if !entry.is_object() => Err("is not an object".to_string()),
-            None => match unknown_of_a_question(&entry) {
-                Some(why) => Err(why),
-                None => serde_json::from_value(entry).map_err(|error| error.to_string()),
-            },
+        let unread = match unknown {
+            Some(key) => vec![format!("holds `{key}`, which is no field of an entry")],
+            None if !entry.is_object() => vec!["is not an object".to_string()],
+            None => entry
+                .get("questions")
+                .map(questions::out_of_form)
+                .unwrap_or_default(),
         };
-        match taken {
-            Ok(entry) => read.push(entry),
-            Err(why) => wrong.push(Wrong { list, place, why }),
+        if unread.is_empty() {
+            match serde_json::from_value(entry) {
+                Ok(entry) => read.push(entry),
+                Err(error) => wrong.push(Wrong {
+                    list,
+                    place,
+                    why: error.to_string(),
+                }),
+            }
         }
+        wrong.extend(unread.into_iter().map(|why| Wrong { list, place, why }));
     }
     Ok(read)
-}
-
-/// What is wrong with the first question of `entry` that holds a field
-/// other than `text`.
-fn unknown_of_a_question(entry: &Value) -> Option<String> {
-    let questions = entry.get("questions")?.as_array()?;
-    questions.iter().enumerate().find_map(|(at, question)| {
-        let key = question.as_object()?.keys().find(|key| *key != "text")?;
-        Some(format!(
-            "its `questions[{at}]` holds `{key}`, which is no field of a question"
-        ))
-    })
 }
 
 /// The check of each text of a file against the bounds of its event.
@@ -424,23 +414,24 @@ impl Texts {
         }
     }
 
-    /// Holds `questions` to [`MOST_QUESTIONS`], each of one character or
-    /// more.
-    fn questions<'a>(
-        &mut self,
-        list: &'static str,
-        place: usize,
-        questions: impl ExactSizeIterator<Item = &'a String>,
-    ) {
-        if questions.len() > MOST_QUESTIONS {
+    /// Holds `questions` to the form of a question of curation's.
+    fn questions(&mut self, list: &'static str, place: usize, questions: &[v7::CurationQuestion]) {
+        for why in questions::wrong(questions) {
+            self.wrong(list, place, why);
+        }
+    }
+
+    /// Holds `text` to a claim at a version.
+    fn claim(&mut self, list: &'static str, place: usize, field: &str, text: &str) {
+        if !is_claim(text) {
             self.wrong(
                 list,
                 place,
-                format!("its `questions` holds more than {MOST_QUESTIONS}"),
+                format!(
+                    "its `{field}` is `{text}`, not `<name>@<version>`, a name of lowercase words \
+                     and digits joined by `-` and a version of 12 lowercase hex digits"
+                ),
             );
-        }
-        for (at, text) in questions.enumerate() {
-            self.text(list, place, &format!("questions[{at}].text"), text, None);
         }
     }
 
@@ -956,8 +947,8 @@ fn judge(
 /// proposes it ([`tick::propose`]). The batch stands whatever comes of that,
 /// so what is not proposed goes to the answer's `errors`, and a later tick
 /// proposes it. The answer gives the batch, none where the file moves
-/// nothing, the signals that passed, the batch's new intents, those proposed
-/// and the store's sync.
+/// nothing, the signals that passed, the batch's new intents, those
+/// proposed, what the batch asks a member and the store's sync.
 pub fn curate(
     stores: &Stores,
     kept: &Kept,
@@ -1034,7 +1025,8 @@ pub fn curate(
 }
 
 /// The answer of [`curate`] for `file`, whose every move `pass` holds, with
-/// the intents `proposed` in Boom and the `errors` of their proposal.
+/// the intents `proposed` in Boom, what the batch asks a member and the
+/// `errors` of the proposal.
 fn answer(
     kept: &Kept,
     file: &File,
@@ -1045,6 +1037,7 @@ fn answer(
 ) -> Value {
     let moved = file.moved().into_iter();
     let passed: Vec<&str> = moved.map(|(_, _, signal)| signal).collect();
+    let asked = pass.map(|pass| questions::asked(&pass.batch, &pass.elaborations, &pass.chores));
     let intents: Vec<&str> = pass
         .iter()
         .flat_map(|pass| &pass.intents)
@@ -1056,6 +1049,7 @@ fn answer(
         "passed": passed,
         "intents": intents,
         "proposed": proposed,
+        "questions": asked.unwrap_or_default(),
         "sync": sync,
         "errors": errors,
     })
@@ -1267,6 +1261,63 @@ mod tests {
         three["questions"] = json!([one, one, one]);
         let read = file(json!({"chores": [three]}));
         assert_eq!(read.chores[0].questions.len(), 3);
+    }
+
+    /// An elaboration and a chore each hold a question in its form, and a
+    /// refusal names the entry, the part and the word (curation, "A word that
+    /// the form does not know", "Advice in a question").
+    #[test]
+    fn file_with_a_question_out_of_its_form_is_refused_by_its_place() {
+        let side = json!({"id": "show", "label": "Show it", "detail": "From the call"});
+        let cases: [(Value, &[&str]); 3] = [
+            (
+                json!([{"text": "Which?", "answer": "onee", "options": [side]}]),
+                &["`questions[0].answer`", "`onee`"],
+            ),
+            (
+                json!([{"text": "How many?", "answer": "number", "options": [side]}]),
+                &["`questions[0]`", "`options`", "`number`"],
+            ),
+            (
+                json!([{"text": "Which?", "answer": "one", "options": [side], "advice": {}}]),
+                &["`questions[0]`", "`advice`"],
+            ),
+        ];
+        for (questions, words) in cases {
+            for (list, mut entry) in [
+                (CHORES, chore("a#1", "acme/shop")),
+                (ELABORATIONS, new_intent(PAGE, "a#1").1),
+            ] {
+                entry["questions"] = questions.clone();
+                let why = File::read(&text(json!({list: [entry]}))).expect_err(list);
+                assert!(why.contains(&format!("`{list}[0]`")), "{why}");
+                for word in words {
+                    assert!(why.contains(word), "{word:?} in {why}");
+                }
+            }
+        }
+    }
+
+    /// An elaboration names the claims that it is about, or none, each at a
+    /// version (curation, "An elaboration about two rules", "A rule with no
+    /// version").
+    #[test]
+    fn file_with_an_elaborations_claims_holds_each_at_a_version() {
+        let (_, mut elaboration) = new_intent(PAGE, "a#1");
+        let read = file(json!({"elaborations": [elaboration]}));
+        assert!(read.elaborations[0].claims.is_empty());
+        let claims = [
+            "a-page-has-one-line@fcead2aaae5b",
+            "a-price-is-shown@0123456789ab",
+        ];
+        elaboration["claims"] = json!(claims);
+        let read = file(json!({"elaborations": [elaboration]}));
+        assert_eq!(read.elaborations[0].claims, claims);
+        elaboration["claims"][1] = json!("a-price-is-shown");
+        let why = File::read(&text(json!({"elaborations": [elaboration]}))).unwrap_err();
+        for word in ["`elaborations[0]`", "`claims[1]`", "`a-price-is-shown`"] {
+            assert!(why.contains(word), "{why}");
+        }
     }
 
     /// An elaboration and a chore each hold a why of 1 to 300 characters
@@ -1803,6 +1854,33 @@ mod tests {
         assert_eq!(pass.chores.len(), 1);
         assert_eq!(pass.intents.len(), 1);
         assert_eq!(pass.elaborations.len(), 1);
+    }
+
+    /// Two notes that disagree are one intent, whose one elaboration asks
+    /// which side holds, each side in the file's order (curation, "Two notes
+    /// that disagree").
+    #[test]
+    fn batch_holds_two_notes_that_disagree_as_one_question() {
+        let mut lists = joining(&signal(PALETTE));
+        let joined = json!({"signal": signal(MCP), "intent": PAGE});
+        lists["joins"].as_array_mut().unwrap().push(joined);
+        let both = [quote(&signal(PALETTE)), quote(&signal(MCP))];
+        lists["intents"][0]["brief"] = json!(both.join("\n"));
+        let question = json!([{
+            "id": "cost", "text": "Should the page show the price?", "answer": "one",
+            "options": [
+                {"id": "show", "label": "Show the price", "detail": "From the call on Monday"},
+                {"id": "leave", "label": "Leave it out", "detail": "From the mail on Tuesday"},
+            ],
+        }]);
+        lists["elaborations"][0]["questions"] = question.clone();
+        let mut host = host();
+        let pass = judged(&host, lists, &[]).unwrap().unwrap();
+        assert_eq!((pass.joins.len(), pass.intents.len()), (2, 1));
+        assert_eq!(pass.elaborations.len(), 1);
+        assert_eq!(json!(pass.elaborations[0].questions), question);
+        host.pass(pass, AT);
+        assert_eq!(host.read().batches.len(), 1);
     }
 
     /// A batch names its day and letter, and its run (curation, "The first

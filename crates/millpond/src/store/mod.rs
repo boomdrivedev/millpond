@@ -81,11 +81,47 @@ pub const WRITTEN: &[(&str, &str)] = &[
     (v7::BatchPassed::NAME, "/chores/*/subject"),
     (v7::BatchPassed::NAME, "/chores/*/why"),
     (v7::BatchPassed::NAME, "/chores/*/questions/*/text"),
+    (
+        v7::BatchPassed::NAME,
+        "/chores/*/questions/*/options/*/label",
+    ),
+    (
+        v7::BatchPassed::NAME,
+        "/chores/*/questions/*/options/*/detail",
+    ),
+    (v7::BatchPassed::NAME, "/chores/*/questions/*/draft"),
+    (
+        v7::BatchPassed::NAME,
+        "/chores/*/questions/*/suggestions/*/text",
+    ),
+    (
+        v7::BatchPassed::NAME,
+        "/chores/*/questions/*/suggestions/*/from",
+    ),
+    (v7::BatchPassed::NAME, "/chores/*/questions/*/unit"),
     (v7::BatchPassed::NAME, "/others/*/why"),
     (v7::BatchPassed::NAME, "/intents/*/subject"),
     (v7::BatchPassed::NAME, "/intents/*/brief"),
     (v7::BatchPassed::NAME, "/elaborations/*/why"),
     (v7::BatchPassed::NAME, "/elaborations/*/questions/*/text"),
+    (
+        v7::BatchPassed::NAME,
+        "/elaborations/*/questions/*/options/*/label",
+    ),
+    (
+        v7::BatchPassed::NAME,
+        "/elaborations/*/questions/*/options/*/detail",
+    ),
+    (v7::BatchPassed::NAME, "/elaborations/*/questions/*/draft"),
+    (
+        v7::BatchPassed::NAME,
+        "/elaborations/*/questions/*/suggestions/*/text",
+    ),
+    (
+        v7::BatchPassed::NAME,
+        "/elaborations/*/questions/*/suggestions/*/from",
+    ),
+    (v7::BatchPassed::NAME, "/elaborations/*/questions/*/unit"),
 ];
 
 /// Each field of [`SPEAKS`]'s events that holds an item's name, or a branch

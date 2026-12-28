@@ -697,7 +697,7 @@ impl Stores {
     }
 
     /// How long a read from a store's source waits for its first pull.
-    pub(super) fn pull_wait(&self) -> Duration {
+    pub(crate) fn pull_wait(&self) -> Duration {
         self.pull_wait
     }
 

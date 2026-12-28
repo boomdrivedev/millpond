@@ -110,6 +110,25 @@ pub fn clear_left(dir: &Path, holder: &str) -> Vec<String> {
 /// each other on a host, whoever starts them. A tick that is killed gives
 /// its turn up with its process.
 pub fn turn(dir: &Path) -> Result<File, String> {
+    let (file, path) = turn_file(dir)?;
+    file.lock()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(file)
+}
+
+/// Takes the turn that [`turn`] waits for where it is free now, and gives
+/// none while a tick has it.
+pub fn try_turn(dir: &Path) -> Result<Option<File>, String> {
+    let (file, path) = turn_file(dir)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// The file whose lock is the turn of a tick in `dir`, and its path.
+fn turn_file(dir: &Path) -> Result<(File, PathBuf), String> {
     let path = dir.join(".tick");
     let failed = |error: std::io::Error| format!("{}: {error}", path.display());
     fs::create_dir_all(dir).map_err(failed)?;
@@ -119,8 +138,7 @@ pub fn turn(dir: &Path) -> Result<File, String> {
         .truncate(false)
         .open(&path)
         .map_err(failed)?;
-    file.lock().map_err(failed)?;
-    Ok(file)
+    Ok((file, path))
 }
 
 /// Takes the lock `name` in `dir`, naming its holder, breaking one that a
@@ -199,9 +217,8 @@ mod tests {
     fn two_ticks_take_turns() {
         let dir = tempfile::tempdir().unwrap();
         let first = turn(dir.path()).unwrap();
-        let other = File::open(dir.path().join(".tick")).unwrap();
-        assert!(other.try_lock().is_err());
+        assert!(try_turn(dir.path()).unwrap().is_none());
         drop(first);
-        other.try_lock().unwrap();
+        assert!(try_turn(dir.path()).unwrap().is_some());
     }
 }

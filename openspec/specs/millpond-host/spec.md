@@ -98,7 +98,7 @@ Where the host has a boom, a tick SHALL be due for Boom's sends at the program's
 
 ### Requirement: One tick of a drive runs at a time
 
-At most one tick of a drive SHALL run on a host at a time, whoever starts it: a second one SHALL wait for the first to end. Ticks of two drives SHALL run beside each other. What is due once a tick has ended, and came during it, SHALL start one more.
+At most one tick of a drive SHALL run on a host at a time, whoever starts it: a second one SHALL wait for the first to end. A curation run's reading SHALL take offers only in that same turn. Ticks of two drives SHALL run beside each other. What is due once a tick has ended, and came during it, SHALL start one more.
 
 #### Scenario: Two offers during a tick
 

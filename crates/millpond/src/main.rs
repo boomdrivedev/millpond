@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use jiff::Timestamp;
 use serde_json::{json, Value};
 use weir_capture::CameIn;
 
@@ -17,7 +18,7 @@ use millpond::store::drive::{command_drive, read_drive};
 use millpond::store::kept::Kept;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
-use millpond::{boom, clock, curation, items, settings, status, tick};
+use millpond::{boom, clock, curation, cut, items, settings, status, tick};
 
 const VERSION: &str = concat!(
     "revision ",
@@ -107,7 +108,17 @@ enum Command {
         /// The signals with no standing move (the only list)
         #[arg(long)]
         unmoved: bool,
-        /// Print JSON (the only form)
+        /// Read them for a sort: first take the words that wait, for 60
+        /// seconds at the most, and name each that could not be taken.
+        /// Without it nothing is taken and nothing is waited for
+        #[arg(long)]
+        take: bool,
+        /// When the sort was asked for, as an RFC 3339 time: what was
+        /// captured after it is named for the next sort
+        #[arg(long, requires = "take", value_name = "TIME")]
+        pressed_at: Option<Timestamp>,
+        /// Print JSON alone. Without it, standard error also says in words
+        /// what is not in the list and why
         #[arg(long)]
         json: bool,
     },
@@ -330,12 +341,33 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             let (_, kept, _) = reach_read(stores, which.drive.as_deref())?;
             items::items(stores, &kept)
         }
-        Command::Signals { drive, unmoved, .. } => {
+        Command::Signals {
+            drive,
+            unmoved,
+            take,
+            pressed_at,
+            json,
+        } => {
             if !unmoved {
                 return Err("signals lists the unmoved signals alone: write `--unmoved`".into());
             }
-            let (_, kept, _) = reach_read(stores, drive.as_deref())?;
-            curation::signals(stores, &kept)
+            let (inbox, kept, machine) = reach_read(stores, drive.as_deref())?;
+            if !take {
+                return curation::signals(stores, &kept);
+            }
+            let taker = Taker {
+                inbox: &inbox,
+                stores,
+                machine: &machine,
+                limit: None,
+            };
+            let answer = cut::cut(&taker, &kept, pressed_at, cut::WITHIN)?;
+            if !json {
+                for said in cut::said(&answer) {
+                    eprintln!("millpond: {}", said.replace('\n', " "));
+                }
+            }
+            Ok(answer)
         }
         Command::Curate {
             file, drive, run, ..

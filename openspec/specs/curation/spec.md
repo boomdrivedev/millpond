@@ -15,8 +15,7 @@ and `signals`, one entry for each signal with no standing move, by its
 capture's event time as an instant, the oldest first, then by its name.
 Each entry SHALL give `signal`, `source`, `event_at`, `asserted_by`,
 `excerpt` and `new_intent`, which is `true` only where the capture states
-that fact as `true`, and nothing else. It SHALL commit nothing and ask no
-other tool.
+that fact as `true`, and nothing else. It SHALL ask no other tool.
 
 #### Scenario: A member's words from the palette
 
@@ -32,6 +31,87 @@ other tool.
 
 - **WHEN** a batch that stands moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`
 - **THEN** `signals` does not give it
+
+### Requirement: A plain look takes nothing
+
+`millpond signals --unmoved` without `--take` SHALL commit nothing, take no
+offer and wait for nothing.
+
+#### Scenario: One who only looks
+
+- **WHEN** an offer waits, and `millpond signals --unmoved --drive local --json` is asked with no `--take`
+- **THEN** it answers at once without the offer's words, and the offer still waits
+
+### Requirement: A run's reading takes what waits before it cuts its batch
+
+`millpond signals --unmoved --take` SHALL be a curation run's own reading.
+It SHALL first wait until the host's copy holds what the cloud holds, and
+take each offer that waits, in a tick's turn, or wait while a tick of the
+host takes it. It SHALL then cut the list once, from one read.
+Where the host keeps no store of a synced drive yet, it SHALL make one.
+
+#### Scenario: Words that still wait at the press
+
+- **WHEN** a member's two offers wait, and `millpond signals --unmoved --take --drive local --json` is asked
+- **THEN** `signals` gives the signal of each, and `untaken` is empty
+
+#### Scenario: Words that only the cloud holds
+
+- **WHEN** the drive's object in the cloud holds an offer that the host's copy lacks, and a run reads
+- **THEN** `signals` gives the offer's signal
+
+### Requirement: A run's reading waits for a bounded time that it says
+
+A run's reading SHALL wait 60 seconds at the most, give that bound as
+`within_seconds`, and let a write that has begun end. In a drive with no
+cloud and no tick under way, it SHALL wait for nothing.
+
+#### Scenario: A drive with nothing to wait for
+
+- **WHEN** no `millpond host` runs, the drive has no cloud and no offer waits, and a run reads
+- **THEN** it answers at once with the unmoved signals
+
+### Requirement: A run's reading names each offer that it could not take
+
+Beside `signals`, the run's reading SHALL give `untaken`, one entry for
+each offer that still waits at the cut: its `key`, `at`, `asserted_by`,
+`words`, the `computer` that it waits for, its `state`, `refused` or
+`waits`, and `why`, one sentence for a person. Without `--json`, it SHALL
+also write each sentence on standard error
+(`each-wait-names-whom-or-what-it-waits-on`).
+
+#### Scenario: An offer that the computer refuses
+
+- **WHEN** the bank of `altair` refuses the raw material of one of two offers, and a run reads there
+- **THEN** `signals` gives the other's signal, and `untaken` names the refused one with `altair`, `refused` and the bank's words
+
+#### Scenario: A tick that does not end in time
+
+- **WHEN** a tick of the drive on `altair` runs a source for the whole bound, and an offer waits
+- **THEN** the reading answers once the bound ends, and `untaken` names the offer with `altair`, `waits` and the bound
+
+### Requirement: A run's reading says where the copy is behind the cloud
+
+Where the host's copy does not hold in time what the cloud holds, the run's
+reading SHALL take no offer, since another host may have taken it, say so in
+`behind`, which is null otherwise, and give the list all the same.
+
+#### Scenario: A cloud that does not answer
+
+- **WHEN** the cloud does not answer the store's pull, and a run reads on `altair`
+- **THEN** `behind` says that `altair` does not hold yet what the cloud holds, and why, and `signals` gives what the copy holds
+
+### Requirement: A capture from after the press is the next sort's
+
+Where `--pressed-at <time>` gives the time of the press, the run's reading
+SHALL leave each capture whose event time is after it out of `signals`,
+name it once in `next`, with its `key`, `at`, `asserted_by`, `words` and
+`why`, and wait for none of them. The option SHALL need `--take`.
+
+#### Scenario: Words from after the press
+
+- **WHEN** offers of 08:58 and 09:05 wait, and a run reads with `--pressed-at 2027-01-04T09:00:00Z`
+- **THEN** `signals` gives the signal of 08:58 alone, and `next` names the capture of 09:05
 
 ### Requirement: Curate takes one file of six lists
 
@@ -506,7 +586,9 @@ The batch SHALL stay on the host's copy for the next run.
 
 Millpond's Boomdrive plugin, `plugins/boomdrive`, SHALL hold the flume
 kind `millpond/curate`, one package for each version under `kinds/`. Its
-one agent SHALL read the unmoved signals and write one file of moves.
+one agent SHALL read the unmoved signals by the run's own reading,
+`millpond signals --unmoved --take`, with the time of the press where its
+brief gives one, and write one file of moves.
 
 #### Scenario: The kind read by weir
 

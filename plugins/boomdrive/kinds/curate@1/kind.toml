@@ -7,7 +7,8 @@
 # Whoever launches it, a tool or a person, gives two things. The parameters
 # are the drive's id and nothing else. The brief names the drive, the intents
 # that it has with their states, the kinds that an elaboration can be, and the
-# drive's registered repositories.
+# drive's registered repositories. It may give the time of the press, and what
+# was captured after it is then left for the next sort.
 #
 # `sort` is an agent that reads each signal that nobody has moved and writes
 # one report, sorted.json, in the place's own folder. It sorts for no one

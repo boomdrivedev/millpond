@@ -1,7 +1,8 @@
 //! What a curation run reads of a drive's inbox and what it writes
 //! (a-batch-that-passes-its-gates-is-one-event-and-curation-hands-it-over-in-one-file).
 //!
-//! [`signals`] lists each signal with no standing move, with its words.
+//! [`signals`] lists each signal with no standing move, with its words, for
+//! one who only looks; a run's own reading is [`crate::cut`].
 //! [`curate`] takes the run's one file of moves: it refuses the file whole,
 //! naming each wrong entry by its list and its place, or writes its moves
 //! as one `v7.BatchPassed`. What curation sorts always stands, for a signal
@@ -30,46 +31,73 @@ use crate::store::read::{self, Batch, Read};
 use crate::store::write::Pass;
 use crate::tick;
 
-/// `millpond signals --unmoved`: the drive `kept` and [`unmoved`] of its
-/// inbox, its store read once and never waited on, and none where this host
-/// keeps no store of it yet.
+/// `millpond signals --unmoved`, a plain look: the drive `kept` and
+/// [`unmoved`] of its inbox, its store read once and never waited on, and
+/// none where this host keeps no store of it yet. A run's own reading is
+/// [`crate::cut::cut`].
 pub fn signals(stores: &Stores, kept: &Kept) -> Result<Value, String> {
     let read = stores.read_kept(kept)?;
+    let signals: Vec<Value> = unmoved(&read.inbox).iter().map(Unmoved::entry).collect();
     Ok(json!({
         "drive": kept.drive.as_str(),
-        "signals": unmoved(&read.inbox),
+        "signals": signals,
     }))
 }
 
+/// A signal with no standing move: its id, its capture's key, source and
+/// event time, who asserted it, its excerpt, and whether its capture is
+/// marked as a new intent.
+pub(crate) struct Unmoved {
+    signal: String,
+    pub(crate) key: String,
+    source: String,
+    pub(crate) event_at: String,
+    pub(crate) asserted_by: String,
+    pub(crate) excerpt: String,
+    new_intent: bool,
+}
+
+impl Unmoved {
+    /// The signal's entry in the answer.
+    pub(crate) fn entry(&self) -> Value {
+        json!({
+            "signal": self.signal,
+            "source": self.source,
+            "event_at": self.event_at,
+            "asserted_by": self.asserted_by,
+            "excerpt": self.excerpt,
+            "new_intent": self.new_intent,
+        })
+    }
+}
+
 /// Each signal of `inbox` with no standing move, by its capture's event
-/// time, compared as instants, the oldest first, then by its name: its
-/// source, its time, who asserted it, its excerpt, and whether its capture
-/// is marked as a new intent.
-fn unmoved(inbox: &InboxAt) -> Vec<Value> {
+/// time, compared as instants, the oldest first, then by its name.
+pub(crate) fn unmoved(inbox: &InboxAt) -> Vec<Unmoved> {
     let marked = weir_policy::Value::Bool(true);
-    let mut entries: Vec<(Option<Timestamp>, String, Value)> = inbox
+    let mut entries: Vec<(Option<Timestamp>, Unmoved)> = inbox
         .unmoved()
         .into_iter()
         .filter_map(|unmoved| {
             let signal = unmoved.signal;
             let capture = inbox.capture(&signal.signal.key)?;
-            let name = signal.signal.to_string();
-            let entry = json!({
-                "signal": name,
-                "source": capture.source,
-                "event_at": capture.event_at,
-                "asserted_by": signal.asserted_by,
-                "excerpt": signal.excerpt,
-                "new_intent": capture
+            let entry = Unmoved {
+                signal: signal.signal.to_string(),
+                key: signal.signal.key.to_string(),
+                source: capture.source.clone(),
+                event_at: capture.event_at.clone(),
+                asserted_by: signal.asserted_by.clone(),
+                excerpt: signal.excerpt.clone(),
+                new_intent: capture
                     .facts
                     .get(FACT)
                     .is_some_and(|values| values.contains(&marked)),
-            });
-            Some((capture.event_at.parse().ok(), name, entry))
+            };
+            Some((capture.event_at.parse().ok(), entry))
         })
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    entries.into_iter().map(|(_, _, entry)| entry).collect()
+    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.signal.cmp(&b.1.signal)));
+    entries.into_iter().map(|(_, entry)| entry).collect()
 }
 
 /// The six lists of a run's file, in the order that a refusal reads them.

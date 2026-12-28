@@ -251,7 +251,8 @@ bank of the host that took the offer keeps it as the store holds it,
 its offer. Each offer is one write of its own, so an offer that a host
 fails to take, such as one its bank refuses, stops no other. The tick
 names it in its errors, and it waits for the next tick.
-`millpond status` gives each offer that waits, and takes none.
+`millpond status` gives each offer that waits, and takes none. A curation
+run also takes what waits, before it reads its list.
 
 The store keeps each offer in its table `offers`. Each key,
 `<surface>/<delivery>`, has one row, the first offer's. Only the write
@@ -338,7 +339,7 @@ leaves unnamed.
 A curation run asks for each signal that has no move, the oldest first:
 
 ```sh
-millpond signals --unmoved --drive family --json
+millpond signals --unmoved --take --pressed-at 2027-01-04T09:00:00Z --drive family --json
 ```
 
 ```json
@@ -353,9 +354,24 @@ millpond signals --unmoved --drive family --json
       "excerpt": "The shop has one page with its name and one line.",
       "new_intent": true
     }
-  ]
+  ],
+  "within_seconds": 60,
+  "pressed_at": "2027-01-04T09:00:00Z",
+  "behind": null,
+  "untaken": [],
+  "next": []
 }
 ```
+
+With `--take`, millpond first takes the words that still wait, so one press
+sorts what the member saw. It waits up to 60 seconds for the cloud's copy
+and for a tick that runs, then cuts the list once. `untaken` names each
+offer that it could not take, with the computer that refused it or that it
+still waits for. `behind` says why the computer lacks what the cloud holds,
+where it does. `next` names each capture from after the press, which waits
+for the next sort. Without `--json`, the same sentences also go to standard
+error. Without `--take`, `signals --unmoved` only looks: it takes nothing
+and waits for nothing.
 
 The run writes its moves in one JSON file of six lists. Each list is
 there, and may be empty:

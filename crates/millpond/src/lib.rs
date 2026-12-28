@@ -18,6 +18,7 @@ pub mod bank;
 pub mod boom;
 pub mod clock;
 pub mod curation;
+pub mod cut;
 // The Rust that `weir schema gen "$MILLPOND_PUBLISHED_SCHEMAS/stores/millpond"
 // --rust crates/millpond/src/events` writes from the store's schema, the
 // published copy the devenv shell pins. millpond:schema-generated checks it

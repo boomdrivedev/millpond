@@ -8,8 +8,8 @@
 //! of a member's words in the drive's store that waits, the oldest first,
 //! each as a capture with its own signal, one write of its own
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
-//! the-service-manager-ticks-millpond), the one command that takes an
-//! offer; reads the merge
+//! the-service-manager-ticks-millpond), as a curation run's own reading
+//! does in a tick's turn ([`crate::cut`]); reads the merge
 //! queue's record of the branch of each open send to a place, on whichever
 //! branch it landed, writing a landing once; reads Boom's sends after millpond's position for the
 //! drive, taking each note whose version no elaboration made as a capture
@@ -66,7 +66,9 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
     let mut errors: Vec<String> = Vec::new();
     let settings = taker.settings_from_source()?;
     let ran = run_due(taker, host, &settings);
-    let offers = offers::take_waiting(taker, &mut errors)?;
+    let offers::Took { taken, refused } = offers::take_waiting(taker, None)?;
+    let refused = refused.into_iter();
+    errors.extend(refused.map(|(key, why)| format!("{key}'s offer: {why}")));
     let landed = read_landings(taker, &mut errors)?;
     let notes = notes::read_sends(taker, boom, &mut errors)?;
     let drive = &taker.inbox.drive;
@@ -101,7 +103,7 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
         "host": taker.machine,
         "at": clock::stamp(),
         "ran": ran,
-        "offers": offers,
+        "offers": taken,
         "landed": landed,
         "notes": notes,
         "policy": policy,

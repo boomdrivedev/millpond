@@ -60,6 +60,7 @@ millpond land --drive family < captures.jsonl   # each capture, one event
 MILLPOND_DRIVE=family millpond status --json     # the drive, its store and its sync
 millpond settings --drive family --set settings.toml
 millpond signals --unmoved --drive family --json  # each signal with no move, the oldest first
+millpond signals --unmoved --take --drive family --json  # a sort's reading: take what waits first
 millpond curate batch.json --drive family --run <place>  # a curation run's moves, one batch
 millpond host                                    # runs until ended: syncs each drive of the computer, and ticks it when due
 ```
@@ -68,7 +69,7 @@ millpond host                                    # runs until ended: syncs each 
 refuse a drive that the host does not keep: one with no store on the host
 that no `host.toml` of the host lists. The refusal lists the host's
 drives. The reads make no store, and a listed drive with no store reads
-as empty.
+as empty. Only `signals --take` makes one, for a drive that syncs.
 
 `curate` refuses a file with a wrong entry whole, and names each wrong
 entry. Else it writes the file's moves as one batch, which always stands:

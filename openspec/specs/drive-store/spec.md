@@ -223,8 +223,8 @@ no backend SHALL wait for no pull
 
 ### Requirement: A read never waits for the cloud
 
-`status`, `items` and `settings` without `--set` SHALL read the host's
-copy as it is, with no wait for the cloud
+`status`, `items`, `signals` without `--take` and `settings` without
+`--set` SHALL read the host's copy as it is, with no wait for the cloud
 (`a-millpond-command-opens-its-store-only-to-read-or-write-it`).
 
 #### Scenario: A status while the cloud does not answer

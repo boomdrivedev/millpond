@@ -200,6 +200,39 @@ fn signals_gives_no_moved_signal() {
     assert!(refused_args(&world, &["signals"]).contains("--unmoved"));
 }
 
+/// A plain look takes nothing. A run's reading takes what waits, leaves
+/// what came after the press for the next sort, and says so in words where
+/// `--json` is not given (curation, "Words that still wait at the press",
+/// "Words from after the press", "One who only looks").
+#[test]
+fn a_runs_reading_takes_what_waits() {
+    let world = World::new(&settings());
+    let words = "The shop has one page with its name and one line.";
+    offer(&world, FIRST, words, true, "2027-01-04T08:58:00Z");
+    let words = "The street in the footer is wrong.";
+    offer(&world, SECOND, words, false, "2027-01-04T09:05:00Z");
+    let before = world.events();
+    assert_eq!(unmoved(&world), Vec::<String>::new());
+    assert_eq!(world.events(), before);
+
+    let pressed = "2027-01-04T09:00:00Z";
+    let read = ["signals", "--unmoved", "--take", "--pressed-at", pressed];
+    let output = world.millpond(&read, NOW, "");
+    assert!(output.status.success());
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(answer["signals"][0]["signal"], json!(palette(FIRST)));
+    assert_eq!(answer["signals"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["untaken"], json!([]));
+    assert_eq!(answer["next"][0]["key"], json!(format!("palette/{SECOND}")));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains(words) && said.contains("next sort"), "{said}");
+
+    let output = world.millpond(&[&read[..], &["--json"]].concat(), NOW, "");
+    assert!(output.status.success() && output.stderr.is_empty());
+    let output = world.millpond(&["signals", "--unmoved", "--pressed-at", pressed], NOW, "");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--take"));
+}
+
 /// A new intent and a chore are one passed batch, which names its run
 /// (curation, "A new intent and a chore", "A chore with its reason").
 #[test]

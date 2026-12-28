@@ -3,7 +3,7 @@
 //! of an adapter, flume, sluice or boom, commits nothing and never waits on
 //! the cloud. millpond's position in Boom's sends is read from the store
 //! alone (a-reader-keeps-its-own-position). It gives each offer of a
-//! member's words that waits, and takes none: only a tick takes an offer
+//! member's words that waits, and takes none: one who only looks takes no offer
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
 //! the-service-manager-ticks-millpond).
 

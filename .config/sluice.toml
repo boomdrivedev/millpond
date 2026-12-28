@@ -30,6 +30,7 @@ setup = "proto"
 "#check-static" = ["hosts"]
 "#check-fast" = ["hosts"]
 "#check-openspec" = ["hosts"]
+"millpond:schema-stable" = ["hosts"]
 "site:archive" = ["forge"]
 
 # While nobody uses millpond, a merge checks format, lint, types and specs, and
@@ -50,8 +51,15 @@ remote = "origin"
 [branches."bolt/*".systems_for]
 "site:archive" = ["linux-x64"]
 
+# millpond:schema-stable on main alone, so a bolt may pin a set that marks a
+# version of millpond's store beta.
 [branches.main]
-require = ["#check-static", "#check-openspec", "site:archive"]
+require = [
+  "#check-static",
+  "#check-openspec",
+  "millpond:schema-stable",
+  "site:archive",
+]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 2

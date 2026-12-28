@@ -1,0 +1,44 @@
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+# The source `millpond`, which flume reads on a host: kinds/ holds a package for
+# each kind's version, `<name>@<version>`, and nothing else, so a host's source
+# file names it as its `kinds_dir`. treefmt lays out and checks its TOML and its
+# shell (root:format).
+language: 'typescript'
+layer: 'library'
+
+fileGroups:
+  tests: ['test/**/*', 'package.json', 'tsconfig.json', 'biome.json']
+  pins: ['/devenv.nix', '/devenv.lock', '/.prototools']
+
+tasks:
+  format:
+    command: 'biome format .'
+    inputs: ['@group(tests)', '@group(pins)']
+    tags: [check-fast, check-static]
+  lint:
+    command: 'biome lint .'
+    inputs: ['@group(tests)', '@group(pins)']
+    tags: [check-fast, check-static]
+  # TypeScript's own bin by its path, so it runs under the pinned bun.
+  typecheck:
+    command: 'bun ./node_modules/typescript/bin/tsc --noEmit'
+    inputs: ['@group(tests)', 'bun.lock', '@group(pins)']
+    deps: ['~:install']
+    tags: [check-fast, check-static]
+  # Needs weir on PATH, which devenv.nix gives: the tests read each package
+  # through it, as flume does.
+  test:
+    script: 'bun test'
+    inputs: ['@group(tests)', 'kinds/**/*', 'bun.lock', '@group(pins)']
+    deps: ['~:install']
+    tags: [check-fast]
+  # For a place at work, and no check: the tests named after `--`.
+  test-files:
+    command: 'bun test'
+    deps: ['~:install']
+    options: {cache: false, runInCI: false}
+  install:
+    command: 'bun install --frozen-lockfile'
+    inputs: ['package.json', 'bun.lock', '@group(pins)']
+    options: {cache: false}

@@ -16,8 +16,9 @@ use weir_policy::{People, Policy};
 use weir_resident::store::OpenStore;
 use weir_signals::{ImportedCapture, InboxAt, Outcome, Write};
 
-use super::read::lay;
-use super::write::{self, Act, Formed};
+use super::read::{lay, Read};
+use super::write::{self, Act, Formed, Pass};
+use crate::events::v7;
 
 /// The key of sluice 0.97.0's release.
 pub const KEY: &str = "release/github/boomdrivedev/sluice/0.97.0";
@@ -105,6 +106,59 @@ pub fn capture_line(key: &str, source: &str) -> String {
         },
     }})
     .to_string()
+}
+
+/// The own signal of the capture under `key`.
+pub fn signal(key: &str) -> String {
+    format!("{key}#1")
+}
+
+/// The batch `batch` of a curation run: `joins`, each a signal with its intent, `chores`, each a
+/// signal that is a chore of `acme/shop`, and `new`, each of the joined
+/// intents that is new, in one elaboration.
+pub fn pass(batch: &str, joins: &[(&str, &str)], chores: &[&str], new: &[&str]) -> Pass {
+    let elaborations = (!new.is_empty()).then(|| v7::Elaboration {
+        intents: new
+            .iter()
+            .map(|name| v7::Intent(name.to_string()))
+            .collect(),
+        kind: v7::ElaborationKind("ruling".into()),
+        questions: Vec::new(),
+        why: "The words state the rule whole.".into(),
+    });
+    Pass {
+        batch: batch.into(),
+        run: "0123456789ab/curate--2027-01-04-a".into(),
+        joins: joins
+            .iter()
+            .map(|(signal, intent)| v7::Move {
+                intent: v7::Intent(intent.to_string()),
+                signal: signal.to_string(),
+            })
+            .collect(),
+        attaches: Vec::new(),
+        chores: chores
+            .iter()
+            .map(|signal| v7::Chore {
+                questions: Vec::new(),
+                repository: "acme/shop".into(),
+                signal: v7::Signal(signal.to_string()),
+                subject: "Correct the street in the page's footer".into(),
+                why: "The words name the one line to change.".into(),
+            })
+            .collect(),
+        others: Vec::new(),
+        intents: new
+            .iter()
+            .map(|name| v7::NewIntent {
+                brief: format!("## What the signal says\n\n- {name}\n"),
+                name: v7::Intent(name.to_string()),
+                subject: format!("The subject of {name}"),
+            })
+            .collect(),
+        elaborations: elaborations.into_iter().collect(),
+        in_progress: Vec::new(),
+    }
 }
 
 /// A release of the family's tool `name` at `version`, as headwater offers
@@ -255,7 +309,12 @@ impl Host {
 
     /// The inbox at this host's head.
     pub fn head(&self) -> InboxAt {
-        lay(&self.seen).unwrap().inbox
+        self.read().inbox
+    }
+
+    /// The read of this host's copy.
+    pub fn read(&self) -> Read {
+        lay(&self.seen).unwrap()
     }
 
     /// Takes in another host's event, as a pull does.
@@ -274,7 +333,9 @@ impl Host {
     ) -> (String, Value) {
         let head = self.head();
         let write = form(&head).unwrap();
-        head.check(&write).unwrap();
+        let formed = Formed { act, write };
+        formed.check(&head).unwrap();
+        let Formed { act, write } = formed;
         let records = write::records(&head, &write).unwrap();
         let event = write::event(act, self.name, at, records);
         let made = (event.name().to_string(), event.args());
@@ -339,6 +400,12 @@ impl Host {
                     .ok_or_else(|| "the import wrote nothing".to_string())
             },
         )
+    }
+
+    /// The batch `pass` written here at `at`.
+    pub fn pass(&mut self, pass: Pass, at: &str) -> (String, Value) {
+        let formed = pass.form(&self.head(), at).unwrap();
+        self.act(at, formed.act, |_| Ok(formed.write))
     }
 
     /// The close of `item` of `rule` here at `at`.

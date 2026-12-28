@@ -1,5 +1,6 @@
 # millpond packs no output: a host takes it through Boomdrive's flake at the
-# version's tag. Its paths are what millpond's flake builds its package from.
+# version's tag. Its paths are what millpond's flake builds its package from, and
+# the kinds of its Boomdrive plugin, which a host takes at the same tag.
 [[component]]
 name = "millpond"
 outputs = []
@@ -10,6 +11,7 @@ paths = [
   "crates/**",
   "flake.lock",
   "flake.nix",
+  "plugins/boomdrive/kinds/**",
 ]
 prefix = "v"
 

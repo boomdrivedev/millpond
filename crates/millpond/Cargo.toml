@@ -26,6 +26,7 @@ weir-attach.workspace = true
 # The check of each event against its version, which the generated events
 # call.
 weir-instance.workspace = true
+weir-words.workspace = true
 livestore.workspace = true
 livestore-schema.workspace = true
 livestore-sync.workspace = true
@@ -51,6 +52,8 @@ proptest.workspace = true
 # state folder on tokio's paused clock
 # (weir-residents-kit-makes-a-unit-test-the-easy-test).
 weir-resident = { workspace = true, features = ["kit"] }
+futures.workspace = true
+tokio-tungstenite.workspace = true
 
 [lints]
 workspace = true

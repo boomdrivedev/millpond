@@ -15,6 +15,7 @@ use std::process::{Command, Output, Stdio};
 use millpond::events::Event;
 use millpond::store::drive::local;
 use millpond::store::open::{Accounts, Stores};
+use millpond::store::write::Pass;
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -82,27 +83,61 @@ case "$1" in
 esac
 "#,
         );
-        // Boom's sends: each call's arguments appended to `out/boom.args`,
-        // and `fake/boom.json` printed where a test wrote it, else no send
-        // after the position asked.
+        // Boom: each call's arguments appended to `out/boom.args`. Its
+        // sends are `fake/boom.json` where a test wrote it, else no send
+        // after the position asked. It keeps each intent it was proposed
+        // as a folder of `out/boom`, its state, its subject and its brief,
+        // and answers `intents` from them, failing or answering from
+        // stopped tables where the test asked for it. It refuses to be
+        // proposed an intent the test marked refused.
         world.script(
             "fake/boom",
             r#"#!/bin/sh
-mkdir -p "$FAKE_OUT"
+kept="$FAKE_OUT/boom"
+mkdir -p "$kept"
 printf '%s\n' "$*" >> "$FAKE_OUT/boom.args"
-after=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --after) after="$2"; shift ;;
-  esac
-  shift
-done
-answer="$(dirname "$0")/boom.json"
-if [ -f "$answer" ]; then
-  cat "$answer"
-else
-  printf '{"format": "boom-sends/1", "after": %s, "head": %s, "sends": []}\n' "$after" "$after"
-fi
+[ "$1" = --drive ] && shift 2
+case "$1" in
+  sends)
+    after="$3"
+    answer="$(dirname "$0")/boom.json"
+    if [ -f "$answer" ]; then
+      cat "$answer"
+    else
+      printf '{"format": "boom-sends/1", "after": %s, "head": %s, "sends": []}\n' "$after" "$after"
+    fi ;;
+  intents)
+    stopped=null
+    case "$(cat "$FAKE_OUT/boom.intents" 2>/dev/null)" in
+      fails) echo 'boom: the fake fails' >&2; exit 1 ;;
+      stops) stopped='{"event": "v9.Later"}' ;;
+    esac
+    listed=
+    for state in "$kept"/*/state; do
+      [ -f "$state" ] || continue
+      name="$(basename "$(dirname "$state")")"
+      listed="$listed${listed:+, }{\"name\": \"$name\", \"state\": \"$(cat "$state")\", \"words\": null, \"claims\": []}"
+    done
+    printf '{"format": "boom-intents/1", "store": "fake", "stopped": %s, "intents": [%s]}\n' "$stopped" "$listed" ;;
+  intent)
+    shift 2
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --body) body="$2"; shift 2 ;;
+        --provenance) shift 2 ;;
+        --json) shift ;;
+        --) shift; break ;;
+        *) echo "boom: the fake knows no $1" >&2; exit 2 ;;
+      esac
+    done
+    if [ -f "$FAKE_OUT/boom.refuses/$1" ]; then echo 'boom: the fake refuses it' >&2; exit 1; fi
+    mkdir -p "$kept/$1"
+    printf proposed > "$kept/$1/state"
+    printf '%s' "$2" > "$kept/$1/subject"
+    cp "$body" "$kept/$1/brief"
+    printf '{"name": "%s"}\n' "$1" ;;
+  *) echo "boom: the fake knows no $1" >&2; exit 2 ;;
+esac
 "#,
         );
         if !settings.is_empty() {
@@ -166,6 +201,18 @@ fi
         fs::write(folder.join(weir_attach::HOST_TOML), text).unwrap();
     }
 
+    /// Writes the host's own `host.toml`, listing the drive `local` with
+    /// `repositories` registered to it.
+    pub fn registers(&self, repositories: &[&str]) {
+        let folder = self.path("home/config/flume");
+        fs::create_dir_all(&folder).unwrap();
+        let text = format!(
+            "format = \"{}\"\n\n[[drives]]\nid = \"local\"\nrepositories = {repositories:?}\n",
+            weir_attach::OWN_FORMAT
+        );
+        fs::write(folder.join(weir_attach::HOST_TOML), text).unwrap();
+    }
+
     /// Each folder and file under `rel`, by its path from there: a file
     /// with its bytes, and a folder with none. Empty where nothing is at
     /// `rel`.
@@ -214,6 +261,18 @@ fi
         input: &str,
         envs: &[(&str, Option<&str>)],
     ) -> Output {
+        let mut child = self.command(args, now, envs).spawn().unwrap();
+        {
+            use std::io::Write;
+            let mut stdin = child.stdin.take().unwrap();
+            stdin.write_all(input.as_bytes()).unwrap();
+        }
+        child.wait_with_output().unwrap()
+    }
+
+    /// The command that runs the binary in this world, its input and its
+    /// output piped.
+    pub fn command(&self, args: &[&str], now: &str, envs: &[(&str, Option<&str>)]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_millpond"));
         command
             .args(args)
@@ -239,13 +298,7 @@ fi
                 None => command.env_remove(name),
             };
         }
-        let mut child = command.spawn().unwrap();
-        {
-            use std::io::Write;
-            let mut stdin = child.stdin.take().unwrap();
-            stdin.write_all(input.as_bytes()).unwrap();
-        }
-        child.wait_with_output().unwrap()
+        command
     }
 
     /// The JSON the binary printed last, the run expected to succeed.
@@ -348,6 +401,54 @@ fi
                 .unwrap();
             held.shut();
         });
+    }
+
+    /// Writes the batch `pass` to the drive `local`'s store at `at`, as
+    /// millpond's own write forms it on this host.
+    pub fn pass(&self, pass: Pass, at: &str) {
+        self.pass_from(HOST, pass, at);
+    }
+
+    /// Writes the batch `pass` as [`World::pass`] does, as the host `host`.
+    pub fn pass_from(&self, host: &str, pass: Pass, at: &str) {
+        self.with_stores(|stores| {
+            let held = stores.hold(&local()).unwrap();
+            held.write(host, at, |head| {
+                let formed = pass
+                    .clone()
+                    .form(&head.inbox, at)
+                    .map_err(|refused| refused.to_string())?;
+                Ok((Some(formed), ()))
+            })
+            .unwrap();
+            held.shut();
+        });
+    }
+
+    /// Has the fake boom hold the intent `name` in `state`.
+    pub fn boom_holds(&self, name: &str, state: &str) {
+        let kept = self.path("out/boom").join(name);
+        fs::create_dir_all(&kept).unwrap();
+        fs::write(kept.join("state"), state).unwrap();
+    }
+
+    /// Has the fake boom refuse to be proposed the intent `name`, or take
+    /// it again.
+    pub fn boom_refuses(&self, name: &str, refuses: bool) {
+        let marks = self.path("out/boom.refuses");
+        fs::create_dir_all(&marks).unwrap();
+        if refuses {
+            fs::write(marks.join(name), "").unwrap();
+        } else {
+            fs::remove_file(marks.join(name)).unwrap();
+        }
+    }
+
+    /// How the fake boom answers its intents: `fails`, `stops`, which is
+    /// from stopped tables, or, where `how` is empty, whole.
+    pub fn boom_answers_intents(&self, how: &str) {
+        fs::create_dir_all(self.path("out")).unwrap();
+        fs::write(self.path("out/boom.intents"), how).unwrap();
     }
 
     /// Each event of the drive `local`'s store, in the store's order, by

@@ -44,10 +44,14 @@ adapter not run, saying why (3, 28; C.2, C.4).
 
 The rules and the people list SHALL be read as weir's crates read them.
 The policy SHALL be refused, with why, where a rule names a priority level
-`[priorities]` gives no number, where a rule that gathers items has no
-`[policy] host` to close them, or where `[policy]` or `[priorities]`
+`[priorities]` gives no number, or where `[policy]` or `[priorities]`
 holds what they do not define. A refused policy SHALL leave the rest of
 the settings standing (125, 130, 131; C.2).
+
+#### Scenario: A rule with no host named
+
+- **WHEN** a rule gathers items, and the settings hold no `[policy] host`
+- **THEN** the policy stands
 
 #### Scenario: A level with no number
 

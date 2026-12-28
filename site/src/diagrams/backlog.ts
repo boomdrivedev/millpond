@@ -1,11 +1,10 @@
 // Working a backlog of hundreds. A Claude session lists the oldest fifty
-// unmoved signals and proposes a move for each; the operator changes one row
-// and accepts; one write records all fifty moves, the joined signals form
-// items, and the count of what is left falls by fifty.
+// unmoved signals and picks a move for each; one write records all fifty
+// moves, which stand from then on, the joined signals form items, and the
+// count of what is left falls by fifty.
 //
 // Timeline, percent of a 16 s loop:
-//   4-10 list · 12-36 propose · 40-47 change a row · 50-56 accept
-//   58 one write · 60-72 items form · 76-96 the next batch
+//   4-10 list · 12-36 sort · 58 one write · 60-72 items form · 76-96 the next batch
 import { Diagram, type Layout } from './kit';
 
 const T = 16;
@@ -14,12 +13,11 @@ const ROWS = [
   { age: '41 d', src: 'release', gist: 'jq 1.8.1 is out', move: 'answered', to: '' },
   { age: '40 d', src: 'meeting', gist: 'move the backup window', move: 'join', to: 'item 2' },
   { age: '38 d', src: 'file', gist: 'an invoice, no ask', move: 'drop', to: '' },
-  { age: '37 d', src: 'meeting', gist: 'the CI image is stale', move: 'drop', to: '' },
+  { age: '37 d', src: 'meeting', gist: 'the CI image is stale', move: 'join', to: 'item 1' },
   { age: '35 d', src: 'release', gist: 'mise 2026.10.10 is out', move: 'join', to: 'item 1' },
   { age: '33 d', src: 'meeting', gist: 'who owns the runbook?', move: 'answered', to: '' },
   { age: '30 d', src: 'file', gist: 'a newsletter', move: 'drop', to: '' },
 ];
-const CHANGED = 3; // the row the operator changes: drop becomes join, item 1
 
 const ITEMS = [
   ['bump mise', 3],
@@ -39,7 +37,6 @@ function geometry(layout: Layout) {
       row: (i: number) => ({ x: 12, y: 126 + i * 30, w: 466, h: 26 }),
       more: { x: 24, y: 352 },
       tally: { x: 24, y: 384 },
-      accept: { x: 394, y: 368, w: 80, h: 24 },
       right: { x: 496 },
       calls: { x: 496, y: 56 },
       logY: 152,
@@ -56,7 +53,6 @@ function geometry(layout: Layout) {
     row: (i: number) => ({ x: 8, y: 138 + i * 40, w: 344, h: 36 }),
     more: { x: 18, y: 432 },
     tally: { x: 18, y: 456 },
-    accept: { x: 268, y: 440, w: 80, h: 24 },
     right: { x: 14 },
     calls: null,
     logY: 516,
@@ -71,7 +67,7 @@ export function backlog(layout: Layout) {
   const n = layout === 'narrow';
   const d = new Diagram(T);
   const add = (s: string) => d.add(s);
-  d.rule('.big{font-size:30px;font-weight:700;letter-spacing:-.02em} .hl{fill:var(--dg-accent-soft)} .cur{fill:var(--dg-fg);stroke:var(--dg-bg);stroke-width:1.5}');
+  d.rule('.big{font-size:30px;font-weight:700;letter-spacing:-.02em}');
 
   add(`<rect class="bg" width="${g.W}" height="${g.H}" rx="10"/>`);
   add(`<text class="hd" x="${n ? 14 : 16}" y="${n ? 24 : 28}">AN INBOX’S BACKLOG, WORKED IN BATCHES</text>`);
@@ -89,16 +85,14 @@ export function backlog(layout: Layout) {
   add(`<text class="hd" x="${Tb.x + 4}" y="${Tb.y + 14}">BATCH 1 · THE OLDEST 50</text>`);
   const actor: [string, number, number][] = [
     ['a session lists them', 3, 11],
-    ['a Claude session proposes', 11, 39],
-    ['you change one row', 39, 50],
-    ['you accept', 50, 57],
+    ['a Claude session sorts them', 11, 57],
     ['one write records all 50', 57, 96],
   ];
   actor.forEach(([t, a, b], k) => add(`<text class="ac xxs b ${d.show(`act${k}`, a, b)}" x="${Tb.x + Tb.w - 4}" y="${Tb.y + 14}" text-anchor="end">${t}</text>`));
   if (!n) {
     const hy = Tb.y + 36;
     add(`<text class="m xxs" x="24" y="${hy}">age</text><text class="m xxs" x="64" y="${hy}">source</text>`);
-    add(`<text class="m xxs" x="128" y="${hy}">signal</text><text class="m xxs" x="340" y="${hy}">proposed move</text>`);
+    add(`<text class="m xxs" x="128" y="${hy}">signal</text><text class="m xxs" x="340" y="${hy}">move</text>`);
   }
 
   ROWS.forEach((r, i) => {
@@ -106,8 +100,7 @@ export function backlog(layout: Layout) {
     const shownAt = 4 + i * 0.8;
     const rowCls = d.levels(`row${i}`, [[0, 0], [shownAt, 1], [58, 0.45], [96, 0]]);
     add(`<g class="${rowCls}">`);
-    if (i === CHANGED) add(`<rect class="hl ${d.show('hl', 43, 96)}" x="${R.x}" y="${R.y}" width="${R.w}" height="${R.h}" rx="5"/>`);
-    add(`<rect class="box2" x="${R.x}" y="${R.y}" width="${R.w}" height="${R.h}" rx="5" fill-opacity="${i === CHANGED ? 0.6 : 1}"/>`);
+    add(`<rect class="box2" x="${R.x}" y="${R.y}" width="${R.w}" height="${R.h}" rx="5"/>`);
     if (n) {
       add(`<text class="m xxs" x="${R.x + 10}" y="${R.y + 14}">${r.age} · ${r.src}</text>`);
       add(`<text class="t xs" x="${R.x + 10}" y="${R.y + 29}">${r.gist}</text>`);
@@ -117,7 +110,7 @@ export function backlog(layout: Layout) {
       add(`<text class="t xs" x="${R.x + 116}" y="${R.y + 17}">${r.gist}</text>`);
     }
     add('</g>');
-    // The proposed move, and for the changed row the operator's.
+    // The row's move.
     const tagX = n ? R.x + R.w - 10 : R.x + 328;
     const tagY = n ? R.y + 5 : R.y + 5;
     const tag = (move: string, to: string, cls: string) => {
@@ -134,56 +127,12 @@ export function backlog(layout: Layout) {
       );
     };
     const at = 12 + i * 3;
-    if (i === CHANGED) {
-      add(tag(r.move, r.to, d.levels(`tg${i}`, [[0, 0], [at, 1], [44.5, 0]])));
-      add(tag('join', 'item 1', d.levels(`tgc`, [[0, 0], [44.5, 1], [58, 0.45], [96, 0]])));
-    } else {
-      add(tag(r.move, r.to, d.levels(`tg${i}`, [[0, 0], [at, 1], [58, 0.45], [96, 0]])));
-    }
+    add(tag(r.move, r.to, d.levels(`tg${i}`, [[0, 0], [at, 1], [58, 0.45], [96, 0]])));
   });
   add(`<text class="m xxs ${d.levels('more', [[0, 0], [33, 1], [58, 0.45], [77, 0]])}" x="${g.more.x}" y="${g.more.y}">and 43 more rows, each with its move</text>`);
   const ty = g.tally;
-  add(`<text class="t xxs b ${d.show('ty0', 35, 45)}" x="${ty.x}" y="${ty.y}">drop 18 · answered 6 · join 26 into 5 items</text>`);
-  add(`<text class="t xxs b ${d.show('ty1', 45, 96)}" x="${ty.x}" y="${ty.y}">drop 17 · answered 6 · join 27 into 5 items</text>`);
+  add(`<text class="t xxs b ${d.show('ty1', 35, 96)}" x="${ty.x}" y="${ty.y}">drop 17 · answered 6 · join 27 into 5 items</text>`);
   add(`<text class="ac xxs ${d.show('ty2', 78, 96)}" x="${g.more.x}" y="${g.more.y}">batch 2 starts where batch 1 ended</text>`);
-
-  // The accept button.
-  const A = g.accept;
-  d.kf('acc', [
-    [0, 'fill:var(--dg-panel)'],
-    [54.5, 'fill:var(--dg-panel)'],
-    [55, 'fill:var(--dg-accent)'],
-    [58, 'fill:var(--dg-accent)'],
-    [58.8, 'fill:var(--dg-panel)'],
-    [100, 'fill:var(--dg-panel)'],
-  ]);
-  add(`<g class="${d.show('accg', 36, 96)}"><rect class="accb ${d.anim('acc')}" x="${A.x}" y="${A.y}" width="${A.w}" height="${A.h}" rx="12"/>`);
-  d.rule('.accb{stroke:var(--dg-accent);stroke-width:1.5}');
-  add(`<text class="ac xs b" x="${A.x + A.w / 2}" y="${A.y + 16}" text-anchor="middle">accept</text></g>`);
-
-  // The operator's pointer: to the row, a click, to accept, a click.
-  const R4 = g.row(CHANGED);
-  const rowTarget = n ? { x: R4.x + R4.w - 28, y: R4.y + 14 } : { x: R4.x + 350, y: R4.y + 16 };
-  const accTarget = { x: A.x + A.w / 2 + 6, y: A.y + 14 };
-  const start = { x: rowTarget.x + 40, y: rowTarget.y + 70 };
-  const tr = (p: { x: number; y: number }, o: number, s = 1) => `transform:translate(${p.x}px,${p.y}px) scale(${s});opacity:${o}`;
-  d.kf('cur', [
-    [0, tr(start, 0)],
-    [39, tr(start, 0)],
-    [40, tr(start, 1)],
-    [43, tr(rowTarget, 1)],
-    [44, tr(rowTarget, 1, 0.8)],
-    [45, tr(rowTarget, 1)],
-    [50, tr(rowTarget, 1)],
-    [53.5, tr(accTarget, 1)],
-    [54.5, tr(accTarget, 1, 0.8)],
-    [55.5, tr(accTarget, 1)],
-    [58, tr(accTarget, 1)],
-    [59, tr(accTarget, 0)],
-    [100, tr(accTarget, 0)],
-  ]);
-  add(`<path class="cur ${d.anim('cur')}" d="M0,0 L0,15 L4,11.5 L7,18 L9.5,17 L6.5,10.5 L11.5,10.5 Z"/>`);
-  d.rule('.cur{transform-box:view-box}');
 
   // The session's calls to millpond's tools.
   if (g.calls) {
@@ -192,7 +141,7 @@ export function backlog(layout: Layout) {
     const calls: [string, number][] = [
       ['signals(unmoved, oldest, 50)', 3],
       ['capture(…) for the 4 unclear', 11],
-      ['moves(the batch of 50)', 57],
+      ['curate(the batch of 50)', 57],
     ];
     calls.forEach(([c, t], i) =>
       add(`<text class="${i === 2 ? 'ac' : 't'} mono xxs ${d.show(`call${i}`, t, 96)}" x="${K.x}" y="${K.y + 20 + i * 17}">${c}</text>`),
@@ -225,9 +174,9 @@ export function backlog(layout: Layout) {
     height: g.H,
     title: 'A backlog of hundreds, worked fifty at a time',
     desc:
-      'The inbox holds 412 unmoved signals. A Claude session lists the oldest fifty and proposes a move for each: answered, join into an item, or drop, ' +
-      'tallying drop 18, answered 6 and join 26 into 5 items. The operator changes one row, the stale CI image, from drop to join into item 1, and accepts. ' +
-      'One write records all fifty moves, five proposed items form, bump mise among them, and 362 unmoved signals remain. The next batch starts where this one ended.',
+      'The inbox holds 412 unmoved signals. A Claude session lists the oldest fifty and picks a move for each: answered, join into an item, or drop, ' +
+      'tallying drop 17, answered 6 and join 27 into 5 items. ' +
+      'One write records all fifty moves, which stand from then on, five proposed items form, bump mise among them, and 362 unmoved signals remain. The next batch starts where this one ended.',
     still: 92,
   });
 }

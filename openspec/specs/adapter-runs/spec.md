@@ -37,7 +37,13 @@ status SHALL say why (21).
 `millpond run <adapter>` SHALL refuse an adapter the settings place on
 another host, and a run SHALL hold the adapter's lock in the inbox's
 per-host state while it lasts, refusing another run while it is held and
-breaking a lock older than the settings' staleness (3, 22).
+breaking a lock older than the settings' staleness, and at once one that a
+process of this host left as it was ended (3, 22).
+
+#### Scenario: A run that was killed
+
+- **WHEN** the process of a run of `releases` was killed, and `releases` runs again on that host a minute later
+- **THEN** it breaks the lock that the killed run left, and runs
 
 #### Scenario: An adapter of another host
 

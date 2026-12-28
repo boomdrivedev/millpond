@@ -14,16 +14,18 @@
 //!
 //! An offer waits while the inbox holds no capture under its key: only the
 //! write that holds that capture, the take's own `v5.CaptureTaken` or an
-//! import of the key, answers it (9, 10). Only a tick takes an
-//! offer, on any host that ticks the drive, after the adapters' runs and
-//! before the landings, Boom's sends and the policy's closes
-//! (the-service-manager-ticks-millpond). Each offer is one write of its
+//! import of the key, answers it (9, 10). A tick takes it, on any host that
+//! ticks the drive, after the adapters' runs and before the landings, Boom's
+//! sends and the policy's closes (the-service-manager-ticks-millpond), or a
+//! curation run's own reading does, before it cuts its batch
+//! ([`crate::cut`]). Each offer is one write of its
 //! own, formed at the head with the keeper's policy there read in it, as
 //! the intake takes any capture (27, 104, 127), so one that weir refuses
 //! stops no other, is named with why in the tick's errors, and waits for
 //! the next tick (8).
 
 use std::path::Path;
+use std::time::Instant;
 
 use serde_json::json;
 use weir_capture::{CameIn, Key};
@@ -88,47 +90,62 @@ pub fn form(offer: &Offered, raw: &Path) -> Result<Line, String> {
     })
 }
 
+/// What a take of the offers that wait did.
+#[derive(Debug, Default)]
+pub struct Took {
+    /// The key of each offer taken.
+    pub taken: Vec<String>,
+    /// The key of each offer refused, with why.
+    pub refused: Vec<(String, String)>,
+}
+
 /// Takes each offer of the drive's store that waits, the oldest first,
 /// the store held once for them all and no other tool run while it is
 /// held: each formed in a raw place of its own under a temporary folder
 /// and taken alone through the store, by the intake, as one write of its
-/// own. It gives the key of each offer taken, and names each that weir
-/// refuses in `errors`, as `<key>'s offer: <why>`, going on to the next;
-/// a refused offer commits nothing and still waits.
-pub fn take_waiting(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<String>, String> {
+/// own. It names each that weir refuses, going on to the next; a refused
+/// offer commits nothing and still waits. Where `until` is given, it
+/// begins no take after it, and leaves the rest waiting. The caller has the
+/// turn of a tick ([`crate::state::turn`]): of two takes of one offer at
+/// once, the later would discard what the first banked.
+pub fn take_waiting(taker: &Taker, until: Option<Instant>) -> Result<Took, String> {
     let held = taker.stores.hold(&taker.inbox.drive)?;
     let head = held.read()?;
     let waiting: Vec<&Offered> = head.waiting();
-    let mut taken = Vec::new();
+    let mut took = Took::default();
     if waiting.is_empty() {
         held.shut();
-        return Ok(taken);
+        return Ok(took);
     }
     let raw = match tempfile::tempdir() {
         Ok(raw) => raw,
         Err(error) => {
-            for offer in waiting {
-                errors.push(format!("{}'s offer: {error}", offer.key));
-            }
+            let refused = waiting.into_iter();
+            took.refused
+                .extend(refused.map(|offer| (offer.key.clone(), error.to_string())));
             held.shut();
-            return Ok(taken);
+            return Ok(took);
         }
     };
     for offer in waiting {
-        let refused = |why: String| format!("{}'s offer: {why}", offer.key);
+        if until.is_some_and(|until| Instant::now() >= until) {
+            break;
+        }
         let report = form(offer, raw.path()).and_then(|line| {
             taker.take_lines_in(&held, &[&line.line], Some(&line.raw), CameIn::Intake)
         });
         match report {
             Ok(report) => match report.refused.first() {
-                Some(refusal) => errors.push(refused(refusal.reason.clone())),
-                None => taken.extend(report.taken.iter().map(Key::to_string)),
+                Some(refusal) => took
+                    .refused
+                    .push((offer.key.clone(), refusal.reason.clone())),
+                None => took.taken.extend(report.taken.iter().map(Key::to_string)),
             },
-            Err(why) => errors.push(refused(why)),
+            Err(why) => took.refused.push((offer.key.clone(), why)),
         }
     }
     held.shut();
-    Ok(taken)
+    Ok(took)
 }
 
 #[cfg(test)]
@@ -275,8 +292,8 @@ mod tests {
         held.shut();
     }
 
-    /// The offers that wait taken on deneb, with the errors they gave.
-    fn take(scratch: &Scratch) -> (Vec<String>, Vec<String>) {
+    /// The offers that wait taken on deneb, and each refused, with why.
+    fn take(scratch: &Scratch) -> (Vec<String>, Vec<(String, String)>) {
         let inbox = inbox(scratch);
         let taker = Taker {
             inbox: &inbox,
@@ -284,9 +301,8 @@ mod tests {
             machine: "deneb",
             limit: None,
         };
-        let mut errors = Vec::new();
-        let taken = take_waiting(&taker, &mut errors).unwrap();
-        (taken, errors)
+        let took = take_waiting(&taker, None).unwrap();
+        (took.taken, took.refused)
     }
 
     /// Each event of the drive `local`'s store, by its name, with its
@@ -534,13 +550,10 @@ window = "*/10 * * * *"
         commit(&scratch, &[palette_offer(), mcp_offer()]);
         let (taken, errors) = take(&scratch);
         assert_eq!(taken, [MCP]);
-        let [error] = errors.as_slice() else {
+        let [(key, error)] = errors.as_slice() else {
             panic!("one error: {errors:?}");
         };
-        assert!(
-            error.starts_with(&format!("{PALETTE_KEY}'s offer: ")),
-            "{error}"
-        );
+        assert_eq!(key, PALETTE_KEY);
         assert!(error.contains("bank"), "{error}");
         assert_eq!(
             scratch.events(),

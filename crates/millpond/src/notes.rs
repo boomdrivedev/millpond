@@ -8,11 +8,8 @@
 //! lets the store go while boom answers, and then writes each send.
 //!
 //! millpond asks `boom --drive <drive> sends --after <position> --json`,
-//! the program `MILLPOND_BOOM` names, else `boom` found on `PATH`, its
-//! standard input closed and `BOOM_DRIVE` and `BOOM_REPOSITORY` taken from
-//! its environment, so `--drive` alone decides its store. A host with no
-//! boom reads no send, and that is no error: millpond on its own runs with
-//! no Boom.
+//! as [`crate::boom`] runs it. A host with no boom reads no send, and that
+//! is no error: millpond on its own runs with no Boom.
 //!
 //! A note whose version's origin names no elaboration, such as a design
 //! moved into Boom from a file, has no place to reopen, so millpond takes
@@ -32,10 +29,8 @@
 //! lost when a tick stops partway or two hosts read at once
 //! (a-reader-keeps-its-own-position).
 
-use std::ffi::OsString;
-use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -43,15 +38,15 @@ use weir_capture::{take, Bank, CameIn, Inbox as TakeInbox, Key, Refusal, Taken, 
 use weir_signals::InboxAt;
 
 use crate::bank::FolderBank;
+use crate::boom::{self, Called};
 use crate::clock;
 use crate::events::Event;
 use crate::settings::Settings;
-use crate::store::hold::Held;
+use crate::store::hold::{Held, WAIT};
+use crate::store::led::Committed;
+use crate::store::read::Read;
 use crate::store::write::{self, SendRead};
 use crate::take::Taker;
-
-/// The variable naming the program run in place of `boom`.
-pub const BOOM: &str = "MILLPOND_BOOM";
 
 /// The format and major of Boom's answer of the sends.
 pub const FORMAT: &str = "boom-sends/1";
@@ -61,10 +56,6 @@ pub const SOURCE: &str = "note";
 
 /// The raw file of a taken note's capture, in its own raw place.
 pub const RAW: &str = "note.json";
-
-/// The variables taken from boom's environment, so its `--drive` alone
-/// names its store.
-const UNSET: [&str; 2] = ["BOOM_DRIVE", "BOOM_REPOSITORY"];
 
 /// What a version's origin names of the elaboration that made it: the
 /// repository, the place's name, and `elaboration:<repository>/<name>`,
@@ -159,88 +150,15 @@ pub enum Asked {
     Sends(Sends),
 }
 
-/// The boom this host runs: the program `MILLPOND_BOOM` names, else `boom`
-/// found on `PATH`, none where neither names one.
-pub fn program() -> Option<PathBuf> {
-    located(std::env::var_os(BOOM), std::env::var_os("PATH"))
-}
-
-/// The program `named` names, where it names one, else `boom` found in a
-/// folder of `path`.
-fn located(named: Option<OsString>, path: Option<OsString>) -> Option<PathBuf> {
-    if let Some(named) = named.filter(|named| !named.is_empty()) {
-        return Some(PathBuf::from(named));
-    }
-    std::env::split_paths(&path?)
-        .map(|dir| dir.join("boom"))
-        .find(|candidate| runnable(candidate))
-}
-
-/// Whether `path` is a file this host may run.
-fn runnable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-}
-
-/// The command that asks `program` for the sends of `drive` after
-/// `after`.
-fn command(program: &Path, drive: &str, after: i64) -> Command {
-    let mut command = Command::new(program);
-    command
-        .args([
-            "--drive",
-            drive,
-            "sends",
-            "--after",
-            &after.to_string(),
-            "--json",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for name in UNSET {
-        command.env_remove(name);
-    }
-    command
-}
-
 /// Asks `program` for the sends of `drive` after `after`: no boom where
 /// there is no program or it is not found; boom's words where it fails or
 /// answers what is not [`FORMAT`]; otherwise the sends, each note whole.
 pub fn ask(program: Option<&Path>, drive: &str, after: i64) -> Result<Asked, String> {
-    let Some(program) = program else {
-        return Ok(Asked::NoBoom(format!(
-            "this host has no boom: {BOOM} names none and PATH holds none"
-        )));
-    };
-    let output = match command(program, drive, after).output() {
-        Ok(output) => output,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(Asked::NoBoom(format!(
-                "this host has no boom: {} is not found",
-                program.display()
-            )))
-        }
-        Err(error) => return Err(format!("{} could not be run: {error}", program.display())),
-    };
-    if !output.status.success() {
-        return Err(format!(
-            "boom refused the sends after {after}: {}",
-            words(&output.stderr, &output.stdout)
-        ));
-    }
-    read(&output.stdout).map(Asked::Sends)
-}
-
-/// What boom said, its standard error where it wrote any, else its
-/// standard output.
-fn words(stderr: &[u8], stdout: &[u8]) -> String {
-    let stderr = String::from_utf8_lossy(stderr).trim().to_string();
-    if stderr.is_empty() {
-        String::from_utf8_lossy(stdout).trim().to_string()
-    } else {
-        stderr
+    let position = after.to_string();
+    match boom::call(program, drive, &["sends", "--after", &position, "--json"])? {
+        Called::NoBoom(why) => Ok(Asked::NoBoom(why)),
+        Called::Failed(words) => Err(format!("boom refused the sends after {after}: {words}")),
+        Called::Answered(stdout) => read(&stdout).map(Asked::Sends),
     }
 }
 
@@ -434,7 +352,9 @@ pub struct SendTaken {
 /// capture's write, and once they end with nothing refused, one commit of
 /// each capture's `v5.CaptureTaken` and then the send's `SendRead`. A note
 /// refused commits nothing of the send, lets go what was banked for it,
-/// and is named with why.
+/// and is named with why. Where another write came to the store between the
+/// read of the head and the commit, the send is formed again at the new
+/// head, for up to [`WAIT`].
 pub fn take_send(
     held: &Held,
     bank: &mut impl Bank,
@@ -442,15 +362,41 @@ pub fn take_send(
     at: &str,
     send: &Send,
 ) -> Result<Option<SendTaken>, String> {
-    let head = held.read()?;
-    if send.entry <= head.notes.position {
-        return Ok(None);
+    let until = Instant::now() + WAIT;
+    loop {
+        let head = held.read()?;
+        if send.entry <= head.notes.position {
+            return Ok(None);
+        }
+        let taken = take_send_at(head, held, bank, machine, at, send)
+            .map_err(|why| format!("the send of the entry {} is not read: {why}", send.entry))?;
+        if taken.is_some() {
+            return Ok(taken);
+        }
+        if Instant::now() >= until {
+            return Err(format!(
+                "the send of the entry {} is not read: the store took another write before each try",
+                send.entry
+            ));
+        }
     }
-    let not_read = |why: String| format!("the send of the entry {} is not read: {why}", send.entry);
+}
+
+/// Takes `send` as [`take_send`] does, formed at `head`; none, with nothing
+/// written or banked, where `head` is no longer the store's.
+fn take_send_at(
+    head: Read,
+    held: &Held,
+    bank: &mut impl Bank,
+    machine: &str,
+    at: &str,
+    send: &Send,
+) -> Result<Option<SendTaken>, String> {
+    let last = head.last;
     let settings = Settings::read(head.settings.as_ref().map(|r| r.text.as_str()))?;
     let how = crate::take::take_with(&settings, machine, settings.limit, CameIn::Intake)?;
-    let raw = tempfile::tempdir().map_err(|error| not_read(error.to_string()))?;
-    let formed = form(send, raw.path()).map_err(not_read)?;
+    let raw = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let formed = form(send, raw.path())?;
     let mut inbox = SendInbox {
         laid: head.inbox,
         machine,
@@ -474,7 +420,7 @@ pub fn take_send(
         for key in &inbox.kept {
             bank.discard(key);
         }
-        return Err(not_read(why));
+        return Err(why);
     }
     let read = SendRead {
         entry: send.entry,
@@ -484,11 +430,12 @@ pub fn take_send(
     };
     let mut events = inbox.events;
     events.push(read.event(machine, at));
-    if let Err(why) = held.commit_all(events) {
+    let committed = held.commit_all(events, last);
+    if committed != Ok(Committed::Written) {
         for key in &inbox.kept {
             bank.discard(key);
         }
-        return Err(not_read(why));
+        return committed.map(|_| None);
     }
     Ok(Some(SendTaken {
         entry: send.entry,
@@ -549,15 +496,13 @@ pub fn read_sends(
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-
-    use std::ffi::OsStr;
 
     use livestore_schema::Event as _;
     use serde_json::json;
 
     use super::*;
     use crate::bank::FolderBank;
+    use crate::boom::tests::script;
     use crate::events::v5;
     use crate::store::drive::local;
     use crate::store::{Scratch, SPEAKS_EVERY_EVENT};
@@ -574,14 +519,6 @@ mod tests {
               "words": "This names one worktree, but a send can reach two.",
               "person": "chuck",
               "elaboration": null}]}]})
-    }
-
-    /// A script at `name` in `dir` running `body` under `sh`.
-    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        path
     }
 
     /// The design's send, read as boom's answer.
@@ -892,40 +829,6 @@ window = "*/10 * * * *"
     }
 
     #[test]
-    fn boom_none_found() {
-        let dir = tempfile::tempdir().unwrap();
-        // A folder on PATH that holds a file named boom it may not run,
-        // and none it may.
-        fs::write(dir.path().join("boom"), "not a program").unwrap();
-        let path = std::env::join_paths([dir.path()]).unwrap();
-        assert_eq!(located(None, Some(path.clone())), None);
-        assert_eq!(located(Some(OsString::new()), Some(path)), None);
-        assert_eq!(located(None, None), None);
-        match ask(None, "local", 0).unwrap() {
-            Asked::NoBoom(why) => assert!(why.contains("no boom"), "{why}"),
-            asked => panic!("{asked:?}"),
-        }
-        let missing = dir.path().join("nowhere/boom");
-        match ask(Some(&missing), "local", 0).unwrap() {
-            Asked::NoBoom(why) => assert!(why.contains("nowhere/boom"), "{why}"),
-            asked => panic!("{asked:?}"),
-        }
-    }
-
-    #[test]
-    fn boom_found_on_path_or_named() {
-        let dir = tempfile::tempdir().unwrap();
-        let boom = script(dir.path(), "boom", "exit 0");
-        let path = std::env::join_paths([dir.path()]).unwrap();
-        assert_eq!(located(None, Some(path.clone())), Some(boom));
-        let named = OsString::from("/elsewhere/boom");
-        assert_eq!(
-            located(Some(named), Some(path)),
-            Some(PathBuf::from("/elsewhere/boom"))
-        );
-    }
-
-    #[test]
     fn boom_failing_gives_its_words() {
         let dir = tempfile::tempdir().unwrap();
         let boom = script(
@@ -1014,17 +917,5 @@ window = "*/10 * * * *"
         };
         let elaboration = sends.sends[0].notes[0].elaboration.clone().unwrap();
         assert_eq!(elaboration.reference, "elaboration:millpond/design--intake");
-
-        // BOOM_DRIVE and BOOM_REPOSITORY are taken from its environment.
-        let asked = command(&boom, "local", 41);
-        let removed: Vec<&OsStr> = asked
-            .get_envs()
-            .filter(|(_, value)| value.is_none())
-            .map(|(name, _)| name)
-            .collect();
-        assert_eq!(removed.len(), 2, "{removed:?}");
-        for name in UNSET {
-            assert!(removed.contains(&OsStr::new(name)), "{removed:?}");
-        }
     }
 }

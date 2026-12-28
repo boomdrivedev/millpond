@@ -9,22 +9,29 @@
 //! gathering what a rule matches into its item; and, on the host the policy
 //! names, closes each rule's item at its window and sends it to a place of
 //! the rule's kind through `flume launch`, reading sluice's record of the
-//! place's branch at each tick. Every rule of the capture contract, the
+//! place's branch at each tick. `millpond host`, one process on each host,
+//! leads each drive's store and runs the ticks. Every rule of the capture contract, the
 //! records and the policy is weir's, in the family's shared crates;
 //! millpond keeps none of its own.
 
 pub mod bank;
+pub mod boom;
 pub mod clock;
+pub mod curation;
+pub mod cut;
 // The Rust that `weir schema gen "$MILLPOND_PUBLISHED_SCHEMAS/stores/millpond"
 // --rust crates/millpond/src/events` writes from the store's schema, the
 // published copy the devenv shell pins. millpond:schema-generated checks it
 // byte for byte, so neither rustfmt nor a person edits it.
 #[rustfmt::skip]
 pub mod events;
+pub mod due;
 pub mod host;
+pub mod intents;
 pub mod items;
 pub mod notes;
 pub mod offers;
+pub mod resident;
 pub mod run;
 pub mod send;
 pub mod settings;

@@ -32,6 +32,34 @@ that fact as `true`, and nothing else. It SHALL ask no other tool.
 - **WHEN** a batch that stands moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`
 - **THEN** `signals` does not give it
 
+### Requirement: What a batch asks is given in plain words
+
+`millpond signals --unmoved` without `--take` SHALL give `questions`, one
+entry for each elaboration and chore, of the batches that stand, that asks
+something. `millpond curate` SHALL give the same of the batch that it wrote.
+Each entry SHALL give its `batch`, its `entry`, what it is `about` and
+`asks`, the lines of each part: its text, how it is answered, each option
+with its detail and each suggestion with its source. No line SHALL say that
+an option is picked.
+
+#### Scenario: What a batch asks
+
+- **WHEN** a batch that stands holds an elaboration of `the-shop-has-one-page` whose question gives the options `Show the price` and `Leave it out`, and `millpond signals --unmoved --drive local --json` is asked
+- **THEN** `questions` names that batch, `elaborations[0]` and that intent, and its lines give the question's text and each option with its detail
+
+### Requirement: A question with a word from a later build is read
+
+A reader of `v7.BatchPassed` SHALL refuse no batch for a word of `answer`
+or `takes`, or for a field, that it does not know. It SHALL say such a part
+as one that is answered in words, with each option as a line, and SHALL
+leave out no part of the question, one that waits on such an option among
+them (`a-reader-ignores-properties-its-pinned-set-lacks`).
+
+#### Scenario: A word from a later build
+
+- **WHEN** the store holds a batch whose chore asks a part with the `answer` `in_order` and two options
+- **THEN** the batch stands, and `questions` gives the part's text, `Answer in words.` and both options
+
 ### Requirement: A plain look takes nothing
 
 `millpond signals --unmoved` without `--take` SHALL commit nothing, take no
@@ -140,8 +168,10 @@ place in the file. A file whose six lists are empty SHALL write nothing.
 
 `millpond curate` SHALL check each entry of the file before it writes.
 Where one or more are wrong, it SHALL write nothing, exit 1 and name each
-wrong entry, by its list and its place in it, with why. A signal that the
-file leaves out SHALL stay unmoved, and SHALL be no error.
+wrong entry, by its list and its place in it, with why. Entries that are
+wrong for one same reason SHALL be named together, and the reason told
+once. A signal that the file leaves out SHALL stay unmoved, and SHALL be
+no error.
 
 #### Scenario: Two wrong entries
 
@@ -168,6 +198,62 @@ entry of the four lists of moves.
 
 - **WHEN** a file whose batch stands is given again
 - **THEN** it is refused, naming each signal and that it has a standing move, and the store holds one `v7.BatchPassed`
+
+### Requirement: A signal marked as a new intent gets one
+
+A signal is marked where its capture states `new_intent` as `true`
+(`intent-marks-a-capture-as-a-new-intent`). `millpond curate` SHALL refuse
+each move of a marked signal that neither joins a new intent of the same
+file nor adds to an intent made from the same words. The refusal SHALL
+name the entry and the signal, and say that it was captured as a new
+intent.
+
+#### Scenario: A marked signal in a new intent
+
+- **WHEN** a file joins a marked signal into a new intent of its own, and attaches another signal of the same matter, with no mark, to an intent in progress
+- **THEN** the batch stands with that join, that attach and that new intent
+
+#### Scenario: A marked signal in a new intent with another
+
+- **WHEN** a file joins a marked signal and one with no mark into one new intent, whose brief quotes both
+- **THEN** the batch stands with both joins
+
+#### Scenario: A marked signal attached to a near intent
+
+- **WHEN** Boom holds `visitors-reach-the-shop-by-email` as `in_progress`, one signal says `Nobody should write to the shop by email from the page.`, a marked one says `The page has a short form there, and no address.`, and a file attaches both to that intent
+- **THEN** it is refused, naming the marked signal's attach alone, that signal, and that it was captured as a new intent
+
+#### Scenario: A marked signal joined into a near intent
+
+- **WHEN** Boom holds an intent as `proposed`, no signal of it has the words of a marked one, and a file joins the marked one into it
+- **THEN** it is refused, naming that join and the signal
+
+#### Scenario: A marked signal dropped
+
+- **WHEN** a file makes a marked signal a chore, a `drop`, an `answered` or a `challenge`
+- **THEN** it is refused, naming that entry and the signal
+
+#### Scenario: A marked signal left out
+
+- **WHEN** a file moves another signal and leaves a marked one out
+- **THEN** the batch stands, and `signals` still gives the marked one
+
+#### Scenario: Two marked signals passed over
+
+- **WHEN** a file attaches one marked signal to a near intent and drops another
+- **THEN** it is refused, naming both entries and both signals, and telling the reason once
+
+### Requirement: An intent made from the same words takes a marked signal
+
+`millpond curate` SHALL take a join or an attach of a marked signal to an
+intent, proposed or in progress, of which the inbox holds a signal with
+the same words: the same text but for case, spaces and the mark that ends
+its last sentence.
+
+#### Scenario: The same words twice
+
+- **WHEN** an intent that Boom holds as `proposed` or `in_progress` has a signal that says `The page has a short form there, and no address.`, and a file joins or attaches to it a marked signal that says the same but for a capital, a space and the full stop
+- **THEN** the batch stands with that move
 
 ### Requirement: Each join names a new intent or a proposed one
 
@@ -264,12 +350,11 @@ signal.
 ### Requirement: Each elaboration and chore gives the questions that only a member can answer
 
 Each entry of `elaborations` and of `chores` SHALL hold `questions`, a
-list of none to three objects, each with `text`, the question in one
-plain sentence, and no other field. The list SHALL be empty where nothing
-is missing. `millpond curate` SHALL refuse an entry that holds no
-`questions`, more than three, one with an empty `text`, or one with
-another field, naming the entry and what is wrong. The batch SHALL hold
-each question, in the file's order.
+list of none to three parts, empty where nothing is missing. Each part
+SHALL have a `text`, the question in one plain sentence, and is answered in
+words where it has nothing else. `millpond curate` SHALL refuse any other
+`questions`, naming the entry and what is wrong. The batch SHALL hold each
+part, in the file's order.
 
 #### Scenario: A ruling that lacks one fact
 
@@ -295,6 +380,102 @@ each question, in the file's order.
 
 - **WHEN** a chore's second question has an empty `text`
 - **THEN** the file is refused, naming that chore and `questions[1].text`
+
+### Requirement: A part says how a person answers it
+
+A part's `answer` SHALL be `words`, `one`, `several` or `number`, and
+`words` where it gives none. `words` can have `takes` (`email`, `link` or
+`date`), `long`, `draft` and `suggestions`, each with where it was found.
+`one` and `several` have `options`, each an `id`, a `label` and a `detail`.
+`several` and `number` can have `least` and `most`, and `number` a `unit`
+and a `start`. Any part can have an `id`, `optional` and `only_if`
+(`a-question-has-one-form-in-each-store-and-on-each-page`).
+
+#### Scenario: A chore with a number
+
+- **WHEN** a file's chore asks `How many streets?` with the `answer` `number`, from 1 to 9
+- **THEN** the batch stands, and that chore's `questions` holds the part with both bounds
+
+### Requirement: Curate refuses an answer that the form cannot hold
+
+`millpond curate` SHALL refuse, before it writes, a part whose `answer` or
+`takes` is a word that the form does not know, that holds a field of
+another answer, that is a choice with no option, or whose `least`, `most`
+and `start` no answer can keep. It SHALL refuse `advice`, a `view` and
+`writes`, which curation does not give. The refusal SHALL name the entry,
+the part and the word that is wrong.
+
+#### Scenario: A word that the form does not know
+
+- **WHEN** the second part of an elaboration's question has the `answer` `onee`
+- **THEN** the file is refused, naming that elaboration, `questions[1].answer` and `onee`, and the store holds no new event
+
+#### Scenario: Options on a number
+
+- **WHEN** a chore's part has the `answer` `number` and holds `options`
+- **THEN** the file is refused, naming that chore, `questions[0]`, `options` and `number`
+
+#### Scenario: A pick of no option
+
+- **WHEN** a chore's part has the `answer` `several` and a `most` of 0
+- **THEN** the file is refused, naming that chore and `questions[0].most`
+
+#### Scenario: Advice in a question
+
+- **WHEN** a part holds `advice`
+- **THEN** the file is refused, naming that part and `advice`
+
+### Requirement: The parts of a question name each other by their ids
+
+`millpond curate` SHALL refuse a part that has no `id` where another part
+has one, two parts or two options of a part with one `id`, and an `only_if`
+that names no part, no option of that part, or a part that waits on this
+one. The refusal SHALL name the entry, the part and the word that is wrong.
+
+#### Scenario: Two parts with one id
+
+- **WHEN** two parts of a question have the `id` `cost`
+- **THEN** the file is refused, naming the second part and `cost`
+
+#### Scenario: A part with no id beside one that has it
+
+- **WHEN** the first part of a question has an `id` and the second has none
+- **THEN** the file is refused, naming the second part
+
+#### Scenario: A part that waits on nothing
+
+- **WHEN** a part's `only_if` names the part `price`, and no part has that `id`
+- **THEN** the file is refused, naming that part, `only_if` and `price`
+
+### Requirement: Two notes that disagree are one question
+
+A file SHALL be able to give notes that ask for opposite things as one
+intent, whose one elaboration asks a part with the `answer` `one` and each
+side as an option (`two-notes-that-disagree-are-one-question-that-picks-one`).
+The batch SHALL hold the sides in the file's order. `millpond` SHALL pick
+none and mark none.
+
+#### Scenario: Two notes that disagree
+
+- **WHEN** a file joins two signals into one new intent, and its elaboration asks `Should the page show the price?` with the options `Show the price` and `Leave it out`
+- **THEN** the batch stands with both joins, one new intent and one elaboration, whose question holds both options and names none as picked
+
+### Requirement: An elaboration names the rules that it is about
+
+An entry of `elaborations` SHALL be able to hold `claims`, the accepted
+claims that it is about, each `<name>@<version>` as an entry of `others`
+names one. It can name none. `millpond curate` SHALL refuse an entry with a
+claim of another form, naming the entry, the claim's place and the claim.
+
+#### Scenario: An elaboration about two rules
+
+- **WHEN** a file's elaboration holds two claims, each a name with a version of 12 lowercase hex digits
+- **THEN** the batch stands, and its elaboration holds both
+
+#### Scenario: A rule with no version
+
+- **WHEN** an elaboration's second claim is `a-price-is-shown`
+- **THEN** the file is refused, naming that elaboration, `claims[1]` and `a-price-is-shown`
 
 ### Requirement: Each elaboration and chore says why it is one
 
@@ -415,11 +596,11 @@ moves alone SHALL ask Boom nothing.
 
 `millpond curate` SHALL write every move of a file that it takes as one
 `v7.BatchPassed`, formed and checked at the head of the host's copy, all
-or nothing. The batch SHALL stand once written, for a signal of any
-source and whatever the settings hold, and each of its signals SHALL have
-its move. The answer SHALL give the `drive`, the `batch`, the signals that
-`passed`, the batch's new `intents`, those `proposed`, the store's `sync`
-as status gives it, and the `errors` of the proposal.
+or nothing. The batch SHALL stand once written, whatever the source and the
+settings, and each of its signals SHALL have its move. The answer SHALL give
+the `drive`, the `batch`, the signals that `passed`, its new `intents`,
+those `proposed`, its `questions`, the store's `sync` and the `errors` of
+the proposal.
 
 #### Scenario: A new intent and a chore
 

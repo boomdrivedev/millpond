@@ -40,10 +40,15 @@ fn offer(world: &World, delivery: &str, words: &str, new_intent: bool, at: &str)
 /// its drive, the settings of [`settings`], and two offers of the palette
 /// that a tick took: the page, marked as a new intent, and the street.
 fn world() -> World {
+    world_where_the_page_is_marked(true)
+}
+
+/// The world of [`world`], where the page is `marked` as a new intent.
+fn world_where_the_page_is_marked(marked: bool) -> World {
     let world = World::new(&settings());
     world.registers(&["acme/shop", "acme/site"]);
     let words = "The shop has one page with its name and one line.";
-    offer(&world, FIRST, words, true, "2027-01-04T08:58:00Z");
+    offer(&world, FIRST, words, marked, "2027-01-04T08:58:00Z");
     let words = "The street in the footer is wrong.";
     offer(&world, SECOND, words, false, "2027-01-04T09:05:00Z");
     let answer = world.json(&["tick"], NOW, "");
@@ -194,9 +199,9 @@ fn signals_gives_no_moved_signal() {
     let world = world();
     curate(
         &world,
-        &json!({"chores": [chore(&palette(FIRST), "acme/shop")]}),
+        &json!({"chores": [chore(&palette(SECOND), "acme/shop")]}),
     );
-    assert_eq!(unmoved(&world), [palette(SECOND)]);
+    assert_eq!(unmoved(&world), [palette(FIRST)]);
     assert!(refused_args(&world, &["signals"]).contains("--unmoved"));
 }
 
@@ -310,12 +315,110 @@ fn curate_writes_the_questions_that_only_a_member_can_answer() {
     assert_eq!(args["chores"], lists["chores"]);
 }
 
+/// Two notes that disagree are one intent, whose question gives each side
+/// with where it came from, beside the rule that it is about. The batch holds
+/// the question whole, and both commands say it in plain words with no side
+/// picked. A file with a misspelled word writes nothing (curation, "Two notes
+/// that disagree", "A word that the form does not know", "What a batch
+/// asks").
+#[test]
+fn curate_asks_which_of_two_notes_holds() {
+    let world = world_where_the_page_is_marked(false);
+    let mut lists = page(&palette(FIRST));
+    let second = json!({"signal": palette(SECOND), "intent": PAGE});
+    lists["joins"].as_array_mut().unwrap().push(second);
+    let brief = [
+        quote("The shop has one page.", &palette(FIRST)),
+        quote("The street is wrong.", &palette(SECOND)),
+    ];
+    lists["intents"][0]["brief"] = json!(brief.join("\n"));
+    lists["elaborations"][0]["claims"] = json!(["a-page-has-one-line@fcead2aaae5b"]);
+    lists["elaborations"][0]["questions"] = json!([
+        {
+            "id": "cost", "text": "Should the page show the price?", "answer": "onee",
+            "options": [
+                {"id": "show", "label": "Show the price", "detail": "From the call on Monday"},
+                {"id": "leave", "label": "Leave it out", "detail": "From the mail on Tuesday"},
+            ],
+        },
+        {
+            "id": "who", "text": "Who answers for it?", "takes": "email", "optional": true,
+            "suggestions": [{"text": "help@example.com", "from": "The page's footer"}],
+            "only_if": {"question": "cost", "option": "show"},
+        },
+    ]);
+    let said = refused(&world, &lists);
+    for word in ["`elaborations[0]`", "`questions[0].answer`", "`onee`"] {
+        assert!(said.contains(word), "{said}");
+    }
+
+    lists["elaborations"][0]["questions"][0]["answer"] = json!("one");
+    let answer = curate(&world, &lists);
+    let (name, args) = world.acts().pop().unwrap();
+    assert_eq!(name, "v7.BatchPassed");
+    assert_eq!(args["elaborations"], lists["elaborations"]);
+    let asked = json!([{
+        "batch": "2027-01-04-a",
+        "entry": "elaborations[0]",
+        "about": [PAGE],
+        "asks": [
+            [
+                "Should the page show the price?",
+                "Pick one of these, or answer in your own words:",
+                "- Show the price: From the call on Monday",
+                "- Leave it out: From the mail on Tuesday",
+            ],
+            [
+                "Who answers for it?",
+                "Asked only if you pick \"Show the price\" for \"Should the page show the price?\"",
+                "Answer with an email address.",
+                "Suggested: help@example.com (found in: The page's footer)",
+                "It can stay empty.",
+            ],
+        ],
+    }]);
+    assert_eq!(answer["questions"], asked, "{answer}");
+    let listed = world.json(&["signals", "--unmoved", "--json"], NOW, "");
+    assert_eq!(listed["signals"], json!([]));
+    assert_eq!(listed["questions"], asked, "{listed}");
+}
+
+/// A chore takes a number and several options too, and the batch holds each
+/// (curation, "A chore with a number").
+#[test]
+fn curate_writes_a_number_and_several_options_of_a_chore() {
+    let world = world();
+    let mut street = chore(&palette(SECOND), "acme/shop");
+    street["questions"] = json!([
+        {"text": "How many streets?", "answer": "number", "least": 1.0, "most": 9.0, "unit": "streets"},
+        {
+            "text": "On which pages?", "answer": "several", "least": 1.0,
+            "options": [
+                {"id": "home", "label": "The home page", "detail": "Its footer"},
+                {"id": "contact", "label": "The contact page", "detail": "Its first line"},
+            ],
+        },
+    ]);
+    let answer = curate(&world, &json!({"chores": [street]}));
+    let (_, args) = world.acts().pop().unwrap();
+    let held = args["chores"][0]["questions"].as_array().unwrap();
+    assert_eq!(held[0]["most"].as_f64(), Some(9.0));
+    assert_eq!(held[0]["unit"], "streets");
+    assert_eq!(held[1]["options"], street["questions"][1]["options"]);
+    let asks = &answer["questions"][0]["asks"];
+    assert_eq!(asks[0][1], "Answer with a number, 1 to 9, in streets.");
+    assert_eq!(
+        asks[1][1],
+        "Pick 1 or more of these, or answer in your own words:"
+    );
+}
+
 /// Two captures of one intent that Boom holds in progress: both are
 /// attached in one batch, none is left unmoved, and the next tick proposes
 /// nothing (curation, "Two captures of one intent in progress").
 #[test]
 fn curate_attaches_two_captures_to_an_intent_in_progress() {
-    let world = world();
+    let world = world_where_the_page_is_marked(false);
     world.boom_holds(PAGE, "in_progress");
     let lists = json!({"attaches": [
         {"signal": palette(FIRST), "intent": PAGE},
@@ -412,7 +515,7 @@ fn curate_refuses_a_wrong_file_whole() {
 /// twice").
 #[test]
 fn curate_refuses_the_same_file_twice() {
-    let world = world();
+    let world = world_where_the_page_is_marked(false);
     let lists = json!({"chores": [
         chore(&palette(FIRST), "acme/shop"),
         chore(&palette(SECOND), "acme/shop"),

@@ -1,0 +1,1959 @@
+{
+  "about": [
+    "One table of cases for whoever judges a question or its answer, in the form that schema/v1/questions.schema.json gives: the page, the drive, Flume and Millpond (a-question-has-one-form-in-each-store-and-on-each-page). Copy it byte for byte.",
+    "`asks`: a set. `read` says whether a reader takes it as a set, and does not ask its texts alone. `asked` says whether a tool asks it: no tool asks a word of `answer` or `takes` that it does not know.",
+    "`answers`: an answer to the set of `sets` that `set` names. `taken` says whether it answers the set, and `part` names the part that keeps it from that.",
+    "`curation`: an answer with the yes of a card of curation's. Only a question with an `id` can hold the yes: one with none comes from before the form. `says` is what the brief of the work says under the question. Under a question whether to do a thing, `They wrote no answer.` beside the press is the person's yes to it.",
+    "`digests`: the hex SHA-256 of a set in the canonical JSON of RFC 8785, which a signed answer names. A set that changed has another."
+  ],
+  "sets": {
+    "refunds": {
+      "questions": [
+        {
+          "id": "who",
+          "text": "Who may give a refund over £500?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "second",
+              "label": "A second person",
+              "detail": "A second person, in one line."
+            },
+            {
+              "id": "lead",
+              "label": "The team's lead",
+              "detail": "The team's lead, in one line."
+            }
+          ]
+        },
+        {
+          "id": "when",
+          "text": "On which days?",
+          "answer": "several",
+          "options": [
+            {
+              "id": "week",
+              "label": "In the week",
+              "detail": "In the week, in one line."
+            },
+            {
+              "id": "sat",
+              "label": "Saturday",
+              "detail": "Saturday, in one line."
+            },
+            {
+              "id": "sun",
+              "label": "Sunday",
+              "detail": "Sunday, in one line."
+            }
+          ],
+          "least": 1,
+          "most": 2,
+          "only_if": {
+            "question": "who",
+            "option": "lead"
+          }
+        },
+        {
+          "id": "days",
+          "text": "After how many days does it need a reason?",
+          "answer": "number",
+          "least": 0.5,
+          "most": 30,
+          "unit": "days",
+          "optional": true
+        },
+        {
+          "id": "mail",
+          "text": "Which address do they write to?",
+          "takes": "email"
+        }
+      ]
+    },
+    "refunds-changed": {
+      "questions": [
+        {
+          "id": "who",
+          "text": "Who may give a refund over £500?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "anyone",
+              "label": "Anyone on support",
+              "detail": "Anyone on support, in one line."
+            },
+            {
+              "id": "lead",
+              "label": "The team's lead",
+              "detail": "The team's lead, in one line."
+            }
+          ]
+        },
+        {
+          "id": "when",
+          "text": "On which days?",
+          "answer": "several",
+          "options": [
+            {
+              "id": "week",
+              "label": "In the week",
+              "detail": "In the week, in one line."
+            },
+            {
+              "id": "sat",
+              "label": "Saturday",
+              "detail": "Saturday, in one line."
+            },
+            {
+              "id": "sun",
+              "label": "Sunday",
+              "detail": "Sunday, in one line."
+            }
+          ],
+          "least": 1,
+          "most": 2,
+          "only_if": {
+            "question": "who",
+            "option": "lead"
+          }
+        },
+        {
+          "id": "days",
+          "text": "After how many days does it need a reason?",
+          "answer": "number",
+          "least": 0.5,
+          "most": 30,
+          "unit": "days",
+          "optional": true
+        },
+        {
+          "id": "mail",
+          "text": "Which address do they write to?",
+          "takes": "email"
+        }
+      ]
+    },
+    "unknown-sort": {
+      "questions": [
+        {
+          "id": "order",
+          "text": "Who is asked first?",
+          "answer": "in_order",
+          "options": [
+            {
+              "id": "shop",
+              "label": "The shop",
+              "detail": "The shop, in one line."
+            },
+            {
+              "id": "office",
+              "label": "The office",
+              "detail": "The office, in one line."
+            }
+          ]
+        },
+        {
+          "id": "why",
+          "text": "Why them?",
+          "only_if": {
+            "question": "order",
+            "option": "shop"
+          }
+        },
+        {
+          "id": "call",
+          "text": "Whom do they call?",
+          "takes": "phone_number"
+        }
+      ]
+    },
+    "behind-an-unknown-sort": {
+      "questions": [
+        {
+          "id": "order",
+          "text": "Who is asked first?",
+          "answer": "in_order",
+          "options": [
+            {
+              "id": "shop",
+              "label": "The shop",
+              "detail": "The shop, in one line."
+            },
+            {
+              "id": "office",
+              "label": "The office",
+              "detail": "The office, in one line."
+            }
+          ]
+        },
+        {
+          "id": "how",
+          "text": "How are they asked?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "call",
+              "label": "By a call",
+              "detail": "By a call, in one line."
+            },
+            {
+              "id": "letter",
+              "label": "By a letter",
+              "detail": "By a letter, in one line."
+            }
+          ],
+          "only_if": {
+            "question": "order",
+            "option": "shop"
+          }
+        },
+        {
+          "id": "number",
+          "text": "Which number rings?",
+          "only_if": {
+            "question": "how",
+            "option": "call"
+          }
+        }
+      ]
+    },
+    "an-unknown-sort-behind": {
+      "questions": [
+        {
+          "id": "ask",
+          "text": "Is anybody asked?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Yes",
+              "detail": "Yes, in one line."
+            },
+            {
+              "id": "no",
+              "label": "No",
+              "detail": "No, in one line."
+            }
+          ]
+        },
+        {
+          "id": "order",
+          "text": "Who is asked first?",
+          "answer": "in_order",
+          "options": [
+            {
+              "id": "shop",
+              "label": "The shop",
+              "detail": "The shop, in one line."
+            },
+            {
+              "id": "office",
+              "label": "The office",
+              "detail": "The office, in one line."
+            }
+          ],
+          "only_if": {
+            "question": "ask",
+            "option": "yes"
+          }
+        },
+        {
+          "id": "why",
+          "text": "Why them?",
+          "only_if": {
+            "question": "order",
+            "option": "shop"
+          }
+        }
+      ]
+    },
+    "two-behind": {
+      "questions": [
+        {
+          "id": "ask",
+          "text": "Is anybody asked?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Yes",
+              "detail": "Yes, in one line."
+            },
+            {
+              "id": "no",
+              "label": "No",
+              "detail": "No, in one line."
+            }
+          ]
+        },
+        {
+          "id": "how",
+          "text": "How are they asked?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "call",
+              "label": "By a call",
+              "detail": "By a call, in one line."
+            },
+            {
+              "id": "letter",
+              "label": "By a letter",
+              "detail": "By a letter, in one line."
+            }
+          ],
+          "only_if": {
+            "question": "ask",
+            "option": "yes"
+          }
+        },
+        {
+          "id": "number",
+          "text": "Which number rings?",
+          "only_if": {
+            "question": "how",
+            "option": "call"
+          }
+        }
+      ]
+    },
+    "exactly-two": {
+      "questions": [
+        {
+          "id": "cards",
+          "text": "Which two cards does the shop take?",
+          "answer": "several",
+          "options": [
+            {
+              "id": "visa",
+              "label": "Visa",
+              "detail": "Visa, in one line."
+            },
+            {
+              "id": "mastercard",
+              "label": "Mastercard",
+              "detail": "Mastercard, in one line."
+            },
+            {
+              "id": "amex",
+              "label": "Amex",
+              "detail": "Amex, in one line."
+            }
+          ],
+          "least": 2,
+          "most": 2
+        }
+      ]
+    },
+    "whole-limits": {
+      "questions": [
+        {
+          "id": "vans",
+          "text": "How many vans are there?",
+          "answer": "number",
+          "least": 1,
+          "most": 10,
+          "start": 3
+        }
+      ]
+    },
+    "all-optional": {
+      "questions": [
+        {
+          "id": "note",
+          "text": "What else should they know?",
+          "optional": true
+        }
+      ]
+    },
+    "no-ids": {
+      "questions": [
+        {
+          "text": "Which year?"
+        },
+        {
+          "text": "On how many pages?",
+          "answer": "number"
+        }
+      ]
+    }
+  },
+  "asks": [
+    {
+      "case": "a part with its text alone",
+      "set": {
+        "questions": [
+          {
+            "text": "Which one?"
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "ids on some parts alone",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?"
+          },
+          {
+            "text": "Why?"
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "two parts with one id",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?"
+          },
+          {
+            "id": "part",
+            "text": "Why?"
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "two options with one id",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "a",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ]
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a part to pick from with no options",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one"
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "options on a part in words",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ]
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a unit on a part to pick from",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "unit": "days"
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a start on a pick of several",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "start": 1
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a draft on a number",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "draft": "Twelve."
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "limits on a pick of one",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "most": 1
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a least above its most",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "least": 3,
+            "most": 2
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a least that is its most",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "least": 3,
+            "most": 3
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a start under its least",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "least": 3,
+            "start": 2
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a start over its most",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "most": 3,
+            "start": 4
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a start at its least",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "least": 3,
+            "start": 3
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a number with no limits",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number"
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a number with limits under zero",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "number",
+            "least": -10,
+            "most": -1.5
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a least of more options than there are",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "least": 3
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a least of no option",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "least": 0
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a most of no option",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "most": 0
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a most of more options than there are",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "most": 5
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a least under zero, of options",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "least": -1
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "a most of a part of an option",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "several",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "most": 1.5
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "an `only_if` that names no part",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "only_if": {
+              "question": "other",
+              "option": "a"
+            }
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "an `only_if` that names no option of its part",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ]
+          },
+          {
+            "id": "why",
+            "text": "Why?",
+            "only_if": {
+              "question": "part",
+              "option": "c"
+            }
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "an `only_if` that names its own part",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "only_if": {
+              "question": "part",
+              "option": "a"
+            }
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "two parts that wait on each other",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "only_if": {
+              "question": "other",
+              "option": "a"
+            }
+          },
+          {
+            "id": "other",
+            "text": "And which?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "only_if": {
+              "question": "part",
+              "option": "a"
+            }
+          }
+        ]
+      },
+      "read": false,
+      "asked": false
+    },
+    {
+      "case": "an `only_if` that names a later part",
+      "set": {
+        "questions": [
+          {
+            "id": "why",
+            "text": "Why?",
+            "only_if": {
+              "question": "part",
+              "option": "a"
+            }
+          },
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "one",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ]
+          }
+        ]
+      },
+      "read": true,
+      "asked": true
+    },
+    {
+      "case": "a way to answer that nobody knows",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "answer": "in_order",
+            "options": [
+              {
+                "id": "a",
+                "label": "A",
+                "detail": "A, in one line."
+              },
+              {
+                "id": "b",
+                "label": "B",
+                "detail": "B, in one line."
+              }
+            ],
+            "least": 1
+          }
+        ]
+      },
+      "read": true,
+      "asked": false
+    },
+    {
+      "case": "words that take what nobody knows",
+      "set": {
+        "questions": [
+          {
+            "id": "part",
+            "text": "Which one?",
+            "takes": "phone_number"
+          }
+        ]
+      },
+      "read": true,
+      "asked": false
+    }
+  ],
+  "answers": [
+    {
+      "case": "each part that is asked has its answer",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "options": ["sat", "sun"]
+        },
+        "days": {
+          "number": 14.5
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a part behind an option that is not picked is left out",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a part behind an option that is not picked has an answer",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "when": {
+          "options": ["sat"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "when"
+    },
+    {
+      "case": "a part behind an option that is picked is left out",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "when"
+    },
+    {
+      "case": "own words in place of the pick leave the part behind it out",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "words": "Nobody."
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "own words in place of the pick, and an answer to the part behind it",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "words": "The lead."
+        },
+        "when": {
+          "options": ["sat"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "when"
+    },
+    {
+      "case": "own words beside the pick keep the part behind it asked",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"],
+          "words": "Or whoever stands in."
+        },
+        "when": {
+          "options": ["sat"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "own words in place of a pick of several and of a number",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "words": "On holidays."
+        },
+        "days": {
+          "words": "A week or so."
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "own words beside a pick of several and beside a number",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "options": ["week"],
+          "words": "Not in August."
+        },
+        "days": {
+          "number": 7,
+          "words": "Working days."
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "the least number and the fewest options",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "options": ["sat"]
+        },
+        "days": {
+          "number": 0.5
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "the most of a number",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "days": {
+          "number": 30
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a number under its least",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "days": {
+          "number": 0.4
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "days"
+    },
+    {
+      "case": "a number over its most",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "days": {
+          "number": 30.5
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "days"
+    },
+    {
+      "case": "a number over its most, with own words beside it",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "days": {
+          "number": 31,
+          "words": "Or so."
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "days"
+    },
+    {
+      "case": "more options than the most",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "options": ["week", "sat", "sun"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "when"
+    },
+    {
+      "case": "fewer options than the least",
+      "set": "exactly-two",
+      "answers": {
+        "cards": {
+          "options": ["visa"]
+        }
+      },
+      "taken": false,
+      "part": "cards"
+    },
+    {
+      "case": "fewer options than the least, with own words beside them",
+      "set": "exactly-two",
+      "answers": {
+        "cards": {
+          "options": ["visa"],
+          "words": "And cash."
+        }
+      },
+      "taken": false,
+      "part": "cards"
+    },
+    {
+      "case": "as many options as the least and the most",
+      "set": "exactly-two",
+      "answers": {
+        "cards": {
+          "options": ["visa", "amex"]
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a number between two steps of whole limits",
+      "set": "whole-limits",
+      "answers": {
+        "vans": {
+          "number": 2.5
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a number that starts somewhere and that nobody set",
+      "set": "whole-limits",
+      "answers": {},
+      "taken": false,
+      "part": "vans"
+    },
+    {
+      "case": "two options of a part that takes one",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second", "lead"]
+        },
+        "when": {
+          "options": ["sat"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "who"
+    },
+    {
+      "case": "one option twice",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "options": ["sat", "sat"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "when"
+    },
+    {
+      "case": "an option that the part does not have",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["boss"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "who"
+    },
+    {
+      "case": "a number for a part to pick from",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "number": 2
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "who"
+    },
+    {
+      "case": "an option for a number",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "days": {
+          "options": ["week"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "days"
+    },
+    {
+      "case": "an option for a part in words",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "options": ["week"]
+        }
+      },
+      "taken": false,
+      "part": "mail"
+    },
+    {
+      "case": "a part that the set does not have",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        },
+        "where": {
+          "words": "Here."
+        }
+      },
+      "taken": false,
+      "part": "where"
+    },
+    {
+      "case": "a part that must have an answer is left out",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        }
+      },
+      "taken": false,
+      "part": "mail"
+    },
+    {
+      "case": "a part that must have an answer has only white space",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "words": "  \n"
+        }
+      },
+      "taken": false,
+      "part": "mail"
+    },
+    {
+      "case": "an optional part is there and holds nothing",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        },
+        "days": {}
+      },
+      "taken": false,
+      "part": "days"
+    },
+    {
+      "case": "an optional part has only white space",
+      "set": "all-optional",
+      "answers": {
+        "note": {
+          "words": "  "
+        }
+      },
+      "taken": false,
+      "part": "note"
+    },
+    {
+      "case": "each part is optional and is left out",
+      "set": "all-optional",
+      "answers": {},
+      "taken": true
+    },
+    {
+      "case": "words that are no address, where one is asked for",
+      "set": "refunds",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "words": "The one on the site."
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a way to answer that nobody knows, answered in words with the part behind it",
+      "set": "unknown-sort",
+      "answers": {
+        "order": {
+          "words": "The shop."
+        },
+        "why": {
+          "words": "It is open each day."
+        },
+        "call": {
+          "words": "The till"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a part behind a way to answer that nobody knows is left out",
+      "set": "unknown-sort",
+      "answers": {
+        "order": {
+          "words": "The shop."
+        },
+        "call": {
+          "words": "The till"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "an option of a way to answer that nobody knows",
+      "set": "unknown-sort",
+      "answers": {
+        "order": {
+          "options": ["shop"]
+        },
+        "call": {
+          "words": "The till"
+        }
+      },
+      "taken": false,
+      "part": "order"
+    },
+    {
+      "case": "a number for a way to answer that nobody knows",
+      "set": "unknown-sort",
+      "answers": {
+        "order": {
+          "number": 1
+        },
+        "call": {
+          "words": "The till"
+        }
+      },
+      "taken": false,
+      "part": "order"
+    },
+    {
+      "case": "a part to pick from behind a way to answer that nobody knows is left out",
+      "set": "behind-an-unknown-sort",
+      "answers": {
+        "order": {
+          "words": "The shop."
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "it is answered, and the part behind the pick is left out",
+      "set": "behind-an-unknown-sort",
+      "answers": {
+        "order": {
+          "words": "The shop."
+        },
+        "how": {
+          "options": ["call"]
+        }
+      },
+      "taken": false,
+      "part": "number"
+    },
+    {
+      "case": "it is answered, and so is the part behind the pick",
+      "set": "behind-an-unknown-sort",
+      "answers": {
+        "order": {
+          "words": "The shop."
+        },
+        "how": {
+          "options": ["call"]
+        },
+        "number": {
+          "words": "The till's"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "it is left out, and the part behind its pick has an answer",
+      "set": "behind-an-unknown-sort",
+      "answers": {
+        "order": {
+          "words": "The shop."
+        },
+        "number": {
+          "words": "The till's"
+        }
+      },
+      "taken": false,
+      "part": "number"
+    },
+    {
+      "case": "a way to answer that nobody knows is itself not asked, and a part behind it has an answer",
+      "set": "an-unknown-sort-behind",
+      "answers": {
+        "ask": {
+          "options": ["no"]
+        },
+        "why": {
+          "words": "It is open each day."
+        }
+      },
+      "taken": false,
+      "part": "why"
+    },
+    {
+      "case": "a way to answer that nobody knows is itself not asked",
+      "set": "an-unknown-sort-behind",
+      "answers": {
+        "ask": {
+          "options": ["no"]
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a part behind a part that is not asked has an answer",
+      "set": "two-behind",
+      "answers": {
+        "ask": {
+          "options": ["no"]
+        },
+        "number": {
+          "words": "The till's"
+        }
+      },
+      "taken": false,
+      "part": "number"
+    },
+    {
+      "case": "a part behind a part that is not asked is left out",
+      "set": "two-behind",
+      "answers": {
+        "ask": {
+          "options": ["no"]
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "parts with no id are answered by their places from 1",
+      "set": "no-ids",
+      "answers": {
+        "1": {
+          "words": "2027"
+        },
+        "2": {
+          "number": 4
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a running agent's questions with no ids, the first left out",
+      "set": "no-ids",
+      "answers": {
+        "2": {
+          "number": 4
+        }
+      },
+      "taken": false,
+      "part": "1"
+    },
+    {
+      "case": "a place that the set does not have",
+      "set": "no-ids",
+      "answers": {
+        "1": {
+          "words": "2027"
+        },
+        "2": {
+          "number": 4
+        },
+        "3": {
+          "words": "More."
+        }
+      },
+      "taken": false,
+      "part": "3"
+    },
+    {
+      "case": "an option that the set had before it changed",
+      "set": "refunds-changed",
+      "answers": {
+        "who": {
+          "options": ["second"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": false,
+      "part": "who"
+    },
+    {
+      "case": "an option that the set kept as it changed",
+      "set": "refunds-changed",
+      "answers": {
+        "who": {
+          "options": ["lead"]
+        },
+        "when": {
+          "options": ["sat"]
+        },
+        "mail": {
+          "words": "help@shop.example"
+        }
+      },
+      "taken": true
+    }
+  ],
+  "curation": [
+    {
+      "case": "a question that is its text alone has no answer",
+      "questions": [
+        {
+          "text": "What is the street now?"
+        }
+      ],
+      "answers": {},
+      "taken": true,
+      "says": "They wrote no answer."
+    },
+    {
+      "case": "a question that is its text alone has an answer",
+      "questions": [
+        {
+          "text": "What is the street now?"
+        }
+      ],
+      "answers": {
+        "1": {
+          "words": "Mill Lane 4"
+        }
+      },
+      "taken": true,
+      "says": "Mill Lane 4"
+    },
+    {
+      "case": "two questions that are their texts alone, one with an answer",
+      "questions": [
+        {
+          "text": "What is the street now?"
+        },
+        {
+          "text": "Which year?"
+        }
+      ],
+      "answers": {
+        "2": {
+          "words": "2027"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a question with an id has no answer",
+      "questions": [
+        {
+          "id": "street",
+          "text": "What is the street now?"
+        }
+      ],
+      "answers": {},
+      "taken": false,
+      "part": "street"
+    },
+    {
+      "case": "a question with an id has an answer",
+      "questions": [
+        {
+          "id": "street",
+          "text": "What is the street now?"
+        }
+      ],
+      "answers": {
+        "street": {
+          "words": "Mill Lane 4"
+        }
+      },
+      "taken": true
+    },
+    {
+      "case": "a question with an id that is optional has no answer",
+      "questions": [
+        {
+          "id": "street",
+          "text": "What is the street now?",
+          "optional": true
+        }
+      ],
+      "answers": {},
+      "taken": true
+    },
+    {
+      "case": "a question to pick from with no id has no answer",
+      "questions": [
+        {
+          "text": "What is the street now?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "a",
+              "label": "A",
+              "detail": "A, in one line."
+            },
+            {
+              "id": "b",
+              "label": "B",
+              "detail": "B, in one line."
+            }
+          ]
+        }
+      ],
+      "answers": {},
+      "taken": true
+    },
+    {
+      "case": "a question whether to do a thing that is optional, the yes pressed with no words",
+      "questions": [
+        {
+          "id": "bios",
+          "text": "Should we add our bios to the page?",
+          "optional": true
+        }
+      ],
+      "answers": {},
+      "taken": true,
+      "says": "They wrote no answer."
+    },
+    {
+      "case": "a question whether to do a thing from before the form, the yes pressed with no words",
+      "questions": [
+        {
+          "text": "Should we add our bios to the page?"
+        }
+      ],
+      "answers": {},
+      "taken": true,
+      "says": "They wrote no answer."
+    },
+    {
+      "case": "a question whether to do a thing from before the form, the yes pressed with words",
+      "questions": [
+        {
+          "text": "Should we add our bios to the page?"
+        }
+      ],
+      "answers": {
+        "1": {
+          "words": "Yes, the short ones."
+        }
+      },
+      "taken": true,
+      "says": "Yes, the short ones."
+    },
+    {
+      "case": "a pick between two sides that has an id and a fault, two options with one id, and no words",
+      "questions": [
+        {
+          "id": "side",
+          "text": "Should the page show what a project costs?",
+          "answer": "one",
+          "options": [
+            {
+              "id": "price",
+              "label": "Show the price",
+              "detail": "From the call on Monday."
+            },
+            {
+              "id": "price",
+              "label": "Leave the price out",
+              "detail": "From the mail on Tuesday."
+            }
+          ]
+        }
+      ],
+      "answers": {},
+      "taken": false,
+      "part": "side"
+    }
+  ],
+  "digests": {
+    "refunds": "5f1c1c0291141326fe8e6442d838ddf005fb8fb1628a58be9d6836d0a8cf22de",
+    "refunds-changed": "98d7ac26356eda8e57a504cc95dd0d6669cd3d8ae190c65fb065ee2a866592ec"
+  }
+}

@@ -90,6 +90,7 @@ fn batch(batch: &str, joins: &[(&str, &str)], chores: &[&str]) -> Pass {
         elaborations: names
             .iter()
             .map(|name| v7::Elaboration {
+                claims: Vec::new(),
                 intents: vec![v7::Intent(name.to_string())],
                 kind: v7::ElaborationKind("ruling".into()),
                 questions: Vec::new(),

@@ -101,6 +101,9 @@ environment (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`).
 moon runs the checks, tagged by layer
 (`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`
 and `#check-openspec` of every branch, for the projects a candidate affects.
+`site:archive`, the one task placed on GitHub alone, is off on main and the
+bolts since 28 December 2026, until a Sluice that gives the new address of
+moon's plugins runs in GitHub's jobs.
 While nobody uses millpond, a merge checks format, lint, types and specs,
 and the tests run by hand. No slow tier is in any gate: the user,
 2026-12-03, "we do not want the slow tests running anywhere".
@@ -110,7 +113,7 @@ and the tests run by hand. No slow tier is in any gate: the user,
 | `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt and its Clippy, which is its type check too; the plugin's Biome format and lint and its type check; the models' allium check | every bolt and main |
 | `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint (Clippy, its type check too) and tests, weir's conformance pack among them; the plugin's format, lint, type check and tests; the models' allium check; the site's prose (Vale) and its build | no branch: run by hand |
 | `check-openspec` | the root's `openspec`: plugin-openspec's program `check-openspec`, pinned in `devenv.yaml`, over the specs and each open change, validated as it would archive | every bolt and main |
-| none: `millpond:schema-stable` | the pinned set of `boomdrivedev/schemas` marks each version of millpond's store stable (`each-tool-offers-only-schema-versions-the-cloud-speaks`) | main alone: a bolt may pin a beta set |
+| none: `millpond:schema-stable` | the pinned set of `boomdrivedev/schemas` marks each version of millpond's store stable (`each-tool-offers-only-schema-versions-the-cloud-speaks`) | no branch, while no account outside our own holds data, so main may pin a beta set (`until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`); main alone from the first such account, and a bolt may still pin a beta set |
 
 main and every bolt take changes only through sluice's merge queue,
 which lands a submission once the tasks its branch requires pass on

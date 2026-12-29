@@ -1176,6 +1176,26 @@ mod tests {
         assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
     }
 
+    /// A batch whose question holds a word or a field that this build does
+    /// not know is read, and stands (curation, "A word from a later build").
+    #[test]
+    fn a_passed_batch_with_a_word_that_is_not_known_stands() {
+        let (mut altair, _, takes) = two_hosts();
+        let first = signal(PALETTE);
+        let (name, mut args) = altair.pass(
+            pass("2027-01-04-a", &[], &[&first], &[]),
+            "2027-01-04T09:00:00Z",
+        );
+        args["chores"][0]["questions"] = json!([
+            {"text": "In which order?", "answer": "in_order", "takes": "phone_number", "later": 1},
+        ]);
+        let read = read_of(&takes, &[&(name, args)]);
+        assert_eq!(standing(&read), ["2027-01-04-a"]);
+        let question = &read.batches[0].passed.chores[0].questions[0];
+        assert_eq!(question.answer.as_ref().unwrap().0, "in_order");
+        assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
+    }
+
     /// drive-store, "Two batches that move one signal".
     #[test]
     fn a_passed_batch_of_a_moved_signal_is_passed_over_whole() {

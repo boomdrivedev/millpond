@@ -97,6 +97,11 @@ At least once a minute `millpond host` SHALL look at each drive, and SHALL start
 - **WHEN** a tick passed over work in `acme/docs`, which this host has no clone of, and nothing else is due
 - **THEN** no look starts a tick for it within the hour, and one an hour later does
 
+#### Scenario: A start that flume refused
+
+- **WHEN** flume refused a start for the second time at 10:11:30, and nothing else is due
+- **THEN** no look starts a tick for it before 10:13:30, and the first look from then on starts one
+
 #### Scenario: A schedule's time comes
 
 - **WHEN** `releases` has the schedule `0 * * * *`, last ran at 09:00, and the look after 10:00 comes

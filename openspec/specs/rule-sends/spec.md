@@ -164,12 +164,45 @@ and of no other, in the order of their event times
 
 Where flume refuses the launch in one repository, the tick SHALL name the
 repository and why in its errors, record no send there, and go on with the
-item's other repositories. The next tick SHALL try that repository again.
+item's other repositories. A later tick SHALL try that repository again, at
+growing distances.
 
 #### Scenario: One launch refused
 
 - **WHEN** flume refuses the launch in `acme/api`, the second of three, and takes it at the next tick
 - **THEN** the first tick sends to `acme/web` and `acme/docs` and names `acme/api` in its errors, and the second sends to `acme/api` alone, named with `--2`
+
+### Requirement: A start that flume refuses is tried again at growing distances
+
+A start that flume refused SHALL be tried again no sooner than a minute after
+the first refusal, and after each later one no sooner than twice as long as the
+time before, up to an hour. Until then no tick SHALL ask flume for it, and none
+SHALL name it in its errors. The host SHALL keep the refusals in the drive's
+per-host state, and where that is lost the next tick SHALL try at once.
+
+#### Scenario: A refusal that lasts
+
+- **WHEN** flume refuses the launch in `acme/api` at 10:10:30 and at each time after it, and a tick runs each minute
+- **THEN** the ticks at 10:11:30 and 10:13:30 ask flume for it again, and those at 10:12:30, 10:14:30, 10:15:30 and 10:16:30 do not and give no error
+
+### Requirement: The Inbox says why a repository's work does not start
+
+The tick in which flume first refuses a start of a repository with no open line
+of refused work SHALL take one capture of the source `millpond`, keyed
+`updates/refused/<time>/<item>`, or `-2`, then `-3` after it where that key is
+held. It SHALL be titled `Work in <repository> does not start` and SHALL give
+flume's words, on one line and cut at 500 characters. Later refusals in the
+repository SHALL make no capture. Once no start of the repository stands
+refused, because flume took it or because it is owed no more, the tick SHALL
+take one capture keyed `updates/resumed/<time>/<item>`, and in the same event
+answer the line's signal and its own. While a tick cannot tell, since the host
+has no copy of the repository or flume does not list its places, the line SHALL
+stay open.
+
+#### Scenario: Two repositories refused
+
+- **WHEN** flume refuses the launches of one item in `acme/api` and `acme/docs` at three ticks, and then takes the one in `acme/api`
+- **THEN** the Inbox holds one line for each repository, and only the line of `acme/api` is answered
 
 ### Requirement: A start takes its number as it is launched
 

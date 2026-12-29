@@ -2,7 +2,8 @@
 //! file per adapter under the inbox's state folder, written whole by
 //! replacing it, and a lock beside it so an adapter never runs twice at
 //! once. Beside them lie the time when this host began to start the drive's
-//! work, and each repository that it has no clone of. Losing it loses no
+//! work, each repository that it has no clone of, and each start that its
+//! flume refused. Losing it loses no
 //! record of the inbox: the next run starts with no cursor.
 
 use std::collections::BTreeMap;
@@ -15,6 +16,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::clock;
+use crate::refusals::Refusal;
 
 /// One adapter's state on this host.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -72,6 +74,10 @@ const BEGAN: &str = ".began";
 /// has no clone of.
 const NO_CLONE: &str = ".no-clone";
 
+/// The file of a drive's folder that names each start that this host's flume
+/// refused.
+const REFUSED: &str = ".refused";
+
 /// When this host began to start work of the drive whose folder is `dir`:
 /// `now`, written once, where no time is kept yet. An earlier millpond kept
 /// none, so what it left in the inbox is older than this
@@ -114,13 +120,59 @@ pub fn without_clone(dir: &Path) -> BTreeMap<String, Timestamp> {
 
 /// Keeps `without` in `dir`, whole, as [`without_clone`] reads it.
 pub fn keep_without_clone(dir: &Path, without: &BTreeMap<String, Timestamp>) -> Result<(), String> {
-    let path = dir.join(NO_CLONE);
-    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
     let kept: BTreeMap<&str, String> = without
         .iter()
         .map(|(repository, at)| (repository.as_str(), clock::stamp_of(*at)))
         .collect();
-    let text = serde_json::to_string_pretty(&kept).map_err(|error| error.to_string())?;
+    write_whole(dir, NO_CLONE, &kept)
+}
+
+/// One start as the file [`REFUSED`] holds it.
+#[derive(Serialize, Deserialize)]
+struct KeptRefusal {
+    item: String,
+    repository: String,
+    times: u32,
+    at: String,
+}
+
+/// Each start that this host's flume refused, by its item and its repository,
+/// as [`keep_refusals`] kept them in `dir`.
+pub fn refusals(dir: &Path) -> BTreeMap<(String, String), Refusal> {
+    fs::read_to_string(dir.join(REFUSED))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<KeptRefusal>>(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|kept| {
+            let (times, at) = (kept.times, kept.at.parse().ok()?);
+            Some(((kept.item, kept.repository), Refusal { times, at }))
+        })
+        .collect()
+}
+
+/// Keeps `refusals` in `dir`, whole.
+pub fn keep_refusals(
+    dir: &Path,
+    refusals: &BTreeMap<(String, String), Refusal>,
+) -> Result<(), String> {
+    let kept: Vec<KeptRefusal> = refusals
+        .iter()
+        .map(|((item, repository), refusal)| KeptRefusal {
+            item: item.clone(),
+            repository: repository.clone(),
+            times: refusal.times,
+            at: clock::stamp_of(refusal.at),
+        })
+        .collect();
+    write_whole(dir, REFUSED, &kept)
+}
+
+/// Writes `kept` as the file `name` of `dir`, by replacing it.
+fn write_whole(dir: &Path, name: &str, kept: &impl Serialize) -> Result<(), String> {
+    let path = dir.join(name);
+    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+    let text = serde_json::to_string_pretty(kept).map_err(|error| error.to_string())?;
     let partial = path.with_extension("partial");
     fs::create_dir_all(dir).map_err(failed)?;
     fs::write(&partial, text).map_err(failed)?;

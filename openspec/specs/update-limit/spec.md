@@ -80,7 +80,7 @@ made and whose send the store refuses SHALL count for the rest of its tick.
 #### Scenario: A launch that flume refuses
 
 - **WHEN** `updates_a_day` is 1 and flume refuses the day's first update of `~/Code/web`
-- **THEN** the store records no send of it, and the next tick asks flume for it again
+- **THEN** the store records no send of it, and the tick a minute later asks flume for it again
 
 #### Scenario: A stop between the launch and its send
 

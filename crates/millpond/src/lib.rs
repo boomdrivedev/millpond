@@ -34,6 +34,7 @@ pub mod items;
 pub mod notes;
 pub mod offers;
 mod questions;
+pub mod refusals;
 pub mod resident;
 pub mod run;
 pub mod send;

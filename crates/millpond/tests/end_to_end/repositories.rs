@@ -297,6 +297,102 @@ fn a_refused_launch_holds_up_no_other() {
     assert_eq!(world.flume_places(), three_places());
 }
 
+/// The keys of the lines of refused work and of their answers, in the store's
+/// order.
+fn refused_lines(world: &World) -> Vec<String> {
+    let acts = world.acts().into_iter();
+    acts.filter_map(|(_, args)| args["key"].as_str().map(str::to_string))
+        .filter(|key| key.starts_with("updates/"))
+        .collect()
+}
+
+/// How many launches flume was asked for.
+fn launches(world: &World) -> usize {
+    world
+        .out("flume/calls")
+        .map_or(0, |calls| calls.lines().count())
+}
+
+/// flume refuses two of three repositories for a while: each start is tried a
+/// minute later, then two, then four, and no tick between asks flume or says
+/// an error. One line of each repository says why, once, and is answered as
+/// the work there starts (rule-sends, "A refusal that lasts").
+#[test]
+fn a_refusal_that_lasts_is_tried_at_growing_distances_and_said_once() {
+    let world = landed();
+    world.flume_refuses("acme/api", true);
+    world.flume_refuses("acme/docs", true);
+    let line = |n: &str| format!("updates/refused/20261224T101030Z/{ITEM}{n}");
+    let lines = [line(""), line("-2")];
+    for (at, asked) in [
+        ("2026-12-24T10:10:30Z", true),
+        ("2026-12-24T10:11:29Z", false),
+        ("2026-12-24T10:11:30Z", true),
+        ("2026-12-24T10:12:30Z", false),
+        ("2026-12-24T10:13:29Z", false),
+        ("2026-12-24T10:13:30Z", true),
+        ("2026-12-24T10:16:30Z", false),
+    ] {
+        let before = launches(&world);
+        let tick = tick(&world, at);
+        let errors = tick["errors"].as_array().unwrap().len();
+        assert_eq!(errors, if asked { 2 } else { 0 }, "{at}: {tick}");
+        assert_eq!(launches(&world) > before, asked, "{at}: {tick}");
+        assert_eq!(refused_lines(&world), lines, "{at}");
+    }
+    let shown = world
+        .file_in_store(&format!("inbox/captures/{}/capture.rec", lines[0]))
+        .unwrap();
+    assert!(
+        shown.contains("title: Work in acme/api does not start\n"),
+        "{shown}"
+    );
+    let signals = world
+        .file_in_store(&format!("inbox/captures/{}/signals.rec", lines[0]))
+        .unwrap();
+    assert!(signals.contains("api takes no place now"), "{signals}");
+    let unmoved = |at: &str| world.json(&["status"], at, "")["unmoved"]["millpond"].clone();
+    assert_eq!(unmoved("2026-12-24T10:16:40Z")["count"], 2);
+
+    world.flume_refuses("acme/api", false);
+    let taken = tick(&world, "2026-12-24T10:17:30Z");
+    assert_eq!(sent(&taken).len(), 1, "{taken}");
+    let answered = lines[0].replace("updates/refused/", "updates/resumed/");
+    let all = [lines[0].clone(), lines[1].clone(), answered];
+    assert_eq!(refused_lines(&world), all);
+    assert_eq!(unmoved("2026-12-24T10:17:40Z")["count"], 1);
+
+    // The rule leaves docs out, so nothing there stands refused.
+    world.set_settings(&settings(Some("acme/web")));
+    let left_out = tick(&world, "2026-12-24T10:18:30Z");
+    assert_eq!(left_out["errors"], json!([]), "{left_out}");
+    assert_eq!(refused_lines(&world).len(), 4);
+    assert_eq!(unmoved("2026-12-24T10:18:40Z"), Value::Null);
+    let events = world.events();
+    tick(&world, "2026-12-24T10:19:30Z");
+    assert_eq!(world.events(), events);
+}
+
+/// A repository whose clone is gone while its start stands refused keeps its
+/// line, since no tick can tell yet, and a host whose state is lost tries at
+/// once.
+#[test]
+fn a_line_stays_while_a_tick_cannot_tell() {
+    let world = landed();
+    world.flume_refuses("acme/api", true);
+    tick(&world, FIRST_TICK);
+    assert_eq!(refused_lines(&world).len(), 1);
+    let kept = world.path("home/state/millpond/adapters/local/.refused");
+    std::fs::remove_file(kept).unwrap();
+    std::fs::remove_dir_all(world.path("clones/acme/api")).unwrap();
+    tick(&world, SECOND_TICK);
+    assert_eq!(refused_lines(&world).len(), 1);
+    world.clone_of("acme/api");
+    let again = tick(&world, "2026-12-24T10:11:31Z");
+    assert_eq!(again["errors"].as_array().unwrap().len(), 1, "{again}");
+    assert_eq!(refused_lines(&world).len(), 1);
+}
+
 /// rule-sends, "No clone on this host".
 #[test]
 fn one_with_no_clone_is_passed_over_and_said_once() {

@@ -30,13 +30,14 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{json, Value};
-use weir_capture::{CameIn, Capture, Key, SignalId, Wrote};
+use weir_capture::{CameIn, Capture, Key, SignalId, Taken, Wrote};
 use weir_policy::Value as FactValue;
 use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, NewMove, Word};
 
 use crate::clock;
 use crate::items;
+use crate::refusals::Refusals;
 use crate::send::{expand, place_of};
 use crate::settings::{Keeper, UPDATES_A_DAY};
 use crate::starts::{self, Start};
@@ -47,7 +48,7 @@ use crate::store::read::Read;
 use crate::take::{Taker, OWN};
 
 /// The source of each line and each act, which are millpond's own.
-const MILLPOND: &str = "millpond";
+pub(crate) const MILLPOND: &str = "millpond";
 
 /// The source of each capture of a version.
 const RELEASE: &str = "release";
@@ -56,7 +57,7 @@ const RELEASE: &str = "release";
 const STARTS: &str = "starts";
 
 /// The fact by which a line and an act name their repository.
-const REPOSITORY: &str = "repository";
+pub(crate) const REPOSITORY: &str = "repository";
 
 /// How many updates that a person took start in one repository in a day, where
 /// the settings let `number` start by themselves: as many, and the usual
@@ -417,29 +418,33 @@ pub fn judge(
 /// Each item that gives the next tick something to do at `now`, in the order
 /// of [`starts::all_owed`]: each with a start that goes, or that opens its
 /// repository's line. An update that waits on an open line gives a tick nothing to do
-/// until a person takes the line, so it is none of them.
+/// until a person takes the line, so it is none of them. Neither is a start
+/// that a refusal of `refusals` holds, which is due again at its time. An item
+/// whose refused start is owed no more is due once, so its line is answered.
 pub fn due(
     inbox: &InboxAt,
     keeper: &Keeper,
     number: u64,
     now: Timestamp,
     without: &BTreeSet<String>,
+    refusals: &Refusals,
 ) -> Vec<String> {
     let owed = starts::all_owed(inbox, keeper);
+    let settled = refusals.settled(&owed);
     if owed.is_empty() {
-        return Vec::new();
+        return settled;
     }
     let standing = Standing::read(inbox, now);
     let mut due: Vec<String> = owed
         .into_iter()
         .filter(|start| !without.contains(&start.repository))
-        .filter(|start| {
-            !matches!(
-                judge(&standing, inbox, start, number, now),
-                Judged::Wait { line: Some(_) } | Judged::Later
-            )
+        .filter(|start| match judge(&standing, inbox, start, number, now) {
+            Judged::Start { .. } => !refusals.hold(start, now),
+            Judged::Wait { line } => line.is_none(),
+            Judged::Later => false,
         })
         .map(|start| start.item)
+        .chain(settled)
         .collect();
     due.dedup();
     due
@@ -480,7 +485,7 @@ fn quoted(text: &str) -> String {
 
 /// `text` as a sentence names it: as it is, or as [`quoted`] writes it where
 /// it holds a control character, so it never makes a line of its own.
-fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> String {
     if text.contains(char::is_control) {
         quoted(text)
     } else {
@@ -702,6 +707,32 @@ fn words_taken(inbox: &InboxAt, repository: &str, waiting: &[Start]) -> String {
     )
 }
 
+/// The moves by which `answer`, a capture of millpond's own that `taken` is,
+/// answers the signal of the line `line` and its own, each by the other's key
+/// and each only where no move of the signal stands in `left`.
+pub(crate) fn answer_both(
+    left: &InboxAt,
+    taken: &Taken,
+    line: &Key,
+    answer: &Key,
+    machine: &str,
+) -> Vec<NewMove> {
+    [(line, answer), (answer, line)]
+        .into_iter()
+        .map(|(of, by)| (SignalId::new(of.clone(), 1), by))
+        .filter(|(signal, _)| left.signal(signal).is_some() && left.standing(signal).is_none())
+        .map(|(signal, by)| NewMove {
+            signal,
+            word: Word::Answered.as_str().to_string(),
+            target: by.to_string(),
+            note: None,
+            by: machine.to_string(),
+            at: taken.capture.taken_at.clone(),
+            replaces: None,
+        })
+        .collect()
+}
+
 /// `millpond updates --take <repository>`: a person's act that takes all
 /// that waits of the repository, on any host that keeps the drive. It
 /// writes one capture that names each update that waits, and in the same
@@ -757,20 +788,7 @@ pub fn take(taker: &Taker, repository: &str) -> Result<Value, String> {
         "facts": facts,
     }});
     let wrote = taker.take_own(&held, &capture.to_string(), |left, taken| {
-        [(&line.key, &act), (&act, &line.key)]
-            .into_iter()
-            .map(|(of, by)| (SignalId::new(of.clone(), 1), by))
-            .filter(|(signal, _)| left.signal(signal).is_some() && left.standing(signal).is_none())
-            .map(|(signal, by)| NewMove {
-                signal,
-                word: Word::Answered.as_str().to_string(),
-                target: by.to_string(),
-                note: None,
-                by: taker.machine.to_string(),
-                at: taken.capture.taken_at.clone(),
-                replaces: None,
-            })
-            .collect()
+        answer_both(left, taken, &line.key, &act, taker.machine)
     })?;
     held.shut();
     if wrote == Wrote::Held {
@@ -1169,7 +1187,16 @@ priority = "normal"
         let line = release("web-9", "1.0.0", None);
         let (own, _) = closed(&mut deneb, "web-bumps", &line, "2026-12-19T10:30:00Z");
         assert_eq!(judged(&deneb.head(), &own, 1, when), COUNTED);
-        let due = |now| due(&inbox, &keeper(), 1, at(now), &BTreeSet::new());
+        let due = |now| {
+            due(
+                &inbox,
+                &keeper(),
+                1,
+                at(now),
+                &BTreeSet::new(),
+                &Refusals::default(),
+            )
+        };
         assert_eq!(due(when), [items[3].as_str()]);
         assert_eq!(due(next).len(), 3);
     }
@@ -1637,8 +1664,16 @@ priority = "normal"
         let when = "2026-12-19T10:00:00Z";
         let line = release("web-1", "1.0.0", None);
         let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
-        let is_due =
-            |host: &Host, number| due(&host.head(), &keeper(), number, at(when), &BTreeSet::new());
+        let is_due = |host: &Host, number| {
+            due(
+                &host.head(),
+                &keeper(),
+                number,
+                at(when),
+                &BTreeSet::new(),
+                &Refusals::default(),
+            )
+        };
         assert_eq!(is_due(&deneb, 50), [item.as_str()]);
         assert_eq!(is_due(&deneb, 0), [item.as_str()]);
         let key = opened(&mut deneb, &item);
@@ -1648,6 +1683,36 @@ priority = "normal"
             .all(|unmoved| !unmoved.key.starts_with("updates/")));
         acted(&mut deneb, &key, &[&item]);
         assert_eq!(is_due(&deneb, 0), [item.as_str()]);
+    }
+
+    /// A start that flume refused is due again at its time and not before, and
+    /// one that would open its repository's line is due all the same. Once it
+    /// is owed no more it is due until a tick forgets it (millpond-host, "A
+    /// start that flume refused").
+    #[test]
+    fn a_refused_start_is_due_at_its_time() {
+        let mut deneb = Host::new("deneb");
+        let when = "2026-12-19T10:00:00Z";
+        let line = release("web-1", "1.0.0", None);
+        let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
+        let mut refusals = Refusals::default();
+        refusals.refused(&starts::all_owed(&deneb.head(), &keeper())[0], at(when));
+        let due_at = |host: &Host, number, now: &str| {
+            let without = BTreeSet::new();
+            due(
+                &host.head(),
+                &keeper(),
+                number,
+                at(now),
+                &without,
+                &refusals,
+            )
+        };
+        assert!(due_at(&deneb, 50, "2026-12-19T10:00:59Z").is_empty());
+        assert_eq!(due_at(&deneb, 0, "2026-12-19T10:00:59Z"), [item.as_str()]);
+        assert_eq!(due_at(&deneb, 50, "2026-12-19T10:01:00Z"), [item.as_str()]);
+        sent(&mut deneb, &item, "~/Code/web", when);
+        assert_eq!(due_at(&deneb, 50, "2026-12-19T10:00:30Z"), [item.as_str()]);
     }
 
     /// A take of a repository with no open line is refused, says so and
@@ -1875,10 +1940,20 @@ priority = "normal"
             line: Some(line_key(item)),
         };
         assert_eq!(judged, [waits, UNCOUNTED]);
-        assert_eq!(due(&inbox, &keeper, 0, now, &BTreeSet::new()), [item]);
+        assert_eq!(
+            due(
+                &inbox,
+                &keeper,
+                0,
+                now,
+                &BTreeSet::new(),
+                &Refusals::default()
+            ),
+            [item]
+        );
         // A repository that this host has no clone of is no reason to tick.
         let without = BTreeSet::from(["acme/api".to_string()]);
-        assert!(due(&inbox, &keeper, 0, now, &without).is_empty());
+        assert!(due(&inbox, &keeper, 0, now, &without, &Refusals::default()).is_empty());
     }
 
     /// Names of a repository that a shell, a line or a terminal could read as

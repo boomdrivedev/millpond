@@ -573,7 +573,16 @@ unmoved.
 
 Each repository's place is a send of its own on the item, with its own
 landing. One repository that can't start, because flume refuses it, holds up
-no other. The tick names it in its errors, and the next tick tries it again.
+no other. The tick names it in its errors. millpond tries it again after a
+minute, then after two, four and so on, up to an hour. The drive's Inbox
+shows one line for the repository meanwhile, with flume's words:
+
+```text
+Work in acme/api does not start
+
+The work of acme-patches-20261224T101000Z in acme/api does not start: flume refused the launch of acme-patches-20261224T101000Z--2: api takes no place now
+millpond tries again by itself, at growing distances up to an hour. Once no work in acme/api stands refused, this line is answered.
+```
 
 A repository with no copy on this computer is passed over. The tick says so
 once, and that is no error:

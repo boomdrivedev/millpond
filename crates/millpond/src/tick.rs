@@ -53,6 +53,7 @@ use crate::intents;
 use crate::items;
 use crate::notes;
 use crate::offers;
+use crate::refusals::{self, Refusals};
 use crate::run;
 use crate::send::{self, Launch, NoFolder, Place, Places};
 use crate::settings::{AdapterSetting, ItemsGo, Keeper, Settings};
@@ -342,6 +343,7 @@ fn items_left(batches: &Batches) -> Vec<String> {
             number,
             clock::now(),
             &BTreeSet::new(),
+            &Refusals::default(),
         )
         .into_iter();
         left.extend(sends.map(|item| format!("the send of the item {item}")));
@@ -656,7 +658,8 @@ fn close_due(
 /// an update that waits is asked of flume by no launch, and the first of a
 /// repository with no open line opens it. A start takes its number only as
 /// it is launched. One that flume refuses is named in `errors` and holds up
-/// no other; the next tick tries it again. One whose repository has no clone
+/// no other; its repository's line in the Inbox says why, and a later tick
+/// tries it again, at growing distances ([`crate::refusals`]). One whose repository has no clone
 /// here is passed over ([`Folders`]). While flume does not say which places
 /// it holds, nothing is launched, and while it does not say who asked for a place that is named
 /// for an item, nothing of that item is.
@@ -688,25 +691,34 @@ fn send_closed(
     }
     let mut waiting: BTreeMap<PathBuf, Waiting> = BTreeMap::new();
     let mut numbers: HashMap<String, Held> = HashMap::new();
-    for start in starts::all_owed(&read.inbox, keeper) {
+    let owed = starts::all_owed(&read.inbox, keeper);
+    let mut refusals = Refusals::read(&taker.inbox.state);
+    refusals.forget_settled(&owed);
+    // The repositories with a start that this tick could not ask flume for.
+    let mut unknown: BTreeSet<PathBuf> = BTreeSet::new();
+    for start in owed {
         let item = &start.item;
         if closed.contains(item) {
             folders.say(updates::unknown_advisories(&start));
         }
         if let Some(why) = unrecorded(&target_of(&start, 1)) {
             errors.push(format!("{item}'s send by the rule {}: {why}", start.rule));
+            unknown.insert(send::expand(&start.repository));
             continue;
         }
         let wrong = |why: &str| format!("{item} in {}: {why}", start.repository);
         let folder = match folders.of(&start.repository) {
             Ok(folder) => folder,
-            Err(NoFolder::NoClone(_)) => continue,
-            Err(NoFolder::Unknown(why)) => {
-                errors.push(wrong(&why));
+            Err(why) => {
+                unknown.insert(send::expand(&start.repository));
+                if let NoFolder::Unknown(why) = why {
+                    errors.push(wrong(&why));
+                }
                 continue;
             }
         };
         let Some(places) = found.get(item) else {
+            unknown.insert(send::expand(&start.repository));
             continue;
         };
         // A place found there whose record was refused above is the start.
@@ -746,6 +758,9 @@ fn send_closed(
                 continue;
             }
         };
+        if refusals.hold(&start, now) {
+            continue;
+        }
         let held = numbers.entry(item.clone()).or_insert_with(|| {
             let mut held = Held::of(&read, item);
             held.see(places);
@@ -767,9 +782,15 @@ fn send_closed(
             Ok(answer) => answer,
             Err(why) => {
                 errors.push(wrong(&why));
+                let now = clock::now();
+                refusals.refused(&start, now);
+                if let Err(why) = refusals::open_line(taker, &start, &why, now) {
+                    errors.push(format!("{}'s line: {why}", start.repository));
+                }
                 continue;
             }
         };
+        refusals.took(&start);
         // The place has started, so it counts in this tick even where the
         // store refuses its send; the next tick finds the place.
         standing.count_update(&read.inbox, item, &start.repository, clock::now());
@@ -789,6 +810,13 @@ fn send_closed(
             }
             Err(why) => errors.push(wrong(&why)),
         }
+    }
+    if let Err(why) = refusals.keep(&taker.inbox.state) {
+        errors.push(why);
+    }
+    let now = clock::now();
+    if let Err(why) = refusals::answer_lines(taker, &read.inbox, &refusals, &unknown, now) {
+        errors.push(format!("a line of refused work is not answered: {why}"));
     }
     Ok((sent, waiting.into_values().collect()))
 }

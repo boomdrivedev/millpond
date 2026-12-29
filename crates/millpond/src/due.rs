@@ -15,6 +15,7 @@ use serde_json::Value;
 use tokio::time::Instant;
 
 use crate::events::v1;
+use crate::refusals::Refusals;
 use crate::send;
 use crate::settings::ItemsGo;
 use crate::starts;
@@ -153,7 +154,9 @@ pub fn look(
         due.extend(closes.into_iter().map(|(item, _)| Due::Close(item)));
         if settings.items_go == ItemsGo::Sends {
             let number = settings.updates_a_day;
-            let sends = updates::due(&read.inbox, keeper, number, here.now.timestamp(), &without);
+            let refusals = Refusals::read(here.adapters);
+            let now = here.now.timestamp();
+            let sends = updates::due(&read.inbox, keeper, number, now, &without, &refusals);
             due.extend(sends.into_iter().map(Due::Send));
         }
     }

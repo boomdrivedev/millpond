@@ -113,10 +113,10 @@ backend and say that.
 
 ### Requirement: Every command takes its drive
 
-`land`, `run`, `tick`, `status`, `items`, `signals`, `curate` and
-`settings` SHALL each take
+`land`, `run`, `tick`, `status`, `items`, `signals`, `curate`, `updates`
+and `settings` SHALL each take
 `--drive <id>`, and SHALL take neither `--inbox` nor `--branch`;
-`tick`, `status`, `items`, `signals`, `curate` and `settings` SHALL name
+`tick`, `status`, `items`, `signals`, `curate`, `updates` and `settings` SHALL name
 the drive in their answer, and `land` and `run` SHALL print weir's report alone, as they
 did.
 

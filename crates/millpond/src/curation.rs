@@ -31,6 +31,7 @@ use crate::store::open::Stores;
 use crate::store::read::{self, Batch, Read};
 use crate::store::write::Pass;
 use crate::tick;
+use crate::updates;
 
 /// `millpond signals --unmoved`, a plain look: the drive `kept` and
 /// [`unmoved`] of its inbox, with what each batch that stands asks a member,
@@ -75,7 +76,9 @@ impl Unmoved {
 }
 
 /// Each signal of `inbox` with no standing move, by its capture's event
-/// time, compared as instants, the oldest first, then by its name.
+/// time, compared as instants, the oldest first, then by its name. A line of
+/// updates that wait is left out: a person's act alone answers it, and a sort
+/// that moved its signal would hide what waits.
 pub(crate) fn unmoved(inbox: &InboxAt) -> Vec<Unmoved> {
     let mut entries: Vec<(Option<Timestamp>, Unmoved)> = inbox
         .unmoved()
@@ -83,6 +86,9 @@ pub(crate) fn unmoved(inbox: &InboxAt) -> Vec<Unmoved> {
         .filter_map(|unmoved| {
             let signal = unmoved.signal;
             let capture = inbox.capture(&signal.signal.key)?;
+            if updates::is_millponds(capture) {
+                return None;
+            }
             let entry = Unmoved {
                 signal: signal.signal.to_string(),
                 key: signal.signal.key.to_string(),

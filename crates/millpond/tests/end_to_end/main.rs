@@ -7,8 +7,9 @@
 //! proposals of each new intent of a passed batch, `notes` a tick's read
 //! of Boom's sends through a fake boom, `offers` a tick's take of each
 //! offer of a member's words in the drive's store, `pack` holds the binary
-//! to weir's conformance pack as a host, and `reads` asks each read of a
-//! drive that the host keeps, and of one that it does not.
+//! to weir's conformance pack as a host, `reads` asks each read of a
+//! drive that the host keeps, and of one that it does not, and `updates`
+//! holds a drive's rules to the updates that a repository takes in a day.
 
 mod common;
 mod curation;
@@ -19,3 +20,4 @@ mod notes;
 mod offers;
 mod pack;
 mod reads;
+mod updates;

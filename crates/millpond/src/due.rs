@@ -19,6 +19,7 @@ use crate::settings::{ItemsGo, Settings};
 use crate::store::read::Read;
 use crate::store::synced::Synced;
 use crate::tick::{self, PolicysHost};
+use crate::updates;
 
 /// How long Boom's sends go unread in a drive with a cloud, where no
 /// trigger of the cloud's tells of one.
@@ -37,7 +38,8 @@ pub enum Due {
     Landing(String),
     /// This rule's item, whose window has come.
     Close(String),
-    /// This closed item, which its rule sends.
+    /// This closed item, which its rule sends, or whose repository's line
+    /// opens with it (instant-updates-have-brakes-alerts-and-an-off-switch).
     Send(String),
     /// This batch, which the cloud holds and no tick has followed since this
     /// host became the policy's.
@@ -137,8 +139,9 @@ pub fn look(
         let closes = tick::to_close(&read.inbox, keeper, here.now);
         due.extend(closes.into_iter().map(|(item, _)| Due::Close(item)));
         if settings.items_go == ItemsGo::Sends {
-            let sends = tick::to_send(&read.inbox, keeper);
-            due.extend(sends.into_iter().map(|send| Due::Send(send.item)));
+            let number = settings.updates_a_day;
+            let sends = updates::due(&read.inbox, keeper, number, here.now.timestamp());
+            due.extend(sends.into_iter().map(Due::Send));
         }
     }
     let batches: BTreeSet<String> = held

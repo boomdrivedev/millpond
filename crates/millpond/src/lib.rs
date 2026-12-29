@@ -41,3 +41,4 @@ pub mod status;
 pub mod store;
 pub mod take;
 pub mod tick;
+pub mod updates;

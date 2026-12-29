@@ -262,6 +262,36 @@ impl Laid {
         }
     }
 
+    /// `records` with no move of a signal that has a standing move laid, and
+    /// each such signal. A capture of millpond's own can answer another
+    /// capture's signal, which a batch of another host can have moved by then,
+    /// and weir's read refuses the whole inbox for a second move
+    /// (no-event-in-a-stores-log-stops-the-stores-tables).
+    fn without_moved(&self, records: &Value) -> (Value, Vec<String>) {
+        let mut kept = records.clone();
+        let mut left = Vec::new();
+        for record in kept.as_array_mut().into_iter().flatten() {
+            if record["place"] != Place::Moves.path() {
+                continue;
+            }
+            let Ok(mut moves) = rec::read(&text(record, "text")) else {
+                continue;
+            };
+            let before = left.len();
+            moves.retain(|made| match made.get("signal") {
+                Some(signal) if self.moved.contains(signal) => {
+                    left.push(signal.to_string());
+                    false
+                }
+                _ => true,
+            });
+            if left.len() > before {
+                record["text"] = Value::String(rec::write(&moves));
+            }
+        }
+        (kept, left)
+    }
+
     /// Whether the capture under `key` is laid.
     fn holds(&self, key: &str) -> bool {
         self.files
@@ -374,7 +404,15 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                         laid.passed_over.push(over);
                     }
                 }
-                laid.lay(records, &leave);
+                let (records, moved) = laid.without_moved(records);
+                for signal in moved {
+                    let over = passed(
+                        format!("the move of {signal}"),
+                        "the signal has a standing move".into(),
+                    );
+                    laid.passed_over.push(over);
+                }
+                laid.lay(&records, &leave);
             }
             Class::Import => {
                 let keys: Vec<String> = args["keys"]

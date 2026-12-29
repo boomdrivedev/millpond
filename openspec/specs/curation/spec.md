@@ -15,7 +15,9 @@ and `signals`, one entry for each signal with no standing move, by its
 capture's event time as an instant, the oldest first, then by its name.
 Each entry SHALL give `signal`, `source`, `event_at`, `asserted_by`,
 `excerpt` and `new_intent`, which is `true` only where the capture states
-that fact as `true`, and nothing else. It SHALL ask no other tool.
+that fact as `true`, and nothing else. It SHALL ask no other tool. It SHALL leave out the signal
+of a line of updates that wait, which a person's act alone answers
+(update-limit, "What waits is one line in the Inbox").
 
 #### Scenario: A member's words from the palette
 

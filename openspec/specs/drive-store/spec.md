@@ -77,8 +77,8 @@ from that copy
 
 #### Scenario: The pinned copy and its Rust
 
-- **WHEN** the devenv shell pins a commit of `boomdrivedev/schemas` that holds version 7 of millpond's store
-- **THEN** `moon run millpond:schema-generated` passes, the generated Rust holds versions 1 to 7, and version 7's one event is `v7.BatchPassed`
+- **WHEN** the devenv shell pins a commit of `boomdrivedev/schemas` that holds version 1 of millpond's store, its one version
+- **THEN** `moon run millpond:schema-generated` passes, and the generated Rust holds version 1 alone, its seventeen events each once
 
 #### Scenario: A schema changed and its Rust not
 
@@ -92,8 +92,8 @@ from that copy
 
 #### Scenario: A send read written as its schema says
 
-- **WHEN** a tick on a host whose store speaks version 2 reads a send of Boom's
-- **THEN** the store holds a `v2.SendRead` naming the send's entry, its person, the host, the time, the keys taken and the notes left, which the pinned copy's `v2/SendRead.schema.json` holds to its form
+- **WHEN** a tick on a host whose store speaks `v1.SendRead` reads a send of Boom's
+- **THEN** the store holds a `v1.SendRead` naming the send's entry, its person, the host, the time, the keys taken and the notes left, which the pinned copy's `v1/SendRead.schema.json` holds to its form
 
 ### Requirement: main pins only a set that marks millpond's store stable
 
@@ -105,8 +105,8 @@ it, and no bolt's gate SHALL
 
 #### Scenario: A beta version pinned
 
-- **WHEN** the pinned copy's `marks.json` marks version 7 of millpond's store beta
-- **THEN** `moon run millpond:schema-stable` fails saying that version 7 is beta, and a bolt's gate asks for no such run
+- **WHEN** the pinned copy's `marks.json` marks version 1 of millpond's store beta
+- **THEN** `moon run millpond:schema-stable` fails saying that version 1 is beta, and a bolt's gate asks for no such run
 
 #### Scenario: Every version stable
 
@@ -130,7 +130,7 @@ where weir appends there, and the place's whole text elsewhere (4, 81,
 #### Scenario: A capture's event
 
 - **WHEN** the release `release/github/boomdrivedev/sluice/0.97.0` is landed with no rule matching it
-- **THEN** the store holds one `v5.CaptureTaken` naming that key and the host, carrying its `capture.rec`, whose `format` is `weir-capture/2`, and its `signals.rec`, and no other event
+- **THEN** the store holds one `v1.CaptureTaken` naming that key and the host, carrying its `capture.rec`, whose `format` is `weir-capture/2`, and its `signals.rec`, and no other event
 
 ### Requirement: The inbox is read in the store's order
 
@@ -167,22 +167,27 @@ list each event passed over with its event, what it names and why (4,
 
 #### Scenario: Two batches that move one signal
 
-- **WHEN** the store holds a `v7.BatchPassed` from `altair` that moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`, then one of another name from `vega` that moves the same signal and a second one
+- **WHEN** the store holds a `v1.BatchPassed` from `altair` that moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`, then one of another name from `vega` that moves the same signal and a second one
 - **THEN** the inbox holds `altair`'s batch alone, the second signal is unmoved, and status lists `vega`'s event as passed over, naming its batch and the signal that has a standing move
 
-### Requirement: A store with a batch of an older form starts over
+### Requirement: A store that an earlier millpond wrote starts over
 
-millpond SHALL read a `v7.BatchPassed` in its newest form alone. Where a
-store holds one whose elaboration has no `subject`, each command that opens
-the store SHALL refuse, saying in one sentence that the person moves the
-store's folder to another place, which keeps it as a copy, or, where the
-cloud keeps the drive, makes a new drive. millpond SHALL move and empty no
-store by itself.
+millpond SHALL read one form of each event. A command that opens a store
+holding an event of a name that this millpond does not know, or of another
+form than its own, SHALL refuse, naming the event and saying in one sentence
+what the person does. millpond SHALL move and empty no store by itself
+(`until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`,
+`each-event-is-critical-unless-its-schema-marks-it-skippable`).
 
 #### Scenario: A store that an earlier millpond left
 
-- **WHEN** the store of `local` holds a batch whose elaboration has no `subject`, and `millpond status` is asked
-- **THEN** it exits 1 naming the store's folder and what to do, and the folder stays as it was
+- **WHEN** the store of `local` holds a take of an earlier millpond, a `v5.CaptureTaken`, and `millpond status` is asked
+- **THEN** it exits 1 naming the store's folder and `v5.CaptureTaken`, and says to move that folder to another place, which keeps it as a copy, or, where the cloud keeps the drive, to make a new drive, and to update millpond where a newer one wrote it; the folder stays as it was
+
+#### Scenario: An older form under a name that stands
+
+- **WHEN** the store of `local` holds a `v1.SendLanded` with an `item` and no `window`, and `millpond status` is asked
+- **THEN** it exits 1 naming the store's folder, `v1.SendLanded` and what to do, and the folder stays as it was
 
 #### Scenario: The folder moved
 
@@ -251,7 +256,7 @@ no backend SHALL wait for no pull
 #### Scenario: A tick on a fresh copy
 
 - **WHEN** the drive's object in the cloud holds an offer, the host keeps no copy of the store yet, and `millpond tick` runs
-- **THEN** the tick's `offers` names the offer's key, and the object holds its `v5.CaptureTaken`
+- **THEN** the tick's `offers` names the offer's key, and the object holds its `v1.CaptureTaken`
 
 #### Scenario: A tick whose first pull does not end
 
@@ -289,70 +294,68 @@ holds none; no file, cursor or state of a host SHALL hold it
 ### Requirement: A send of Boom's read is one commit of its events
 
 A send of Boom's read SHALL be one commit of its notes' events and its
-`v2.SendRead`, all or nothing, each capture formed at the head of the
+`v1.SendRead`, all or nothing, each capture formed at the head of the
 host's copy with the captures before it in that commit laid on it.
 
 #### Scenario: A send of two notes taken
 
-- **WHEN** a tick on a host whose store speaks version 2 reads a send naming two notes whose `elaboration` is null
-- **THEN** one commit adds two `v5.CaptureTaken`, one for each note, then one `v2.SendRead` naming both keys
+- **WHEN** a tick on a host whose store speaks `v1.SendRead` reads a send naming two notes whose `elaboration` is null
+- **THEN** one commit adds two `v1.CaptureTaken`, one for each note, then one `v1.SendRead` naming both keys
 
-### Requirement: A store speaks only the versions it lists, each marked stable
+### Requirement: A store speaks only the events it lists
 
-millpond SHALL open each store speaking the events it lists by name, each
-event of versions 1, 5 and 7, which the pinned copy's `marks.json` marks
-stable, or beta while a bolt builds on it, and no other. weir SHALL refuse a commit holding another
-event, naming the store and the event, and the store SHALL hold nothing of
-that commit
+millpond SHALL open each store speaking the events it lists by name, those
+it writes and the offer, and no other. weir SHALL refuse a commit holding
+another event, naming the store and the event, and the store SHALL hold
+nothing of that commit
 (`each-tool-offers-only-schema-versions-the-cloud-speaks`).
 
-#### Scenario: A commit of a version the store does not speak
+#### Scenario: A commit of an event the store does not speak
 
-- **WHEN** a store that speaks versions 1, 5 and 7 is given a `v1.SettingsSet` and a `v2.SendRead` in one commit
-- **THEN** the commit is refused naming `millpond_local` and `v2.SendRead`, and the store holds neither
+- **WHEN** a store is given a `v1.SettingsSet` and a `v1.SendRead` in one commit
+- **THEN** the commit is refused naming `millpond_local` and `v1.SendRead`, and the store holds neither
 
-#### Scenario: The versions a build speaks
+#### Scenario: The events a build speaks
 
 - **WHEN** a build of millpond opens a store
-- **THEN** it speaks each event of versions 1, 5 and 7 and no other, so it writes no event of version 6, and the pinned copy's `marks.json` marks versions 1 and 5 stable and version 7 stable or beta
+- **THEN** it speaks `v1.BatchPassed`, `v1.CaptureOffered`, `v1.CaptureTaken`, `v1.CapturesImported`, `v1.SendLanded`, `v1.SettingsSet`, `v1.WindowClosed` and `v1.WindowSent`, and no other
 
-### Requirement: A capture is taken as version 5 with its wait
+### Requirement: A capture is taken with its wait
 
-Each take SHALL be one `v5.CaptureTaken`, in the one write of the
+Each take SHALL be one `v1.CaptureTaken`, in the one write of the
 capture and its own signal: its key, host, time and adapter, its rule's
-join, the rule's wait that the take handed, and its records, the
-capture's record `weir-capture/2`. The join and the wait SHALL be null
-where the take holds none, and `answers` SHALL be null. millpond SHALL
-write no `v1.CaptureTaken` (13, 127;
-`a-rules-soak-waits-as-a-row-in-millpond`).
+join, which names the window it joined, the rule's wait that the take
+handed, and its records, the capture's record `weir-capture/2`. The join
+and the wait SHALL be null where the take holds none, and `answers` SHALL
+be null (13, 127; `a-rules-soak-waits-as-a-row-in-millpond`).
 
 #### Scenario: A take with no rule
 
 - **WHEN** the intake lands `release/github/boomdrivedev/sluice/0.97.0` with no policy
-- **THEN** its `v5.CaptureTaken` has no adapter, its `join`, `wait` and `answers` are null, and the store holds no `v1.CaptureTaken`
+- **THEN** its `v1.CaptureTaken` has no adapter, and its `join`, `wait` and `answers` are null
 
 #### Scenario: A take whose rule joins
 
 - **WHEN** a run of the adapter `releases` lands a release that the rule `family` matches
-- **THEN** its `v5.CaptureTaken` names the adapter `releases` and the join of `<key>#1` into the rule's item by `family`, and its `wait` and `answers` are null
+- **THEN** its `v1.CaptureTaken` names the adapter `releases` and the join of `<key>#1` into the rule's window by `family`, and its `wait` and `answers` are null
 
 #### Scenario: A take whose rule waits
 
 - **WHEN** the rule `point-releases` waits on `release/npm/zod/3.23.10#1`, holding at `2026-12-15T09:00:00Z`
-- **THEN** one write commits the capture's `v5.CaptureTaken`, which names that wait and carries the capture's record and its own signal and no move, and its `join` and `answers` are null
+- **THEN** one write commits the capture's `v1.CaptureTaken`, which names that wait and carries the capture's record and its own signal and no move, and its `join` and `answers` are null
 
-### Requirement: The read lays no capture of an earlier version or format
+### Requirement: The read lays what it reads and passes over the rest
 
-The read SHALL pass over each `v1.CaptureTaken`, laying none of its
-records, and status SHALL list it as passed over, why `millpond reads no
-such event`. A record of `weir-capture/1` that another event lays SHALL be
+The read SHALL pass over an event that carries nothing for it, laying no
+record of it, and status SHALL list it as passed over, why `millpond reads
+no such event`. A record of `weir-capture/1` that an event lays SHALL be
 refused by weir's read, and the command SHALL refuse naming its place
 (5; `until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`).
 
-#### Scenario: A store that holds a take of version 1
+#### Scenario: A trigger before a take
 
-- **WHEN** the store holds a `v1.CaptureTaken` of `release/github/boomdrivedev/sluice/0.96.0`, then a `v5.CaptureTaken` of `release/github/boomdrivedev/sluice/0.97.0`
-- **THEN** the inbox holds the capture of `0.97.0` alone, and status lists the `v1.CaptureTaken` as passed over, why `millpond reads no such event`
+- **WHEN** the store holds a `v1.TriggerReceived`, then a `v1.CaptureTaken` of `release/github/boomdrivedev/sluice/0.97.0`
+- **THEN** the inbox holds that capture, and status lists the `v1.TriggerReceived` as passed over, why `millpond reads no such event`
 
 #### Scenario: An import of a record of weir-capture/1
 
@@ -364,52 +367,52 @@ refused by weir's read, and the command SHALL refuse naming its place
 The read SHALL take each offer from the store's `offers` table, in the
 order of its row's sequence, with its delivery, member, surface,
 client, words, mark and time. It SHALL lay no record of a
-`v5.CaptureOffered` and pass none over. An offer SHALL wait while its
+`v1.CaptureOffered` and pass none over. An offer SHALL wait while its
 row names no take; of two offers of one key, only the row's SHALL wait
 (`words-the-control-plane-takes-are-offered-to-the-inbox`; 9, 10).
 
 #### Scenario: An offer that no take answers
 
-- **WHEN** the store holds the palette's `v5.CaptureOffered` of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and no other event, and `millpond status` is asked
+- **WHEN** the store holds the palette's `v1.CaptureOffered` of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and no other event, and `millpond status` is asked
 - **THEN** status gives the offer of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` as waiting, and lists no event as passed over
 
 #### Scenario: An offer that a take answers
 
-- **WHEN** the store holds that offer, then a `v5.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
+- **WHEN** the store holds that offer, then a `v1.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
 - **THEN** status gives no offer as waiting, and lists no event as passed over
 
 #### Scenario: A take on each of two hosts
 
-- **WHEN** the store holds that offer, then a `v5.CaptureTaken` of its key from `deneb`, then one from `vega`
+- **WHEN** the store holds that offer, then a `v1.CaptureTaken` of its key from `deneb`, then one from `vega`
 - **THEN** the inbox holds `deneb`'s capture alone, no offer waits, and status lists `vega`'s event as passed over, its key held
 
 #### Scenario: Two offers of one delivery wait as one
 
-- **WHEN** the store holds two `v5.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, then the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, and `millpond status` is asked
+- **WHEN** the store holds two `v1.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, then the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, and `millpond status` is asked
 - **THEN** status's `offers` gives `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, with the first offer's time, then `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`
 
 ### Requirement: The store keeps each offer in its offers table
 
 millpond's store SHALL keep a LiveStore table `offers`, which its
 materializers make from the store's events alone. It SHALL hold one row
-for each key, `<surface>/<delivery>`, from the first `v5.CaptureOffered`
+for each key, `<surface>/<delivery>`, from the first `v1.CaptureOffered`
 of the key in the store's order. The row SHALL hold that offer's
 sequence, delivery, member, surface, client, words, mark and time
 (`tables-are-livestores-wherever-they-are-read`; 9, 10).
 
 #### Scenario: An offer's row
 
-- **WHEN** the store holds the `v5.CaptureOffered` of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` by `member-7f3a` from `mcp`, whose client is `Claude Code`, marked as a new intent, at `2026-12-15T09:05:00Z`, and no other event
+- **WHEN** the store holds the `v1.CaptureOffered` of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` by `member-7f3a` from `mcp`, whose client is `Claude Code`, marked as a new intent, at `2026-12-15T09:05:00Z`, and no other event
 - **THEN** `offers` holds one row, keyed `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`, of the sequence 1, with that delivery, member, surface, client, words, `new_intent` true and time, and no take
 
 #### Scenario: Two offers of one delivery
 
-- **WHEN** the store holds two `v5.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, whose words differ
+- **WHEN** the store holds two `v1.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, whose words differ
 - **THEN** `offers` holds one row, keyed `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, with the first offer's sequence and words
 
 ### Requirement: The first take of an offer's key answers its row
 
-The first `v5.CaptureTaken` of an offer's key in the store's order SHALL
+The first `v1.CaptureTaken` of an offer's key in the store's order SHALL
 answer the offer's row, before or after the offer. The row SHALL name
 the key as `taken_as`, the take's host as `taken_by` and its time as
 `taken_at`. A later take of the key SHALL leave the row as it is, and a
@@ -417,17 +420,17 @@ row that no take answers SHALL name none of the three.
 
 #### Scenario: A take answers the row
 
-- **WHEN** the store holds the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, then a `v5.CaptureTaken` of `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` by `deneb` at `2026-12-15T09:10:00Z`
+- **WHEN** the store holds the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, then a `v1.CaptureTaken` of `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` by `deneb` at `2026-12-15T09:10:00Z`
 - **THEN** its row's `taken_as` is `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`, its `taken_by` is `deneb`, and its `taken_at` is `2026-12-15T09:10:00Z`
 
 #### Scenario: A take on each of two hosts
 
-- **WHEN** the store holds that offer, then `deneb`'s take of its key, then a `v5.CaptureTaken` of the same key by `vega`
+- **WHEN** the store holds that offer, then `deneb`'s take of its key, then a `v1.CaptureTaken` of the same key by `vega`
 - **THEN** its row names `deneb`'s take, and `vega`'s changes nothing of it
 
 #### Scenario: A take before its offer
 
-- **WHEN** the store holds a `v5.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `deneb`, then the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
+- **WHEN** the store holds a `v1.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `deneb`, then the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
 - **THEN** the offer's row names `deneb`'s take, and status gives no offer as waiting
 
 ### Requirement: millpond names each event as its generated Rust names it
@@ -442,8 +445,8 @@ passes over; a test SHALL hold the classes to the Rust's list of names
 
 #### Scenario: The read's classes of the pinned copy's events
 
-- **WHEN** the crate's tests run on the Rust that weir's generator writes from the pinned copy, versions 1 to 7
-- **THEN** the read's classes name each of its twenty-three events once: the read takes `v5.CaptureOffered` from the `offers` table, passes over `v1.CaptureTaken`, `v3.CaptureRead`, `v3.CursorMoved`, `v4.ItemHanded` and each event of version 6, why `millpond reads no such event`, and reads each other event
+- **WHEN** the crate's tests run on the Rust that weir's generator writes from the pinned copy
+- **THEN** the read's classes name each of its seventeen events once: the read takes `v1.CaptureOffered` from the `offers` table, passes over `v1.BatchAnswered`, `v1.BatchApplied`, `v1.BatchProposed`, `v1.BatchWritten`, `v1.CaptureRead`, `v1.CursorMoved`, `v1.TriggerReceived` and `v1.WindowHanded`, why `millpond reads no such event`, and reads each other event
 
 #### Scenario: An event the generated Rust gains
 

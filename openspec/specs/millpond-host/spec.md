@@ -47,7 +47,7 @@ At each connect of a drive's store to the cloud, `millpond host` SHALL say which
 
 ### Requirement: What comes starts a tick at once
 
-For each drive, `millpond host` SHALL look at what is due at its start, at each `v5.CaptureOffered`, `v6.TriggerReceived` and `v7.BatchPassed` that enters the drive's store. An offer that waits and a trigger that no tick has followed SHALL each be due. The tick SHALL be `millpond tick --drive <drive>`, run as its child (`millpond-has-a-resident-millpond-host`).
+For each drive, `millpond host` SHALL look at what is due at its start, at each `v1.CaptureOffered`, `v1.TriggerReceived` and `v1.BatchPassed` that enters the drive's store. An offer that waits and a trigger that no tick has followed SHALL each be due. The tick SHALL be `millpond tick --drive <drive>`, run as its child (`millpond-has-a-resident-millpond-host`).
 
 #### Scenario: A member's words
 
@@ -65,7 +65,7 @@ A batch that stands SHALL be due once, when the cloud holds its event, and again
 
 #### Scenario: A batch that waits on the cloud
 
-- **WHEN** a `v7.BatchPassed` is written on the host, and the cloud orders it two seconds later
+- **WHEN** a `v1.BatchPassed` is written on the host, and the cloud orders it two seconds later
 - **THEN** one tick starts within seconds of the cloud's order, and none starts for the batch before it or after that tick
 
 #### Scenario: A host that becomes the policy's

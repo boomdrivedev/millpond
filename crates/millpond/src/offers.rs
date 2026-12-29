@@ -1,6 +1,6 @@
 //! The offers of a member's words. A member's words from the drive's
 //! palette, or from their agent through the cloud's MCP server, reach the
-//! drive's store as a `v5.CaptureOffered`, which the cloud writes for the
+//! drive's store as a `v1.CaptureOffered`, which the cloud writes for the
 //! member and millpond never does
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
 //! every-source-reaches-the-inbox-as-a-capture). Each offer becomes one
@@ -13,7 +13,7 @@
 //! (intent-marks-a-capture-as-a-new-intent).
 //!
 //! An offer waits while the inbox holds no capture under its key: only the
-//! write that holds that capture, the take's own `v5.CaptureTaken` or an
+//! write that holds that capture, the take's own `v1.CaptureTaken` or an
 //! import of the key, answers it (9, 10). A tick takes it, on any host that
 //! ticks the drive, after the adapters' runs and before the landings, Boom's
 //! sends and the policy's closes (the-service-manager-ticks-millpond), or a
@@ -348,11 +348,11 @@ mod tests {
         assert_eq!(taken, [PALETTE_KEY, MCP]);
         assert!(errors.is_empty(), "{errors:?}");
         let names = [
-            "v5.CaptureOffered",
-            "v5.CaptureOffered",
-            "v5.CaptureOffered",
-            "v5.CaptureTaken",
-            "v5.CaptureTaken",
+            "v1.CaptureOffered",
+            "v1.CaptureOffered",
+            "v1.CaptureOffered",
+            "v1.CaptureTaken",
+            "v1.CaptureTaken",
         ];
         assert_eq!(scratch.events(), names);
         assert!(waiting(&scratch).is_empty(), "{:?}", waiting(&scratch));
@@ -362,7 +362,7 @@ mod tests {
         assert_eq!(scratch.events(), names);
     }
 
-    /// The palette's offer is taken as one `v5.CaptureTaken` of its key by
+    /// The palette's offer is taken as one `v1.CaptureTaken` of its key by
     /// deneb, with no adapter, join, wait or answer, its capture of the
     /// source `palette` at the offer's time, come in through the intake on
     /// deneb, with no title or link, and its one signal unmoved (offer-intake,
@@ -376,8 +376,8 @@ mod tests {
         let [(offered, _), (name, args)] = acts.as_slice() else {
             panic!("two events: {acts:?}");
         };
-        assert_eq!(offered, "v5.CaptureOffered");
-        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(offered, "v1.CaptureOffered");
+        assert_eq!(name, "v1.CaptureTaken");
         assert_eq!(args["key"], PALETTE_KEY);
         assert_eq!(args["host"], "deneb");
         for field in ["adapter", "join", "wait", "answers"] {
@@ -484,11 +484,11 @@ window = "*/10 * * * *"
         assert!(errors.is_empty(), "{errors:?}");
         let acts = acts(&scratch);
         let (name, args) = acts.last().unwrap();
-        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(name, "v1.CaptureTaken");
         let join = &args["join"];
         assert_eq!(join["signal"], format!("{PALETTE_KEY}#1"));
         assert_eq!(join["rule"], "palette-asks");
-        let item = join["item"].as_str().unwrap();
+        let item = join["window"].as_str().unwrap();
         assert!(item.starts_with("palette-asks-"), "{item}");
         let moves = laid(&scratch, "inbox/moves/moves.rec");
         assert!(
@@ -514,7 +514,7 @@ window = "*/10 * * * *"
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(
             scratch.events(),
-            ["v5.CaptureOffered", "v1.CapturesImported"]
+            ["v1.CaptureOffered", "v1.CapturesImported"]
         );
         assert!(waiting(&scratch).is_empty(), "{:?}", waiting(&scratch));
     }
@@ -557,7 +557,7 @@ window = "*/10 * * * *"
         assert!(error.contains("bank"), "{error}");
         assert_eq!(
             scratch.events(),
-            ["v5.CaptureOffered", "v5.CaptureOffered", "v5.CaptureTaken"]
+            ["v1.CaptureOffered", "v1.CaptureOffered", "v1.CaptureTaken"]
         );
         assert_eq!(waiting(&scratch), [PALETTE_KEY]);
         assert_eq!(acts(&scratch)[2].1["key"], MCP);

@@ -59,9 +59,9 @@ fn a_release_lands_once_and_its_rule_gathers_it() {
     let moves = world.file_in_store("inbox/moves/moves.rec").unwrap();
     assert!(moves.contains("by: rule:family"), "{moves}");
     // The take is the store's one event beside the settings, a
-    // `v5.CaptureTaken`, and its capture's record is `weir-capture/2`
+    // `v1.CaptureTaken`, and its capture's record is `weir-capture/2`
     // (drive-store, "A capture's event").
-    assert_eq!(world.events(), ["v1.SettingsSet", "v5.CaptureTaken"]);
+    assert_eq!(world.events(), ["v1.SettingsSet", "v1.CaptureTaken"]);
     let capture = world
         .file_in_store("inbox/captures/release/github/boomdrivedev/sluice/0.97.0/capture.rec")
         .unwrap();
@@ -198,7 +198,7 @@ window = "*/10 * * * *"
     assert!(world.out("flume/calls").is_none());
     let events = world.events();
     assert!(
-        !events.iter().any(|name| name.ends_with(".ItemSent")),
+        !events.iter().any(|name| name.ends_with(".WindowSent")),
         "{events:?}"
     );
     let items = world.json(&["items", "--json"], "2026-11-19T10:11:00Z", "");

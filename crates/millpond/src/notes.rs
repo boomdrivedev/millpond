@@ -23,7 +23,7 @@
 //! (an-elaboration-is-a-flume-kind-that-proposes-claims-to-boom).
 //!
 //! Each send, the oldest first, is one commit of the drive's store, all or
-//! none: a `v5.CaptureTaken` for each note taken, formed at the head with the
+//! none: a `v1.CaptureTaken` for each note taken, formed at the head with the
 //! captures before it in the send laid on it, then one `SendRead` naming
 //! the send's entry, millpond's new position, so no note is read twice or
 //! lost when a tick stops partway or two hosts read at once
@@ -350,7 +350,7 @@ pub struct SendTaken {
 /// after the send's entry, which writes nothing; otherwise weir's steps
 /// over each note's line, the keeper's policy at the head read in each
 /// capture's write, and once they end with nothing refused, one commit of
-/// each capture's `v5.CaptureTaken` and then the send's `SendRead`. A note
+/// each capture's `v1.CaptureTaken` and then the send's `SendRead`. A note
 /// refused commits nothing of the send, lets go what was banked for it,
 /// and is named with why. Where another write came to the store between the
 /// read of the head and the commit, the send is formed again at the new
@@ -503,7 +503,7 @@ mod tests {
     use super::*;
     use crate::bank::FolderBank;
     use crate::boom::tests::script;
-    use crate::events::v5;
+    use crate::events::v1;
     use crate::store::drive::local;
     use crate::store::{Scratch, SPEAKS_EVERY_EVENT};
 
@@ -713,9 +713,9 @@ window = "*/10 * * * *"
             scratch.events(),
             [
                 "v1.SettingsSet",
-                "v5.CaptureTaken",
-                "v5.CaptureTaken",
-                "v2.SendRead"
+                "v1.CaptureTaken",
+                "v1.CaptureTaken",
+                "v1.SendRead"
             ]
         );
         let held = scratch.stores.hold(&local()).unwrap();
@@ -724,8 +724,8 @@ window = "*/10 * * * *"
         held.shut();
         // Each capture's rule joined it to one item, the second's write
         // formed with the first laid on it.
-        let item = acts[1].2["join"]["item"].as_str().unwrap().to_string();
-        assert_eq!(acts[2].2["join"]["item"], item.as_str());
+        let item = acts[1].2["join"]["window"].as_str().unwrap().to_string();
+        assert_eq!(acts[2].2["join"]["window"], item.as_str());
         assert_eq!(read.inbox.item_signals(&item).len(), 2);
         assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
         assert_eq!(acts[3].2["keys"], json!(keys));
@@ -752,7 +752,7 @@ window = "*/10 * * * *"
         let taken = take_into(&scratch, &send).unwrap().unwrap();
         assert!(taken.keys.is_empty());
         assert_eq!(taken.left, ["9a7e5c3b1d20", "1d20aa7e5c3b"]);
-        assert_eq!(scratch.events(), ["v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.SendRead"]);
         let read = scratch.stores.read(&local()).unwrap();
         assert_eq!(read.notes.position, 57);
         assert_eq!(read.inbox.keys().count(), 0);
@@ -763,11 +763,11 @@ window = "*/10 * * * *"
         let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         take_into(&scratch, &send).unwrap().unwrap();
-        assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
         assert_eq!(take_into(&scratch, &send).unwrap(), None);
         let before = send_of(41, vec![note("0b1c2d3e4f5a", "capture-plan", None)]);
         assert_eq!(take_into(&scratch, &before).unwrap(), None);
-        assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
     }
 
     #[test]
@@ -793,29 +793,28 @@ window = "*/10 * * * *"
         assert!(!banked.exists(), "{}", banked.display());
     }
 
-    /// A send read by a store that speaks versions 1 and 5, as every build
-    /// of millpond speaks it, commits nothing: weir refuses its
-    /// `v2.SendRead`, naming the store and the event, the store holds no
-    /// event, no `v5.CaptureTaken` of the note among them, the position
+    /// A send read by a store that speaks no `v1.SendRead`, as every build
+    /// of millpond opens it, commits nothing: weir refuses its commit,
+    /// naming the store and the event, the store holds no event, no `v1.CaptureTaken` of the note among them, the position
     /// stays, and what was banked for its note goes (note-intake, "A send
-    /// while millpond does not speak version 2";
+    /// while millpond does not speak a send's read";
     /// each-tool-offers-only-schema-versions-the-cloud-speaks).
     #[test]
-    fn a_send_while_version_2_is_unspoken_commits_nothing() {
+    fn a_send_while_its_read_is_unspoken_commits_nothing() {
         let scratch = Scratch::new();
         assert_eq!(scratch.stores.spoken().names, crate::store::SPEAKS);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         let why = take_into(&scratch, &send).expect_err("a send was read");
         assert!(why.contains("the entry 42"), "{why}");
         assert!(why.contains("millpond_local"), "{why}");
-        assert!(why.contains("v2.SendRead"), "{why}");
+        assert!(why.contains("v1.SendRead"), "{why}");
         assert!(
             why.contains("none of the event names that the cloud speaks"),
             "{why}"
         );
         let events = scratch.events();
         assert!(
-            !events.iter().any(|name| name == v5::CaptureTaken::NAME),
+            !events.iter().any(|name| name == v1::CaptureTaken::NAME),
             "{events:?}"
         );
         assert!(events.is_empty(), "{events:?}");

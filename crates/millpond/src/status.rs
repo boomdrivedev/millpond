@@ -217,7 +217,7 @@ mod tests {
                 "last": {"entry": 42, "host": "deneb", "at": "2026-12-09T12:00:00Z"},
             })
         );
-        assert_eq!(scratch.events(), ["v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.SendRead"]);
     }
 
     #[test]
@@ -236,7 +236,7 @@ mod tests {
             answer["passed_over"],
             json!([{
                 "seq": 2,
-                "event": "v5.CaptureTaken",
+                "event": "v1.CaptureTaken",
                 "host": "vega",
                 "names": KEY,
                 "why": "its key is held",
@@ -278,6 +278,6 @@ mod tests {
             ])
         );
         assert_eq!(answer["passed_over"], json!([]));
-        assert_eq!(scratch.events(), ["v5.CaptureOffered", "v5.CaptureOffered"]);
+        assert_eq!(scratch.events(), ["v1.CaptureOffered", "v1.CaptureOffered"]);
     }
 }

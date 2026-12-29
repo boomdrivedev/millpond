@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(each(&answer, "untaken", "computer"), ["altair"]);
         let why = each(&answer, "untaken", "why")[0];
         assert!(why.contains("within 1 seconds"), "{why}");
-        assert_eq!(scratch.events(), ["v5.CaptureOffered"]);
+        assert_eq!(scratch.events(), ["v1.CaptureOffered"]);
     }
 
     /// Words from after the press are the next sort's, whether a tick took

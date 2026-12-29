@@ -378,48 +378,52 @@ mod tests {
     use crate::store::drive::local;
     use crate::store::fixture;
 
-    /// A batch as an earlier millpond wrote it, by its elaborations alone.
+    /// A take as an earlier millpond wrote it, under a name that no event has
+    /// now.
     #[derive(livestore_schema::Event, Deserialize, Serialize, Clone, Debug)]
-    #[event(name = "v7.BatchPassed")]
-    struct OlderBatch {
-        elaborations: Vec<OlderElaboration>,
+    #[event(name = "v5.CaptureTaken")]
+    struct OlderTake {
+        key: String,
     }
 
-    /// An elaboration with no subject.
-    #[derive(Deserialize, Serialize, Clone, Debug)]
-    struct OlderElaboration {
-        intents: Vec<String>,
-        kind: String,
-        questions: Vec<String>,
-        why: String,
-    }
-
-    impl livestore_schema::SchemaType for OlderElaboration {
-        fn schema() -> livestore_schema::ValueSchema {
-            <String as livestore_schema::SchemaType>::schema()
-        }
+    /// A landing as an earlier millpond wrote it, under a name that stands,
+    /// with the item in place of the window.
+    #[derive(livestore_schema::Event, Deserialize, Serialize, Clone, Debug)]
+    #[event(name = "v1.SendLanded")]
+    struct OlderLanding {
+        item: String,
     }
 
     fn takes_any(name: &str) -> Result<Checker, Refused> {
-        let files = &[("BatchPassed", r#"{"type": "object"}"#)];
-        let version = Version {
-            number: 7,
-            shared: None,
-            files,
-        };
-        weir_instance::checker(&[version], name)
+        const ANY: &str = r#"{"type": "object"}"#;
+        let versions = [
+            Version {
+                number: 1,
+                shared: None,
+                files: &[("SendLanded", ANY)],
+            },
+            Version {
+                number: 5,
+                shared: None,
+                files: &[("CaptureTaken", ANY)],
+            },
+        ];
+        weir_instance::checker(&versions, name)
     }
 
     /// Writes the store of `drive` that an earlier millpond leaves in `state`,
-    /// with one batch whose elaboration has no subject.
-    async fn left_by_an_earlier_millpond(state: &Path, drive: &DriveId, tasks: &Tasks) {
+    /// with `event` alone.
+    async fn left_by_an_earlier_millpond<E>(state: &Path, drive: &DriveId, tasks: &Tasks, event: E)
+    where
+        E: livestore_schema::Event,
+    {
         let opening = Opening::new(
             &open::folders(state),
             open::STORE,
             drive.as_str(),
-            Schema::builder().materialize::<OlderBatch, _>(|_, _| Ok(Vec::new())),
+            Schema::builder().materialize::<E, _>(|_, _| Ok(Vec::new())),
             Spoken {
-                names: &["v7.BatchPassed"],
+                names: &["v1.SendLanded", "v5.CaptureTaken"],
                 checker: takes_any,
                 makers: &[],
             },
@@ -429,42 +433,36 @@ mod tests {
             weir_resident::store::open(opening, tasks.tracker(), tasks.token().child_token())
                 .await
                 .unwrap();
-        let batch = OlderBatch {
-            elaborations: vec![OlderElaboration {
-                intents: vec!["the-shop-has-one-page".into()],
-                kind: "ruling".into(),
-                questions: Vec::new(),
-                why: "The words state the rule whole.".into(),
-            }],
-        };
-        store.commit(vec![batch.into()]).await.unwrap();
+        store.commit(vec![event.into()]).await.unwrap();
         store.shut().await.unwrap();
     }
 
-    /// A store with a batch of an earlier millpond is refused in one sentence
-    /// that says what to do, keeps its log, and starts over empty once its
-    /// folder is moved (drive-store, "A store that an earlier millpond left").
-    #[test]
-    fn a_store_with_a_batch_of_no_subject_says_how_to_start_over() {
+    /// The store that an earlier millpond left with `older`, the event `name`,
+    /// is refused in one sentence that says what to do, keeps its log, and
+    /// starts over empty once its folder is moved.
+    fn an_older_store_says_how_to_start_over<E>(older: E, name: &'static str)
+    where
+        E: livestore_schema::Event,
+    {
         kit::run(Setup::default(), |kit| async move {
             let (state, drive) = (kit.state(), local());
-            left_by_an_earlier_millpond(state, &drive, kit.tasks()).await;
+            left_by_an_earlier_millpond(state, &drive, kit.tasks(), older).await;
             let folder = open::folder(state, &drive);
             let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
             let opened = || hold(state, &drive, None, open::spoken(), tasks, stop);
 
             for _ in 0..2 {
                 let Err(why) = opened().await else {
-                    panic!("a store with an older batch opened");
+                    panic!("a store with an older {name} opened");
                 };
                 assert_eq!(
                     why,
                     format!(
-                        "the store at {0} holds a batch from an earlier millpond, whose \
-                         elaborations have no subject, and this millpond does not read it: to \
-                         start over with an empty inbox, move that folder to another place and \
-                         keep it there as your copy, or, where the cloud keeps the drive, make a \
-                         new drive",
+                        "the store at {} holds `{name}` in a form that this millpond does not \
+                         read: where an earlier millpond wrote it, start over with an empty inbox \
+                         by moving that folder to another place, which keeps it as your copy, or, \
+                         where the cloud keeps the drive, by making a new drive; where a newer one \
+                         wrote it, update millpond",
                         folder.display()
                     )
                 );
@@ -476,14 +474,29 @@ mod tests {
         });
     }
 
+    /// An event of no name that this build knows never reads as an empty
+    /// inbox (drive-store, "A store that an earlier millpond left").
+    #[test]
+    fn a_store_with_an_event_of_an_older_name_says_how_to_start_over() {
+        let key = fixture::KEY.to_string();
+        an_older_store_says_how_to_start_over(OlderTake { key }, "v5.CaptureTaken");
+    }
+
+    /// An event of a name that stands, in an older form (drive-store, "An
+    /// older form under a name that stands").
+    #[test]
+    fn a_store_with_an_event_of_an_older_form_says_how_to_start_over() {
+        let item = fixture::ITEM.to_string();
+        an_older_store_says_how_to_start_over(OlderLanding { item }, "v1.SendLanded");
+    }
+
     /// A store that fails for another reason keeps that reason's words.
     #[test]
     fn a_store_that_fails_otherwise_is_told_as_it_was() {
         let folder = Path::new("/state/stores/millpond_local");
         for why in [
-            "invalid args for v7.BatchPassed: missing field `why`",
-            "invalid args for v5.CaptureTaken: missing field `subject`",
             "another leader holds the store",
+            "the head of its session's tables could not be read",
         ] {
             assert_eq!(open::told(why.into(), folder), why);
         }

@@ -5,7 +5,7 @@
 //! one who only looks; a run's own reading is [`crate::cut`].
 //! [`curate`] takes the run's one file of moves: it refuses the file whole,
 //! naming each wrong entry by its list and its place, or writes its moves
-//! as one `v7.BatchPassed`. What curation sorts always stands, for a signal
+//! as one `v1.BatchPassed`. What curation sorts always stands, for a signal
 //! of any source, and no setting decides it. A run opens no intent and starts no work
 //! (a-curation-run-opens-no-intent-and-starts-no-work): a new intent waits
 //! in its batch for the tick ([`crate::intents`]).
@@ -21,7 +21,7 @@ use weir_signals::{InboxAt, SignalId};
 
 use crate::boom;
 use crate::clock;
-use crate::events::v7;
+use crate::events::v1;
 use crate::intents::{self, Intents, IN_PROGRESS};
 use crate::offers::FACT;
 use crate::questions;
@@ -169,15 +169,15 @@ fn refusal(mut wrong: Vec<Wrong>) -> String {
 }
 
 /// A curation run's file: its six lists, each entry in the form that
-/// `v7.BatchPassed` gives it.
+/// `v1.BatchPassed` gives it.
 #[derive(Clone, Debug, Default)]
 pub struct File {
-    joins: Vec<v7::Move>,
-    attaches: Vec<v7::Move>,
-    chores: Vec<v7::Chore>,
-    others: Vec<v7::Other>,
-    intents: Vec<v7::NewIntent>,
-    elaborations: Vec<v7::Elaboration>,
+    joins: Vec<v1::Move>,
+    attaches: Vec<v1::Move>,
+    chores: Vec<v1::Chore>,
+    others: Vec<v1::Other>,
+    intents: Vec<v1::NewIntent>,
+    elaborations: Vec<v1::Elaboration>,
 }
 
 impl File {
@@ -281,7 +281,7 @@ impl File {
         !(self.joins.is_empty() && self.attaches.is_empty() && self.intents.is_empty())
     }
 
-    /// Each entry with a text that `v7.BatchPassed` takes none of, so the
+    /// Each entry with a text that `v1.BatchPassed` takes none of, so the
     /// refusal names the entry and not the event.
     fn out_of_bounds(&self) -> Vec<Wrong> {
         let mut texts = Texts::default();
@@ -432,7 +432,7 @@ impl Texts {
     }
 
     /// Holds `questions` to the form of a question of curation's.
-    fn questions(&mut self, list: &'static str, place: usize, questions: &[v7::CurationQuestion]) {
+    fn questions(&mut self, list: &'static str, place: usize, questions: &[v1::CurationQuestion]) {
         for why in questions::wrong(questions) {
             self.wrong(list, place, why);
         }
@@ -486,7 +486,7 @@ fn is_name(text: &str) -> bool {
     })
 }
 
-/// Whether `text` is a repository as `v7.BatchPassed` takes one:
+/// Whether `text` is a repository as `v1.BatchPassed` takes one:
 /// `owner/name`, each of ASCII letters, digits, `_`, `.` and `-`, the owner
 /// starting with a letter or a digit, [`LONGEST_REPOSITORY`] at the most.
 fn is_repository(text: &str) -> bool {
@@ -660,11 +660,11 @@ impl Against<'_> {
         }
         for (place, other) in file.others.iter().enumerate() {
             let why = match (&other.move_, &other.claim) {
-                (v7::OtherMove::Drop, Some(claim)) => {
+                (v1::OtherMove::Drop, Some(claim)) => {
                     format!("a `drop` names no claim, and it names `{claim}`")
                 }
-                (v7::OtherMove::Answered, None) => "an `answered` names its claim".to_string(),
-                (v7::OtherMove::Challenge, None) => "a `challenge` names its claim".to_string(),
+                (v1::OtherMove::Answered, None) => "an `answered` names its claim".to_string(),
+                (v1::OtherMove::Challenge, None) => "a `challenge` names its claim".to_string(),
                 _ => continue,
             };
             add(OTHERS, place, why);

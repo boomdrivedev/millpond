@@ -13,8 +13,5 @@ devenv.local.nix
 /site/archive/
 /site/shots/
 
-# The Boomdrive plugin's tests
-/plugins/boomdrive/node_modules/
-
 # cargo
 /target/

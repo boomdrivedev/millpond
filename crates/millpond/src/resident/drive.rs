@@ -27,7 +27,7 @@ use super::log::Log;
 use super::told::told;
 use crate::clock;
 use crate::due::{self, Answered, Here, Look};
-use crate::events::{v5, v6, v7};
+use crate::events::v1;
 use crate::state;
 use crate::store::open::{self, Stores};
 use crate::store::read;
@@ -48,9 +48,9 @@ const ORDERED: Duration = Duration::from_secs(1);
 /// tick writes none of them, so no tick starts another
 /// (millpond-has-a-resident-millpond-host).
 const TRIGGERS: [&str; 3] = [
-    v5::CaptureOffered::NAME,
-    v6::TriggerReceived::NAME,
-    v7::BatchPassed::NAME,
+    v1::CaptureOffered::NAME,
+    v1::TriggerReceived::NAME,
+    v1::BatchPassed::NAME,
 ];
 
 /// What every drive of the resident works with.

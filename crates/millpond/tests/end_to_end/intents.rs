@@ -6,7 +6,7 @@
 //! a-curation-run-opens-no-intent-and-starts-no-work). Each batch is
 //! written to the store by the world itself, through millpond's own write.
 
-use millpond::events::v7;
+use millpond::events::v1;
 use millpond::store::write::Pass;
 use serde_json::{json, Value};
 
@@ -62,18 +62,18 @@ fn batch(batch: &str, joins: &[(&str, &str)], chores: &[&str]) -> Pass {
         run: "0123456789ab/curate--2027-01-04-a".into(),
         joins: joins
             .iter()
-            .map(|(key, intent)| v7::Move {
-                intent: v7::Intent(intent.to_string()),
+            .map(|(key, intent)| v1::Move {
+                intent: v1::Intent(intent.to_string()),
                 signal: signal(key),
             })
             .collect(),
         attaches: Vec::new(),
         chores: chores
             .iter()
-            .map(|key| v7::Chore {
+            .map(|key| v1::Chore {
                 questions: Vec::new(),
                 repository: "acme/shop".into(),
-                signal: v7::Signal(signal(key)),
+                signal: v1::Signal(signal(key)),
                 subject: "Correct the street in the page's footer".into(),
                 why: "The words name the one line to change.".into(),
             })
@@ -81,18 +81,18 @@ fn batch(batch: &str, joins: &[(&str, &str)], chores: &[&str]) -> Pass {
         others: Vec::new(),
         intents: names
             .iter()
-            .map(|name| v7::NewIntent {
+            .map(|name| v1::NewIntent {
                 brief: brief(name),
-                name: v7::Intent(name.to_string()),
+                name: v1::Intent(name.to_string()),
                 subject: subject(name),
             })
             .collect(),
         elaborations: names
             .iter()
-            .map(|name| v7::Elaboration {
+            .map(|name| v1::Elaboration {
                 claims: Vec::new(),
-                intents: vec![v7::Intent(name.to_string())],
-                kind: v7::ElaborationKind("ruling".into()),
+                intents: vec![v1::Intent(name.to_string())],
+                kind: v1::ElaborationKind("ruling".into()),
                 questions: Vec::new(),
                 subject: format!("What {name} asks for"),
                 why: "The words state the rule whole.".into(),
@@ -251,7 +251,7 @@ fn a_batch_starts_no_work() {
     assert_eq!(answer["sent"], json!([]), "{answer}");
     tick(&world, LATER);
     assert_eq!(world.out("flume/calls"), None);
-    assert!(!world.events().iter().any(|name| name == "v1.ItemSent"));
+    assert!(!world.events().iter().any(|name| name == "v1.WindowSent"));
 }
 
 /// Boom refuses one of two new intents: the other is proposed, the refused

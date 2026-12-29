@@ -257,7 +257,7 @@ fn curate_writes_a_new_intent_and_a_chore_as_one_batch() {
     assert_eq!(unmoved(&world), Vec::<String>::new());
 
     let (name, args) = world.acts().pop().unwrap();
-    assert_eq!(name, "v7.BatchPassed");
+    assert_eq!(name, "v1.BatchPassed");
     for (field, value) in [
         ("batch", json!("2027-01-04-a")),
         ("run", json!(RUN)),
@@ -308,7 +308,7 @@ fn curate_writes_the_questions_that_only_a_member_can_answer() {
     let answer = curate(&world, &lists);
     assert_eq!(answer["intents"], json!([intent]), "{answer}");
     let (name, args) = world.acts().pop().unwrap();
-    assert_eq!(name, "v7.BatchPassed");
+    assert_eq!(name, "v1.BatchPassed");
     assert_eq!(
         args["elaborations"][0]["questions"],
         json!([{"text": "Which address do visitors write to?"}])
@@ -357,7 +357,7 @@ fn curate_asks_which_of_two_notes_holds() {
     lists["elaborations"][0]["questions"][0]["answer"] = json!("one");
     let answer = curate(&world, &lists);
     let (name, args) = world.acts().pop().unwrap();
-    assert_eq!(name, "v7.BatchPassed");
+    assert_eq!(name, "v1.BatchPassed");
     assert_eq!(args["elaborations"], lists["elaborations"]);
     let asked = json!([{
         "batch": "2027-01-04-a",
@@ -432,7 +432,7 @@ fn curate_attaches_two_captures_to_an_intent_in_progress() {
     assert_eq!(answer["intents"], json!([]));
     assert_eq!(unmoved(&world), Vec::<String>::new());
     let (name, args) = world.acts().pop().unwrap();
-    assert_eq!(name, "v7.BatchPassed");
+    assert_eq!(name, "v1.BatchPassed");
     assert_eq!(args["attaches"], lists["attaches"]);
 
     let answer = world.json(&["tick"], LATER, "");
@@ -537,7 +537,7 @@ fn curate_refuses_the_same_file_twice() {
         assert!(said.contains(word), "{said}");
     }
     let passed = world.events();
-    let passed = passed.iter().filter(|name| *name == "v7.BatchPassed");
+    let passed = passed.iter().filter(|name| *name == "v1.BatchPassed");
     assert_eq!(passed.count(), 1);
 }
 
@@ -628,11 +628,11 @@ fn the_walk_from_captured_words_to_a_proposed_intent_and_a_chore() {
         world.events(),
         [
             "v1.SettingsSet",
-            "v5.CaptureOffered",
-            "v5.CaptureOffered",
-            "v5.CaptureTaken",
-            "v5.CaptureTaken",
-            "v7.BatchPassed",
+            "v1.CaptureOffered",
+            "v1.CaptureOffered",
+            "v1.CaptureTaken",
+            "v1.CaptureTaken",
+            "v1.BatchPassed",
         ]
     );
 }

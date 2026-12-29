@@ -270,24 +270,27 @@ brought it whose own table of the drive's settings holds `advisories = true`,
 on the host that the table names, and where the settings trusted that adapter
 too when the capture's rule joined it. What a command, a member or an import
 handed in SHALL not count, and neither SHALL a run of an adapter that the
-settings do not name or do not trust, whatever computer wrote it. Such an update
-SHALL go by the day's number. `millpond land --run` SHALL refuse a declaration
-that has the name of a trusted adapter, and take nothing.
+settings do not name or do not trust, whatever computer wrote it.
 
 #### Scenario: Who may say it
 
 - **WHEN** the number is reached, the settings trust `headwater` on `deneb`, and one version that states `["GHSA-35jh-r3h4-6jhm"]` comes by the intake, by a run of `feeds`, which the settings name and do not trust, by a run of `elsewhere`, which they do not name, or by a run of `headwater` on `vega`
 - **THEN** its update waits in each case, and starts where a run of `headwater` on `deneb` brought it
 
-#### Scenario: A command's word
-
-- **WHEN** a person runs `millpond land --run` with a declaration of the name `headwater`, which the settings trust
-- **THEN** it exits 1, saying that `millpond run headwater` alone runs it, and the store holds no new event
-
 #### Scenario: Trust given later
 
 - **WHEN** a run of `headwater` brings a version that states `["CVE-2021-23337"]`, and the settings then trust `headwater`
 - **THEN** that update goes by the day's number, and the next version that a run of `headwater` brings with an advisory does not wait
+
+### Requirement: No command takes a trusted adapter's name
+
+`millpond land --run` SHALL refuse a declaration that has the name of an adapter
+that the settings trust for advisories, and take nothing.
+
+#### Scenario: A command's word
+
+- **WHEN** a person runs `millpond land --run` with a declaration of the name `headwater`, which the settings trust
+- **THEN** it exits 1, saying that `millpond run headwater` alone runs it, and the store holds no new event
 
 ### Requirement: An advisory is named in a form that a database uses
 

@@ -192,12 +192,20 @@ of refused work SHALL take one capture of the source `millpond`, keyed
 `updates/refused/<time>/<item>`, or `-2`, then `-3` after it where that key is
 held. It SHALL be titled `Work in <repository> does not start` and SHALL give
 flume's words, on one line and cut at 500 characters. Later refusals in the
-repository SHALL make no capture. Once no start of the repository stands
-refused, because flume took it or because it is owed no more, the tick SHALL
-take one capture keyed `updates/resumed/<time>/<item>`, and in the same event
-answer the line's signal and its own. While a tick cannot tell, since the host
-has no copy of the repository or flume does not list its places, the line SHALL
-stay open.
+repository SHALL make no capture.
+
+#### Scenario: Each repository has one line
+
+- **WHEN** flume refuses the launches of one item in `acme/api` and `acme/docs` at three ticks
+- **THEN** the Inbox holds one line for each of the two, with flume's words
+
+### Requirement: The line of refused work is answered once none stands refused
+
+Once no start of the repository stands refused, because flume took it or because
+it is owed no more, the tick SHALL take one capture keyed
+`updates/resumed/<time>/<item>`, and in the same event answer the line's signal
+and its own. While a tick cannot tell, since the host has no copy of the
+repository or flume does not list its places, the line SHALL stay open.
 
 #### Scenario: Two repositories refused
 

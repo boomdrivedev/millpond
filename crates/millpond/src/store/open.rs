@@ -663,6 +663,12 @@ impl Stores {
         Stores::at(&state, accounts, runtime)
     }
 
+    /// The folder of the files that this host keeps of `drive`'s adapters and
+    /// of its work.
+    pub fn adapters(&self, drive: &DriveId) -> PathBuf {
+        self.state.join("adapters").join(drive.as_str())
+    }
+
     /// The stores of the state folder `state` and the accounts `accounts`,
     /// on `runtime`.
     pub fn at(state: &Path, accounts: Accounts, runtime: Handle) -> Stores {

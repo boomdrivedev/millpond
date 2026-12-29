@@ -280,30 +280,42 @@ fn is_address(repository: &str) -> bool {
     }
 }
 
+/// Why a repository has no folder on this host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoFolder {
+    /// The host has no copy of it, which is no fault: another host may.
+    NoClone(String),
+    /// flume did not say.
+    Unknown(String),
+}
+
 /// The folder of `repository` on this host, or why there is none: for an
 /// address the host's one clone, which flume names, and for a path the path,
 /// `~/` read as the home folder
 /// (flume-hosts-clone-is-the-hosts-one-clone-of-a-repository).
-pub fn folder(repository: &str) -> Result<PathBuf, String> {
+pub fn folder(repository: &str) -> Result<PathBuf, NoFolder> {
     if !is_address(repository) {
         return Ok(expand(repository));
     }
-    let answer = flume_json(&["clone", repository, "--json"])
-        .map_err(|why| format!("flume could not name the clone of {repository}: {why}"))?;
+    let answer = flume_json(&["clone", repository, "--json"]).map_err(|why| {
+        NoFolder::Unknown(format!(
+            "flume could not name the clone of {repository}: {why}"
+        ))
+    })?;
     clone_in(&answer, repository)
 }
 
 /// The folder that `answer`, flume's of the clone of `repository`, names, or
 /// how the text was read: a path such as `Code/web` has an address's form.
-fn clone_in(answer: &Value, repository: &str) -> Result<PathBuf, String> {
+fn clone_in(answer: &Value, repository: &str) -> Result<PathBuf, NoFolder> {
     answer["clone"]["folder"]
         .as_str()
         .map(PathBuf::from)
         .ok_or_else(|| {
-            format!(
+            NoFolder::NoClone(format!(
                 "this host has no clone of {repository}, read as <owner>/<name>; \
                  write a folder as ~/Code/web or /srv/web"
-            )
+            ))
         })
 }
 
@@ -322,10 +334,9 @@ pub struct Landings {
 }
 
 impl Landings {
-    /// Reads every branch's record in `repository`, or why sluice could
-    /// not name the branches.
-    pub fn read(repository: &str) -> Result<Landings, String> {
-        let dir = folder(repository)?;
+    /// Reads every branch's record in the repository at `dir`, or why sluice
+    /// could not name the branches.
+    pub fn read(dir: PathBuf) -> Result<Landings, String> {
         let overview = sluice(&dir, &["overview", "--json"]).map_err(|why| {
             format!(
                 "sluice could not name the branches in {}: {why}",
@@ -434,16 +445,19 @@ mod tests {
         }});
         assert_eq!(
             clone_in(&none, "acme/docs"),
-            Err(
+            Err(NoFolder::NoClone(
                 "this host has no clone of acme/docs, read as <owner>/<name>; \
                  write a folder as ~/Code/web or /srv/web"
                     .into()
-            )
+            ))
         );
         assert_eq!(
-            clone_in(&none, "Code/web").unwrap_err(),
-            "this host has no clone of Code/web, read as <owner>/<name>; \
-             write a folder as ~/Code/web or /srv/web"
+            clone_in(&none, "Code/web"),
+            Err(NoFolder::NoClone(
+                "this host has no clone of Code/web, read as <owner>/<name>; \
+                 write a folder as ~/Code/web or /srv/web"
+                    .into()
+            ))
         );
     }
 

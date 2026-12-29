@@ -1,15 +1,20 @@
 //! The per-host state: each adapter's cursor and last run's status, one
 //! file per adapter under the inbox's state folder, written whole by
 //! replacing it, and a lock beside it so an adapter never runs twice at
-//! once. Losing it loses no record of the inbox: the next run starts with
-//! no cursor.
+//! once. Beside them lie the time when this host began to start the drive's
+//! work, and each repository that it has no clone of. Losing it loses no
+//! record of the inbox: the next run starts with no cursor.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+
+use crate::clock;
 
 /// One adapter's state on this host.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -57,6 +62,69 @@ pub fn write(dir: &Path, adapter: &str, state: &AdapterState) -> Result<(), Stri
     let text = serde_json::to_string_pretty(state).map_err(|error| error.to_string())?;
     fs::write(&partial, text).map_err(|error| format!("{}: {error}", partial.display()))?;
     fs::rename(&partial, &path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The file of a drive's folder that says when this host began to start the
+/// drive's work.
+const BEGAN: &str = ".began";
+
+/// The file of a drive's folder that names each repository that this host
+/// has no clone of.
+const NO_CLONE: &str = ".no-clone";
+
+/// When this host began to start work of the drive whose folder is `dir`:
+/// `now`, written once, where no time is kept yet. An earlier millpond kept
+/// none, so what it left in the inbox is older than this
+/// ([`crate::starts::News`]).
+pub fn begin(dir: &Path, now: Timestamp) -> Result<Timestamp, String> {
+    if let Some(began) = began(dir) {
+        return Ok(began);
+    }
+    let path = dir.join(BEGAN);
+    let partial = dir.join(format!("{BEGAN}.{}", std::process::id()));
+    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+    fs::create_dir_all(dir).map_err(failed)?;
+    fs::write(&partial, clock::stamp_of(now)).map_err(failed)?;
+    // A link never replaces a file, so of two processes the first one's time
+    // stands.
+    let linked = fs::hard_link(&partial, &path);
+    let _ = fs::remove_file(&partial);
+    match linked {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => Err(failed(error)),
+        _ => began(dir).ok_or_else(|| format!("{}: it holds no time", path.display())),
+    }
+}
+
+/// The time that [`begin`] kept in `dir`, none where it kept none.
+pub fn began(dir: &Path) -> Option<Timestamp> {
+    fs::read_to_string(dir.join(BEGAN)).ok()?.parse().ok()
+}
+
+/// Each repository that this host had no clone of when a tick of the drive
+/// whose folder is `dir` last asked, with that time. Each was said once.
+pub fn without_clone(dir: &Path) -> BTreeMap<String, Timestamp> {
+    fs::read_to_string(dir.join(NO_CLONE))
+        .ok()
+        .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(repository, at)| Some((repository, at.parse().ok()?)))
+        .collect()
+}
+
+/// Keeps `without` in `dir`, whole, as [`without_clone`] reads it.
+pub fn keep_without_clone(dir: &Path, without: &BTreeMap<String, Timestamp>) -> Result<(), String> {
+    let path = dir.join(NO_CLONE);
+    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+    let kept: BTreeMap<&str, String> = without
+        .iter()
+        .map(|(repository, at)| (repository.as_str(), clock::stamp_of(*at)))
+        .collect();
+    let text = serde_json::to_string_pretty(&kept).map_err(|error| error.to_string())?;
+    let partial = path.with_extension("partial");
+    fs::create_dir_all(dir).map_err(failed)?;
+    fs::write(&partial, text).map_err(failed)?;
+    fs::rename(&partial, &path).map_err(failed)
 }
 
 /// A lock held while it lives: its file names its holder, then its
@@ -187,6 +255,23 @@ pub fn lock(dir: &Path, name: &str, holder: &str, stale_after: Duration) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The time when a host began is written once, whatever asks later.
+    #[test]
+    fn a_host_begins_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("d1");
+        let (first, later): (Timestamp, Timestamp) = (
+            "2026-12-24T10:00:00Z".parse().unwrap(),
+            "2026-12-24T11:00:00Z".parse().unwrap(),
+        );
+        assert_eq!(began(&folder), None);
+        assert_eq!(begin(&folder, first), Ok(first));
+        assert_eq!(begin(&folder, later), Ok(first));
+        assert_eq!(began(&folder), Some(first));
+        let left = fs::read_dir(&folder).unwrap().count();
+        assert_eq!(left, 1, "a partial file is left");
+    }
 
     const HOUR: Duration = Duration::from_secs(60 * 60);
 

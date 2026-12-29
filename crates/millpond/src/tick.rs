@@ -36,7 +36,7 @@
 //! last write waits for every event of the host's copy to reach the cloud
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -54,7 +54,7 @@ use crate::items;
 use crate::notes;
 use crate::offers;
 use crate::run;
-use crate::send::{self, Launch, Place, Places};
+use crate::send::{self, Launch, NoFolder, Place, Places};
 use crate::settings::{AdapterSetting, ItemsGo, Keeper, Settings};
 use crate::starts::{self, Held, Start};
 use crate::state;
@@ -62,7 +62,7 @@ use crate::store::open::Stores;
 use crate::store::read::{self, Batch, Read};
 use crate::store::synced::{PushRefused, Synced};
 use crate::store::write::{Act, Formed};
-use crate::take::{settings_of, Taker};
+use crate::take::Taker;
 use crate::updates::{self, Judged, Standing, Waiting};
 
 /// One tick, which asks Boom by the program `boom`, and what it did, as
@@ -70,18 +70,24 @@ use crate::updates::{self, Judged, Standing, Waiting};
 /// is not read from its source.
 pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
+    let mut folders = Folders::new(&taker.inbox.state);
     let settings = taker.settings_from_source()?;
+    // What this tick brings is news to the drive's rules, so the host has
+    // begun before it.
+    let began = state::begin(&taker.inbox.state, clock::now())?;
     let ran = run_due(taker, host, &settings);
     let offers::Took { taken, refused } = offers::take_waiting(taker, None)?;
     let refused = refused.into_iter();
     errors.extend(refused.map(|(key, why)| format!("{key}'s offer: {why}")));
-    let landed = read_landings(taker, &mut errors)?;
+    let landed = read_landings(taker, &mut folders, &mut errors)?;
     let notes = notes::read_sends(taker, boom, &mut errors)?;
     let drive = &taker.inbox.drive;
     let held = taker.stores.hold(drive)?;
     held.settle();
     // The events are read before the sync, as [`batches`] asks.
-    let batches = held.acts().and_then(|acts| batches(&acts, &held.sync()?));
+    let batches = held
+        .acts()
+        .and_then(|acts| batches(&acts, &held.sync()?, Some(began)));
     held.shut();
     let batches = batches?;
     errors.extend(waits(&batches));
@@ -93,13 +99,14 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
         intents = propose_held(taker.stores, drive, boom, &batches, &mut errors);
         closed = close_due(taker, settings, &mut errors)?;
         if settings.items_go == ItemsGo::Sends {
-            (sent, waiting) = send_closed(taker, settings, &mut errors)?;
+            (sent, waiting) = send_closed(taker, settings, &mut folders, &mut errors)?;
         }
     } else {
         let mut left = unproposed(drive, boom, &batches, &mut errors);
         left.extend(items_left(&batches));
         tell(taker.stores, drive, &host, left, &mut errors);
     }
+    let passed_over = folders.keep(&mut errors);
     let policy = match host {
         PolicysHost::Is(host) => json!({"host": host}),
         PolicysHost::None => json!({"host": null}),
@@ -117,6 +124,7 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
         "closed": closed,
         "sent": sent,
         "waiting": waiting,
+        "passed_over": passed_over,
         "intents": intents,
         "errors": errors,
     }))
@@ -172,9 +180,13 @@ impl Batches {
 /// sync is `sync`. The caller reads the events before the sync, so an event
 /// that the cloud takes between the two is held in both, or waits until the
 /// next tick.
-pub(crate) fn batches(acts: &[(u64, String, Value)], sync: &Synced) -> Result<Batches, String> {
+pub(crate) fn batches(
+    acts: &[(u64, String, Value)],
+    sync: &Synced,
+    began: Option<Timestamp>,
+) -> Result<Batches, String> {
     let read = read::lay(acts)?;
-    let settings = settings_of(&read)?;
+    let settings = starts::settings_here(&read, began)?;
     let (waiting, held) = standing(acts, read.batches, sync);
     Ok(Batches {
         settings,
@@ -324,7 +336,14 @@ fn items_left(batches: &Batches) -> Vec<String> {
         .collect();
     if batches.settings.items_go == ItemsGo::Sends {
         let number = batches.settings.updates_a_day;
-        let sends = updates::due(&batches.inbox, keeper, number, clock::now()).into_iter();
+        let sends = updates::due(
+            &batches.inbox,
+            keeper,
+            number,
+            clock::now(),
+            &BTreeSet::new(),
+        )
+        .into_iter();
         left.extend(sends.map(|item| format!("the send of the item {item}")));
     }
     left
@@ -449,7 +468,7 @@ pub(crate) fn adapter_is_due(
 pub(crate) struct OpenSend {
     pub(crate) item: String,
     send: i64,
-    target: String,
+    pub(crate) target: String,
     sent_at: String,
 }
 
@@ -491,21 +510,30 @@ pub(crate) fn open_sends(read: &Read) -> Vec<OpenSend> {
 /// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
 /// of its open sends.
-fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, String> {
+fn read_landings(
+    taker: &Taker,
+    folders: &mut Folders,
+    errors: &mut Vec<String>,
+) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
-    let mut records: HashMap<String, Result<send::Landings, String>> = HashMap::new();
+    let mut records: HashMap<String, Result<Option<send::Landings>, String>> = HashMap::new();
     let mut found = Vec::new();
     for open in open_sends(&read) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
             continue;
         };
-        let records = records
-            .entry(repository.to_string())
-            .or_insert_with(|| send::Landings::read(repository));
+        let records =
+            records
+                .entry(repository.to_string())
+                .or_insert_with(|| match folders.of(repository) {
+                    Ok(dir) => send::Landings::read(dir).map(Some),
+                    Err(NoFolder::NoClone(_)) => Ok(None),
+                    Err(NoFolder::Unknown(why)) => Err(why),
+                });
         match records
             .as_ref()
             .map_err(Clone::clone)
-            .and_then(|r| r.of(name))
+            .and_then(|read| read.as_ref().map_or(Ok(None), |read| read.of(name)))
         {
             Ok(None) => {}
             Ok(Some(landing)) => found.push((open, landing)),
@@ -627,14 +655,15 @@ fn close_due(
 /// counts in it. Then [`updates::judge`] says of each start whether it goes:
 /// an update that waits is asked of flume by no launch, and the first of a
 /// repository with no open line opens it. A start takes its number only as
-/// it is launched. One that flume refuses, or whose repository has no clone
-/// here, is named in `errors` and holds up no other; the next tick tries it
-/// again. While flume does not say which places it holds, nothing is
-/// launched, and while it does not say who asked for a place that is named
+/// it is launched. One that flume refuses is named in `errors` and holds up
+/// no other; the next tick tries it again. One whose repository has no clone
+/// here is passed over ([`Folders`]). While flume does not say which places
+/// it holds, nothing is launched, and while it does not say who asked for a place that is named
 /// for an item, nothing of that item is.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
+    folders: &mut Folders,
     errors: &mut Vec<String>,
 ) -> Result<(Vec<Value>, Vec<Waiting>), String> {
     let Ok(keeper) = &settings.keeper else {
@@ -642,10 +671,9 @@ fn send_closed(
     };
     let drive = &taker.inbox.drive;
     let number = settings.updates_a_day;
-    let mut folders = Folders::default();
     let mut sent = Vec::new();
     let read = taker.stores.read(drive)?;
-    let (found, unsent) = record_found(taker, keeper, &read, &mut folders, &mut sent, errors);
+    let (found, unsent) = record_found(taker, keeper, &read, folders, &mut sent, errors);
     let read = taker.stores.read(drive)?;
     let mut standing = Standing::read(&read.inbox, clock::now());
     for (item, repository) in unsent {
@@ -665,7 +693,8 @@ fn send_closed(
         let wrong = |why: &str| format!("{item} in {}: {why}", start.repository);
         let folder = match folders.of(&start.repository) {
             Ok(folder) => folder,
-            Err(why) => {
+            Err(NoFolder::NoClone(_)) => continue,
+            Err(NoFolder::Unknown(why)) => {
                 errors.push(wrong(&why));
                 continue;
             }
@@ -681,12 +710,16 @@ fn send_closed(
             continue;
         }
         let now = clock::now();
-        let (counted, said) = match updates::judge(&standing, &read.inbox, &start, number, now) {
-            Judged::Start { counted, said } => (counted, said),
+        let said = match updates::judge(&standing, &read.inbox, &start, number, now) {
+            Judged::Start { said, .. } => said,
+            Judged::Later => {
+                held_back(&mut waiting, &start.repository).taken += 1;
+                continue;
+            }
             Judged::Wait { line } => {
-                let held = send::expand(&start.repository);
-                if let Some(held) = waiting.get_mut(&held) {
-                    held.updates += 1;
+                let held = held_back(&mut waiting, &start.repository);
+                held.updates += 1;
+                if held.updates > 1 {
                     continue;
                 }
                 let line = match line {
@@ -702,12 +735,7 @@ fn send_closed(
                         }
                     },
                 };
-                let of = Waiting {
-                    repository: start.repository.clone(),
-                    line: line.map(|line| line.to_string()),
-                    updates: 1,
-                };
-                waiting.insert(held, of);
+                held.line = line.map(|line| line.to_string());
                 continue;
             }
         };
@@ -737,9 +765,7 @@ fn send_closed(
         };
         // The place has started, so it counts in this tick even where the
         // store refuses its send; the next tick finds the place.
-        if counted {
-            standing.count(&start.repository, clock::now());
-        }
+        standing.count_update(&read.inbox, item, &start.repository, clock::now());
         match record_send(taker, item, &start.rule, n, &target) {
             Ok(()) => {
                 let mut entry = json!({
@@ -758,6 +784,18 @@ fn send_closed(
         }
     }
     Ok((sent, waiting.into_values().collect()))
+}
+
+/// What `waiting` holds of `repository`, whose start this tick holds back.
+fn held_back<'a>(waiting: &'a mut BTreeMap<PathBuf, Waiting>, repository: &str) -> &'a mut Waiting {
+    waiting
+        .entry(send::expand(repository))
+        .or_insert_with(|| Waiting {
+            repository: repository.to_string(),
+            line: None,
+            updates: 0,
+            taken: 0,
+        })
 }
 
 /// The target of `start`'s send, were `n` its number.
@@ -832,16 +870,67 @@ fn record_found(
 }
 
 /// The folder of each repository that a tick asked for, or why there is
-/// none, each asked once.
-#[derive(Default)]
-struct Folders(HashMap<String, Result<PathBuf, String>>);
+/// none, each asked once. One that this host has no clone of is no error,
+/// since another host may have it: its work here is passed over, and the
+/// first tick that finds so says it, once until a clone has stood.
+struct Folders<'a> {
+    /// The folder of the drive's files on this host.
+    dir: &'a Path,
+    asked: HashMap<String, Result<PathBuf, NoFolder>>,
+    without: BTreeMap<String, Timestamp>,
+    said: Vec<String>,
+}
 
-impl Folders {
-    fn of(&mut self, repository: &str) -> Result<PathBuf, String> {
-        self.0
-            .entry(repository.to_string())
-            .or_insert_with(|| send::folder(repository))
-            .clone()
+impl<'a> Folders<'a> {
+    fn new(dir: &'a Path) -> Folders<'a> {
+        Folders {
+            dir,
+            asked: HashMap::new(),
+            without: state::without_clone(dir),
+            said: Vec::new(),
+        }
+    }
+
+    fn of(&mut self, repository: &str) -> Result<PathBuf, NoFolder> {
+        if let Some(asked) = self.asked.get(repository) {
+            return asked.clone();
+        }
+        let folder = send::folder(repository).and_then(|folder| {
+            if folder.is_dir() {
+                Ok(folder)
+            } else {
+                Err(NoFolder::NoClone(format!(
+                    "this host has no folder {}",
+                    folder.display()
+                )))
+            }
+        });
+        match &folder {
+            Ok(_) => {
+                self.without.remove(repository);
+            }
+            Err(NoFolder::NoClone(why)) => {
+                let before = self.without.insert(repository.to_string(), clock::now());
+                if before.is_none() {
+                    self.said
+                        .push(format!("work in {repository} is passed over: {why}"));
+                }
+            }
+            Err(NoFolder::Unknown(_)) => {}
+        }
+        self.asked.insert(repository.to_string(), folder.clone());
+        folder
+    }
+
+    /// Keeps which repositories have no clone here, and gives what no earlier
+    /// tick said of them.
+    fn keep(self, errors: &mut Vec<String>) -> Vec<String> {
+        if self.without != state::without_clone(self.dir) {
+            if let Err(why) = state::keep_without_clone(self.dir, &self.without) {
+                errors.push(why);
+            }
+        }
+        self.said
     }
 }
 
@@ -1136,7 +1225,7 @@ mod tests {
             )
             .await;
 
-            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store)).unwrap();
+            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store), None).unwrap();
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), Vec::<String>::new());
             assert_eq!(errors.len(), 1, "{errors:?}");
@@ -1159,7 +1248,7 @@ mod tests {
                 health.caught_up() && settled(health)
             })
             .await;
-            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store)).unwrap();
+            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store), None).unwrap();
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), [INTENT]);
             assert_eq!(errors, Vec::<String>::new());

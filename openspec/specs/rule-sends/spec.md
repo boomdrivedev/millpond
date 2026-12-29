@@ -162,10 +162,9 @@ and of no other, in the order of their event times
 
 ### Requirement: A repository that cannot start holds up no other
 
-Where flume refuses the launch in one repository or has no clone of it,
-the tick SHALL name the repository and why in its errors, record no send
-there, and go on with the item's other repositories. The next tick SHALL
-try that repository again.
+Where flume refuses the launch in one repository, the tick SHALL name the
+repository and why in its errors, record no send there, and go on with the
+item's other repositories. The next tick SHALL try that repository again.
 
 #### Scenario: One launch refused
 
@@ -227,7 +226,7 @@ some counts, millpond does not know the place, and `flume list` shows it.
 #### Scenario: A rule whose new repository has no clone here
 
 - **WHEN** the rule names `acme/web`, millpond is ended after flume made the place there and before its send was recorded, and the settings then name `acme/api` in that rule, of which this host has no clone
-- **THEN** the next tick gives the error of the missing clone of `acme/api` alone and records nothing, the first tick after that clone stands records the send to `acme/web` and launches nothing in `acme/api`, and the tick after it does nothing
+- **THEN** the next tick says once that work in `acme/api` is passed over, gives no error and records nothing, the first tick after that clone stands records the send to `acme/web` and launches nothing in `acme/api`, and the tick after it does nothing
 
 #### Scenario: A rule that leaves nothing to start
 
@@ -258,10 +257,53 @@ for the read of a landing. `~/` SHALL be read as the home folder, and any
 other text as a path. The target SHALL keep the repository as written
 (`flume-hosts-clone-is-the-hosts-one-clone-of-a-repository`).
 
+#### Scenario: An address and a folder
+
+- **WHEN** a rule names `acme/web`, whose clone flume says is `/srv/clones/acme/web`, and another names `~/Code/api`
+- **THEN** the first's place is launched in `/srv/clones/acme/web`, and the second's in `Code/api` of the home folder
+
+### Requirement: A repository with no copy on this computer is passed over
+
+Where this host has no clone of a repository, or no folder at its path, the
+tick SHALL pass over its work and its landings, with no error, and go on with
+every other repository. The first tick that finds so SHALL say it under
+`passed_over`, and no later one until a copy has stood. Once a copy stands,
+the next tick that asks SHALL start the work.
+
 #### Scenario: No clone on this host
 
-- **WHEN** flume answers no folder for `acme/docs`
-- **THEN** nothing is launched there, and the tick's errors say that this host has no clone of `acme/docs`, read as `<owner>/<name>`, and how a folder is written
+- **WHEN** an item goes to `acme/web`, `acme/api` and `acme/docs`, and flume answers no folder for `acme/docs`
+- **THEN** the first tick sends to the other two, its errors are empty, and its `passed_over` says that this host has no clone of `acme/docs`, read as `<owner>/<name>`, and how a folder is written; the second says nothing; and the first tick after a clone stands sends to `acme/docs`
+
+### Requirement: A rule starts work for news alone
+
+The tick SHALL start a closed item of a rule that names no repository only
+where one of its captures was taken since this host began to start the drive's
+work, and only where its rule started work when it joined that capture. An item
+that lay in the inbox before SHALL stay there, owed no start. An item that a
+person's act names SHALL start whatever its age.
+
+#### Scenario: The first run after an update
+
+- **WHEN** an earlier millpond left the closed item of `lodash` 4.17.21 with no send, this millpond ticks for the first time, and `zod` 3.23.10 is then taken
+- **THEN** no tick starts work for `lodash`, `millpond items` gives its `owed` as empty, and the work of `zod` starts
+
+#### Scenario: A rule that did not start work before
+
+- **WHEN** a rule that was a person's turn gathered and closed an item, and the settings then give it a `kind`
+- **THEN** no tick starts that item's work, and the next version's work starts
+
+### Requirement: When a host began is kept on the host
+
+A host SHALL keep the time when it began to start a drive's work in the drive's
+per-host state, written once, before the first capture that it takes. Where a
+send or a line of a rule's item stands in the store, the rule SHALL count as in
+effect from that item's newest capture on, so a host whose state is lost goes on.
+
+#### Scenario: A computer whose state is lost
+
+- **WHEN** an item was sent to `acme/web` and `acme/docs`, flume refused `acme/api`, and the drive's per-host state is then removed
+- **THEN** the next tick sends to `acme/api`
 
 ### Requirement: Each repository's landing is its own send's
 

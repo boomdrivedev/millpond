@@ -18,6 +18,7 @@ use weir_duration::{parse_duration, DurationOptions};
 use weir_policy::{People, Policy, Priority};
 
 use crate::events::{v1, Event};
+use crate::starts::News;
 use crate::store::hold::Held;
 use crate::store::read::Recorded;
 
@@ -74,6 +75,9 @@ pub struct Keeper {
     /// Each level's number in flume's order, which a rule's send hands
     /// flume as the launch's priority.
     pub priorities: BTreeMap<Priority, i64>,
+    /// Which items hold news, as [`crate::starts::settings_here`] reads it on
+    /// a host: every item, where the text alone was read.
+    pub news: News,
 }
 
 impl Keeper {
@@ -111,6 +115,7 @@ impl Default for Settings {
                 people: People::default(),
                 host: None,
                 priorities: BTreeMap::new(),
+                news: News::default(),
             }),
         }
     }
@@ -302,6 +307,7 @@ fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
         people,
         host,
         priorities,
+        news: News::default(),
     })
 }
 

@@ -87,6 +87,16 @@ At least once a minute `millpond host` SHALL look at each drive, and SHALL start
 - **WHEN** a closed update of `~/Code/web` waits on that repository's open line, and nothing else is due
 - **THEN** no look starts a tick, and the first look after a person takes the line starts one
 
+#### Scenario: An update that a person took for a later day
+
+- **WHEN** a taken update of `~/Code/web` waits for the next day by UTC, and nothing else is due
+- **THEN** no look of that day starts a tick, and the first look of the next day starts one
+
+#### Scenario: A repository with no clone here
+
+- **WHEN** a tick passed over work in `acme/docs`, which this host has no clone of, and nothing else is due
+- **THEN** no look starts a tick for it within the hour, and one an hour later does
+
 #### Scenario: A schedule's time comes
 
 - **WHEN** `releases` has the schedule `0 * * * *`, last ran at 09:00, and the look after 10:00 comes

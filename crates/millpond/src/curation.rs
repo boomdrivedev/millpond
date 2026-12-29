@@ -25,6 +25,7 @@ use crate::events::v1;
 use crate::intents::{self, Intents, IN_PROGRESS};
 use crate::offers::FACT;
 use crate::questions;
+use crate::state;
 use crate::status;
 use crate::store::kept::Kept;
 use crate::store::open::Stores;
@@ -1025,7 +1026,11 @@ pub fn curate(
     // The events are read before the sync, as [`tick::batches`] asks.
     let stand = opens.then(|| {
         let acts = held.acts()?;
-        tick::batches(&acts, &held.sync()?)
+        tick::batches(
+            &acts,
+            &held.sync()?,
+            state::began(&stores.adapters(&kept.drive)),
+        )
     });
     held.shut();
     // A batch that is written is answered as written, whatever its sync says.

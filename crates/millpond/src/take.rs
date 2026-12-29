@@ -20,6 +20,7 @@ use crate::bank::FolderBank;
 use crate::clock;
 use crate::host::Inbox;
 use crate::settings::{Settings, LIMIT};
+use crate::state;
 use crate::store::hold::Held;
 use crate::store::open::Stores;
 use crate::store::read::Read;
@@ -302,6 +303,9 @@ impl Taker<'_> {
         raw_dir: Option<&Path>,
         came_in: CameIn,
     ) -> Result<Report, String> {
+        // What this take brings is news to the drive's rules, so the host has
+        // begun before it.
+        state::begin(&self.inbox.state, clock::now())?;
         let head = held.read()?;
         let settings = Settings::read(head.settings.as_ref().map(|r| r.text.as_str()))?;
         let adapter = match &came_in {

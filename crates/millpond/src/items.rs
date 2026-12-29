@@ -22,6 +22,7 @@ use weir_signals::{InboxAt, MadeBy, Outcome};
 use crate::offers::FACT;
 use crate::settings::Settings;
 use crate::starts;
+use crate::state;
 use crate::store::kept::Kept;
 use crate::store::open::Stores;
 use crate::store::read::Read;
@@ -31,15 +32,16 @@ use crate::store::read::Read;
 /// keeps no store of it yet.
 pub fn items(stores: &Stores, kept: &Kept) -> Result<Value, String> {
     let read = stores.read_kept(kept)?;
-    Ok(answer(&kept.drive, &read))
+    let began = state::began(&stores.adapters(&kept.drive));
+    Ok(answer(&kept.drive, &read, began))
 }
 
 /// The drive `drive`, the [`listing`] of the inbox that `read` holds and
-/// its [`new_intents`].
-pub fn answer(drive: &DriveId, read: &Read) -> Value {
+/// its [`new_intents`], on a host that began to start its work at `began`.
+pub fn answer(drive: &DriveId, read: &Read, began: Option<Timestamp>) -> Value {
     json!({
         "drive": drive.as_str(),
-        "items": listing(read),
+        "items": listing(read, began),
         "new_intents": new_intents(&read.inbox),
     })
 }
@@ -207,13 +209,9 @@ fn item_json(inbox: &InboxAt, settings: Option<&Settings>, name: &str) -> Option
 /// it; an item left with no signals is left out, and no other item may
 /// take its name. Settings that are refused start nothing, so they leave out
 /// what is still to come.
-fn listing(read: &Read) -> Value {
+fn listing(read: &Read, began: Option<Timestamp>) -> Value {
     let inbox = &read.inbox;
-    let recorded = read
-        .settings
-        .as_ref()
-        .map(|recorded| recorded.text.as_str());
-    let settings = Settings::read(recorded).ok();
+    let settings = starts::settings_here(read, began).ok();
     Value::Array(
         names(inbox)
             .iter()

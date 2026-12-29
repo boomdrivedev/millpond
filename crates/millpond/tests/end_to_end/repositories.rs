@@ -299,21 +299,88 @@ fn a_refused_launch_holds_up_no_other() {
 
 /// rule-sends, "No clone on this host".
 #[test]
-fn one_with_no_clone_is_named_in_the_errors() {
+fn one_with_no_clone_is_passed_over_and_said_once() {
     let world = world(&["acme/web", "acme/api"]);
     land(&world, &[lodash(&THREE)]);
     let first = tick(&world, FIRST_TICK);
     assert_eq!(sent(&first), [target(1, "acme/web"), target(2, "acme/api")]);
-    assert_eq!(
-        first["errors"],
-        json!([format!(
-            "{ITEM} in acme/docs: this host has no clone of acme/docs, read as \
-             <owner>/<name>; write a folder as ~/Code/web or /srv/web"
-        )])
-    );
-    world.clone_of("acme/docs");
+    assert_eq!(first["errors"], json!([]), "{first}");
+    assert_eq!(first["passed_over"], json!([no_clone("acme/docs")]));
     let second = tick(&world, SECOND_TICK);
-    assert_eq!(sent(&second), [target(3, "acme/docs")], "{second}");
+    for field in ["errors", "passed_over", "sent"] {
+        assert_eq!(second[field], json!([]), "{second}");
+    }
+    world.clone_of("acme/docs");
+    let third = tick(&world, THIRD_TICK);
+    assert_eq!(sent(&third), [target(3, "acme/docs")], "{third}");
+}
+
+/// What a tick says once of `repository`, which this host has no clone of.
+fn no_clone(repository: &str) -> String {
+    format!(
+        "work in {repository} is passed over: this host has no clone of {repository}, \
+         read as <owner>/<name>; write a folder as ~/Code/web or /srv/web"
+    )
+}
+
+/// Loses the time when this host began to start the drive's work, as before
+/// the first run of a millpond that keeps one.
+fn has_not_begun(world: &World) {
+    let kept = world.path("home/state/millpond/adapters/local/.began");
+    std::fs::remove_file(kept).unwrap();
+}
+
+/// Lands zod 3.23.10, offered to `acme/web`, after the first ticks, and
+/// holds that it alone starts.
+fn zod_alone_starts(world: &World) {
+    let zod = line("zod", "3.23.10", "2026-12-24T10:13:00Z", &["acme/web"]);
+    let taken = world.json(&["land"], "2026-12-24T10:14:00Z", &zod);
+    assert_eq!(taken["taken"].as_array().unwrap().len(), 1, "{taken}");
+    let next = tick(world, "2026-12-24T10:20:30Z");
+    let place = "place:update:acme-patches-20261224T101400Z--1:acme/web";
+    assert_eq!(sent(&next), [place], "{next}");
+}
+
+/// rule-sends, "The first run after an update".
+#[test]
+fn what_lay_in_the_inbox_before_starts_nothing() {
+    let world = landed();
+    world.flume_fails_to_list();
+    let closed = tick(&world, FIRST_TICK);
+    assert_eq!(closed["closed"], json!([ITEM]), "{closed}");
+    has_not_begun(&world);
+    let first = tick(&world, SECOND_TICK);
+    assert_eq!(first["errors"], json!([]), "{first}");
+    assert_eq!(first["sent"], json!([]), "{first}");
+    assert_eq!(to_come(&world), (json!(THREE), json!([])));
+    zod_alone_starts(&world);
+}
+
+/// rule-sends, "A rule that did not start work before".
+#[test]
+fn what_a_rule_gathered_before_it_started_work_starts_nothing() {
+    let world = world(&THREE);
+    let person = settings(None).replace("kind = \"update\"", "person = \"look at it\"");
+    world.set_settings(&person);
+    land(&world, &[lodash(&THREE)]);
+    assert_eq!(tick(&world, FIRST_TICK)["closed"], json!([ITEM]));
+    world.set_settings(&settings(None));
+    let first = tick(&world, SECOND_TICK);
+    assert_eq!(first["errors"], json!([]), "{first}");
+    assert_eq!(first["sent"], json!([]), "{first}");
+    zod_alone_starts(&world);
+}
+
+/// rule-sends, "A computer whose state is lost".
+#[test]
+fn work_that_had_begun_goes_on_where_the_state_is_lost() {
+    let world = landed();
+    world.flume_refuses("acme/api", true);
+    assert_eq!(sent(&tick(&world, FIRST_TICK)).len(), 2);
+    world.flume_refuses("acme/api", false);
+    has_not_begun(&world);
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(sent(&second), [target(2, "acme/api")], "{second}");
 }
 
 /// keeper-policy, "A version that no repository uses".
@@ -634,13 +701,8 @@ fn a_place_is_recorded_once_its_items_start_has_a_clone() {
     assert_eq!(ended.status.signal(), Some(9), "{ended:?}");
     world.set_settings(&settings(Some("acme/api")));
     let second = tick(&world, SECOND_TICK);
-    assert_eq!(
-        second["errors"],
-        json!([format!(
-            "{ITEM} in acme/api: this host has no clone of acme/api, read as \
-             <owner>/<name>; write a folder as ~/Code/web or /srv/web"
-        )])
-    );
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(second["passed_over"], json!([no_clone("acme/api")]));
     assert_eq!(second["sent"], json!([]));
     assert_eq!(sends(&world), []);
     assert_eq!(to_come(&world), (json!(THREE), json!(["acme/api"])));

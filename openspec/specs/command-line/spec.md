@@ -15,7 +15,7 @@ print `millpond: <why>` on standard error and exit 1 (64, 65).
 #### Scenario: A tick's answer
 
 - **WHEN** `millpond tick` runs
-- **THEN** it prints one JSON object naming the drive, the host, the time, the adapters it ran, the offers it took, the landings it wrote, the sends of Boom's it read, the policy, the items it closed and sent, the intents it proposed in Boom, and its errors
+- **THEN** it prints one JSON object naming the drive, the host, the time, the adapters it ran, the offers it took, the landings it wrote, the sends of Boom's it read, the policy, the items it closed and sent, the repositories it passed over, the intents it proposed in Boom, and its errors
 
 #### Scenario: A tick's sends read
 

@@ -280,11 +280,11 @@ fn taken(world: &World, now: &str) -> Value {
 }
 
 /// One act on another host commits one event and asks flume nothing, the
-/// next tick of the policy's host sends each update that waited, and no
-/// signal of the source `millpond` waits for a move (update-limit, "Taken
+/// ticks of the policy's host send each update that waited, as many in a day
+/// as the number, the rest the next day with no other act, and no signal of the source `millpond` waits for a move (update-limit, "Taken
 /// on another computer").
 #[test]
-fn one_act_starts_all_that_waits() {
+fn one_act_starts_all_that_waits_by_the_same_number() {
     let world = three_wait();
     let before = world.events().len();
     let waited = [
@@ -305,26 +305,40 @@ fn one_act_starts_all_that_waits() {
         LINE.replace("updates/waits/", "updates/taken/")
     );
     let tick = tick(&world, "2026-12-19T10:10:30Z");
-    assert_eq!(sent(&tick), waited);
-    assert_eq!(tick["waiting"], json!([]));
+    assert_eq!(sent(&tick), waited[..2]);
+    let later = json!([{"repository": "~/Code/web", "line": null, "updates": 0, "taken": 1}]);
+    assert_eq!(tick["waiting"], later);
+    let again = self::tick(&world, "2026-12-19T23:59:59Z");
+    assert_eq!((sent(&again).len(), &again["waiting"]), (0, &later));
+    let next = self::tick(&world, "2026-12-20T00:00:00Z");
+    assert_eq!(sent(&next), waited[2..]);
+    assert_eq!(next["waiting"], json!([]));
     assert_eq!(launches(&world), 5);
-    let status = world.json(&["status"], "2026-12-19T10:11:00Z", "");
+    let status = world.json(&["status"], "2026-12-20T00:01:00Z", "");
     assert_eq!(status["unmoved"].get("millpond"), None, "{status}");
 }
 
-/// Four updates are taken on the next day and a fifth closes after that:
-/// all five are sent, and the day's count is 1 (update-limit, "Taken the next
+/// Four updates are taken on the next day and a fifth closes after that: two
+/// of the four are sent that day beside the fifth, and the day's own count is
+/// 1; the other two are sent the day after (update-limit, "Taken the next
 /// day").
 #[test]
-fn what_a_person_takes_counts_for_nothing() {
+fn what_a_person_takes_counts_apart() {
     let world = three_wait();
     land(&world, "npm/vite", "8.0.0", None, "2026-12-20T09:00:00Z");
     assert_eq!(sent(&tick(&world, "2026-12-20T09:00:30Z")), [""; 0]);
     let act = taken(&world, "2026-12-20T09:01:00Z");
     assert_eq!(act["starts"].as_array().unwrap().len(), 4, "{act}");
     land(&world, "npm/astro", "6.0.0", None, "2026-12-20T09:02:00Z");
-    let tick = tick(&world, "2026-12-20T09:02:30Z");
-    assert_eq!(sent(&tick).len(), 5, "{tick}");
+    let day = tick(&world, "2026-12-20T09:02:30Z");
+    assert_eq!(sent(&day).len(), 3, "{day}");
+    assert_eq!(day["waiting"][0]["taken"], 2, "{day}");
+    let listed = world.json(&["updates", "--json"], "2026-12-20T09:03:00Z", "");
+    let of_web = &listed["repositories"][0];
+    assert_eq!(of_web["started_today"], 1, "{listed}");
+    assert_eq!(of_web["taken"].as_array().unwrap().len(), 2, "{listed}");
+    let after = tick(&world, "2026-12-21T00:00:30Z");
+    assert_eq!(sent(&after).len(), 2, "{after}");
     let listed = world.json(&["updates", "--json"], "2026-12-20T09:03:00Z", "");
     assert_eq!(
         listed,
@@ -348,11 +362,11 @@ fn a_second_line_opens_on_the_day_of_the_act() {
     taken(&world, "2026-12-19T10:10:00Z");
     land(&world, "npm/vite", "8.0.0", None, "2026-12-19T10:11:00Z");
     let tick = tick(&world, "2026-12-19T10:11:30Z");
-    assert_eq!(sent(&tick).len(), 3, "{tick}");
+    assert_eq!(sent(&tick).len(), 2, "{tick}");
     let second = "updates/waits/20261219T101130Z/web-bumps-20261219T101100Z";
     assert_eq!(
         tick["waiting"],
-        json!([{"repository": "~/Code/web", "line": second, "updates": 1}])
+        json!([{"repository": "~/Code/web", "line": second, "updates": 1, "taken": 1}])
     );
     let act = LINE.replace("updates/waits/", "updates/taken/");
     assert_eq!(own(&world), [LINE, &act, second]);

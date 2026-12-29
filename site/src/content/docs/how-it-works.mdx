@@ -572,23 +572,27 @@ version that no repository uses starts nothing. It waits in the inbox,
 unmoved.
 
 Each repository's place is a send of its own on the item, with its own
-landing. One repository that can't start, because flume refuses it or the
-host has no clone of it, holds up no other. The tick names it in its
-errors, and the next tick tries it again:
+landing. One repository that can't start, because flume refuses it, holds up
+no other. The tick names it in its errors, and the next tick tries it again.
+
+A repository with no copy on this computer is passed over. The tick says so
+once, and that is no error:
 
 ```json
-{"errors": ["acme-patches-20261224T101000Z in acme/docs: this host has no clone of acme/docs, read as <owner>/<name>; write a folder as ~/Code/web or /srv/web"]}
+{"passed_over": ["work in acme/docs is passed over: this host has no clone of acme/docs, read as <owner>/<name>; write a folder as ~/Code/web or /srv/web"]}
 ```
+
+Its work starts within an hour once a copy stands.
 
 A version read twice starts nothing the second time, and neither does a
 restart. Before a tick starts work of an item, it asks flume whether a
 place was made for it already. If it was, the tick records it and starts
 no other there.
 
-The first tick starts the work of every closed item that was never sent, one
-place in each repository, up to the day's number there. That holds for items
-that closed before your millpond could start this work too. `millpond items`
-lists them beforehand, so you can read what a tick is about to start:
+Work starts for versions that arrive after millpond began to start work on
+that computer, and after the rule had a `kind`. What lay in the inbox before
+stays there and starts nothing. `millpond items` lists each closed item, so
+you can read what a tick is about to start:
 
 ```json
 {"item": "acme-patches-20261224T101000Z", "closed_at": "2026-12-24T10:10:30Z", "sends": [], "offered_to": ["acme/web", "acme/api"], "owed": ["acme/web", "acme/api"]}
@@ -621,10 +625,10 @@ each version it matches. A repository takes at most 50 updates in a day
 that no person started. The day runs from midnight to midnight by UTC,
 so each computer of the drive counts the same day.
 
-An update is one start of a rule's work on a release, however many
-versions its item holds. A start that a person asked for counts for
-nothing. So does a launch that flume refused, and so does a rule's work
-on anything but a release. millpond counts from the drive's store, so a
+An update is one start of a rule's work on a release, or on anything else
+that an adapter brought, however many versions its item holds. A launch
+that flume refused counts for nothing, and so does a rule's work on a
+member's words. What a person takes has a count of its own. millpond counts from the drive's store, so a
 restart changes nothing, and each repository has a count of its own. A
 version that goes to three repositories is one update of each, and one of
 them that waits holds up no other.
@@ -636,7 +640,7 @@ line for all of them, however many wait:
 Updates of ~/Code/web wait for you
 
 ~/Code/web reached 50 updates on 2026-12-19 (UTC) that no person started. Each later one waits here until you take it.
-To start them all: millpond updates --drive d1 --take '~/Code/web'
+To start them, at most 50 a day: millpond updates --drive d1 --take '~/Code/web'
 To see them: millpond updates --drive d1
 To change the number: updates_a_day in the drive's settings
 ```
@@ -661,8 +665,9 @@ One act takes all of it, on any computer that keeps the drive:
 millpond updates --drive d1 --take '~/Code/web'
 ```
 
-The act starts nothing itself. The next tick on the policy's host sends
-each update that waited, and `taken` lists each one until then. The line
+The act starts nothing itself. The ticks on the policy's host send each
+update that waited, up to the same number in a day, and the rest on the days
+after without another act. `taken` lists each one until then. The line
 reads as answered in the Inbox, and the day's count decides again for
 the next update.
 

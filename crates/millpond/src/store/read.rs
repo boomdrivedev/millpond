@@ -204,6 +204,10 @@ pub struct Read {
     /// records it: weir's record of a send holds none.
     pub numbers: Numbers,
     pub settings: Option<Recorded>,
+    /// The text of each settings recorded, in the store's order.
+    pub recorded: Vec<String>,
+    /// The rule that joined each signal, and which of `recorded` stood then.
+    pub joined: BTreeMap<String, (String, usize)>,
     pub notes: Position,
     pub offers: Vec<Offered>,
     pub batches: Vec<Batch>,
@@ -414,6 +418,7 @@ fn lays(records: &Value, place: &str) -> bool {
 pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
     let mut laid = Laid::default();
     let mut settings = None;
+    let (mut recorded, mut joined) = (Vec::new(), BTreeMap::new());
     let mut notes = Position::default();
     let mut batches = Vec::new();
     for (seq, name, args) in acts {
@@ -421,6 +426,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
         let passed = |names: String, why: String| laid_passed(*seq, name, args, names, why);
         match class(name) {
             Class::Settings => {
+                recorded.push(text(args, "text"));
                 settings = Some(Recorded {
                     text: text(args, "text"),
                     host: text(args, "host"),
@@ -438,6 +444,9 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 if let Value::Object(join) = &args["join"] {
                     let item = join["window"].as_str().unwrap_or_default().to_string();
                     let signal = join["signal"].as_str().unwrap_or_default();
+                    if let Some(stood) = recorded.len().checked_sub(1) {
+                        joined.insert(signal.to_string(), (text(&args["join"], "rule"), stood));
+                    }
                     if laid.closed.contains(&item) {
                         leave.push(Place::Moves.path());
                         leave.push(item_path(&item));
@@ -591,6 +600,8 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
         inbox,
         numbers: laid.numbers,
         settings,
+        recorded,
+        joined,
         notes,
         offers: Vec::new(),
         batches,

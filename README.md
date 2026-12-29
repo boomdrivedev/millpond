@@ -102,10 +102,10 @@ left, is a whole number and one unit in quotes: `s`, `m`, `h`, `d` or
 
 A rule in the settings can start work for a new version. A rule that names
 no repository starts it once in each repository that uses the version, such
-as `acme/web` and `acme/api`. The first tick starts the work of every closed
-item that was never sent, one in each repository, up to the day's number
-there. `millpond items` lists them, with each repository where work is still
-to start under `owed`.
+as `acme/web` and `acme/api`, up to the day's number there. It starts work for
+versions that arrive after millpond began to on that computer. What lay in the
+inbox before stays where it is. `millpond items` lists each closed item, with
+each repository where work is still to start under `owed`.
 
 ## Releases
 

@@ -5,7 +5,7 @@
 //! places and whatever else asks whether an item is due read one answer, and
 //! a restart changes none of it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::Timestamp;
 use serde_json::Value;
@@ -17,6 +17,8 @@ use crate::items;
 use crate::send::{self, Place};
 use crate::settings::{ItemsGo, Keeper, Settings};
 use crate::store::read::Read;
+use crate::take::settings_of;
+use crate::updates;
 
 /// What is still to come of a closed item.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,6 +79,112 @@ fn offered(inbox: &InboxAt, outcome: &Outcome, item: &str) -> Vec<(String, Vec<S
         }
     }
     to
+}
+
+/// Which items hold news. A rule starts work for news that came after it
+/// took effect on this computer, and what lay in the inbox before stays
+/// where it is. An item is news where one of its captures is.
+#[derive(Clone, Debug, Default)]
+pub struct News {
+    /// The earliest take that is news, of each rule that names no repository.
+    /// An earlier millpond started nothing for such a rule and left its items
+    /// closed.
+    from: BTreeMap<String, Timestamp>,
+    /// Each signal that its rule joined while it named no place kind.
+    old: BTreeSet<String>,
+    /// Each item that a person's act named, which starts whatever its age.
+    taken: BTreeSet<String>,
+}
+
+impl News {
+    /// What is news in `read` for the rules of `keeper` on a host that began
+    /// to start the drive's work at `began`, or has not begun. Where an item
+    /// of a rule has a send or opened a line, the rule was in effect at that
+    /// item's news, so another computer, or this one with its state lost,
+    /// goes on from there.
+    fn of(read: &Read, keeper: &Keeper, began: Option<Timestamp>) -> News {
+        let inbox = &read.inbox;
+        let mut from = BTreeMap::new();
+        for rule in keeper.policy.rules() {
+            if let Outcome::Launch {
+                repository: None, ..
+            } = &rule.outcome
+            {
+                from.insert(rule.name.clone(), began.unwrap_or(Timestamp::MAX));
+            }
+        }
+        let opened = updates::openers(inbox);
+        for item in items::names(inbox) {
+            let Some(at) = inbox.item(&item) else {
+                continue;
+            };
+            let Some(from) = at.item.rule.as_ref().and_then(|rule| from.get_mut(rule)) else {
+                continue;
+            };
+            if at.is_sent() || opened.contains(&item) {
+                let newest = inbox.item_signals(&item).into_iter();
+                if let Some(newest) = newest.filter_map(|id| taken_at(inbox, id)).max() {
+                    *from = newest.min(*from);
+                }
+            }
+        }
+        let mut launched: BTreeMap<usize, Option<BTreeSet<String>>> = BTreeMap::new();
+        let mut old = BTreeSet::new();
+        for (signal, (rule, stood)) in &read.joined {
+            let launched = launched
+                .entry(*stood)
+                .or_insert_with(|| launching(&read.recorded[*stood]));
+            if launched.as_ref().is_some_and(|rules| !rules.contains(rule)) {
+                old.insert(signal.clone());
+            }
+        }
+        News {
+            from,
+            old,
+            taken: updates::named(inbox),
+        }
+    }
+
+    /// Whether `item` of the rule `rule` holds news.
+    fn holds(&self, inbox: &InboxAt, rule: &str, item: &str) -> bool {
+        self.taken.contains(item)
+            || inbox.item_signals(item).into_iter().any(|id| {
+                !self.old.contains(&id.to_string())
+                    && self
+                        .from
+                        .get(rule)
+                        .is_none_or(|from| taken_at(inbox, id).is_some_and(|at| at >= *from))
+            })
+    }
+}
+
+/// When the capture of the signal `id` was taken.
+fn taken_at(inbox: &InboxAt, id: &SignalId) -> Option<Timestamp> {
+    inbox.capture(&id.key)?.taken_at.parse().ok()
+}
+
+/// The rules of the settings `text` that name a place kind, none where the
+/// text is refused.
+fn launching(text: &str) -> Option<BTreeSet<String>> {
+    let keeper = Settings::read(Some(text)).ok()?.keeper.ok()?;
+    let rules = keeper.policy.rules().iter();
+    Some(
+        rules
+            .filter(|rule| matches!(rule.outcome, Outcome::Launch { .. }))
+            .map(|rule| rule.name.clone())
+            .collect(),
+    )
+}
+
+/// The settings that `read` holds, as they stand on a host that began to
+/// start the drive's work at `began` ([`crate::state::began`]): its rules
+/// start work for news alone.
+pub fn settings_here(read: &Read, began: Option<Timestamp>) -> Result<Settings, String> {
+    let mut settings = settings_of(read)?;
+    if let Ok(keeper) = &mut settings.keeper {
+        keeper.news = News::of(read, keeper, began);
+    }
+    Ok(settings)
 }
 
 /// One place to start: the work of one item in one repository. It has no
@@ -177,8 +285,9 @@ pub fn unrecorded(read: &Read, item: &str, found: &[Place]) -> Vec<(i64, Place)>
 }
 
 /// The places that the item `item` still has to start, in the order of their
-/// repositories: none where it is open, has no brief, is a person's turn, or
-/// its rule is gone or has no number for its level.
+/// repositories: none where it is open, has no brief, is a person's turn,
+/// holds no news ([`News`]), or its rule is gone or has no number for its
+/// level.
 ///
 /// A rule that names its repository starts one place, on every signal, where
 /// the item holds no send. A rule that names none starts one in each
@@ -221,6 +330,9 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
     at.item.closed_at.as_ref()?;
     let whole = at.brief.as_ref()?;
     let rule = keeper.rule(at.item.rule.as_deref()?)?;
+    if !keeper.news.holds(inbox, &rule.name, item) {
+        return None;
+    }
     let Outcome::Launch { kind, repository } = &rule.outcome else {
         return None;
     };

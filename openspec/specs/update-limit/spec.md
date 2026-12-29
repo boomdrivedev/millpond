@@ -11,7 +11,7 @@ and the one act by which a person starts what waits
 ### Requirement: A repository takes a set number of updates in a day
 
 An update is an item that a rule sends to a place in a repository and that
-holds a signal of a capture whose source is `release`. The tick SHALL send
+holds news, whether its rule names a repository or none. The tick SHALL send
 no update of a repository that has had as many starts that day as the
 settings' `updates_a_day` says. It SHALL hold no other item, and no update
 of another repository, for that. It SHALL take closed items in the order
@@ -26,6 +26,22 @@ that they closed, and those of one time by name.
 
 - **WHEN** 49 updates of `~/Code/web` were sent on 2026-12-19, and one tick closes five more
 - **THEN** it sends one, four wait, and one line opens
+
+#### Scenario: A rule that names no repository
+
+- **WHEN** `updates_a_day` is 1, a rule with no repository started work in `acme/web` that day, and a version offered to `acme/web` and `acme/api` closes
+- **THEN** the tick starts it in `acme/api` alone, and it waits in `acme/web`
+
+### Requirement: News is a release or what a source brought
+
+A capture SHALL be news where its source is `release`, or where a run of an
+adapter brought it, whatever its source. A member's words SHALL be none, since
+a person started them.
+
+#### Scenario: News that is no version
+
+- **WHEN** `updates_a_day` is 0, and a rule's item closes that holds a capture of the source `feed` that a run brought
+- **THEN** the tick holds it on the repository's line
 
 #### Scenario: A rule's work on something else
 
@@ -47,7 +63,7 @@ that waits SHALL hold up no other.
 
 The starts of a repository in a day SHALL be the sends of its updates that the
 drive's store records with a time on that day by UTC, save each that a person
-took. No count SHALL be kept anywhere else. A landing, a failed launch and an
+took, which has a count of its own. No count SHALL be kept anywhere else. A landing, a failed launch and an
 event that the read passes over SHALL count for nothing. A launch that flume
 made and whose send the store refuses SHALL count for the rest of its tick.
 
@@ -128,7 +144,7 @@ whole name as one word, on one line that holds no control character.
 #### Scenario: The words of a line
 
 - **WHEN** the drive `d1`'s `updates_a_day` is 50 and the fifty-first update of `~/Code/web` on 2026-12-19 is held
-- **THEN** the line's words are `~/Code/web reached 50 updates on 2026-12-19 (UTC) that no person started. Each later one waits here until you take it.` and then `To start them all: millpond updates --drive d1 --take '~/Code/web'`, `To see them: millpond updates --drive d1` and `To change the number: updates_a_day in the drive's settings`, each on its line
+- **THEN** the line's words are `~/Code/web reached 50 updates on 2026-12-19 (UTC) that no person started. Each later one waits here until you take it.` and then `To start them, at most 50 a day: millpond updates --drive d1 --take '~/Code/web'`, `To see them: millpond updates --drive d1` and `To change the number: updates_a_day in the drive's settings`, each on its line
 
 #### Scenario: A drive that lets none start by itself
 
@@ -154,7 +170,7 @@ line is taken, the count of the day SHALL decide again.
 #### Scenario: Taken the next day
 
 - **WHEN** a person takes those four on 2026-12-20, and a fifth closes after that
-- **THEN** the tick sends all five, and the day's count of `~/Code/web` is 1
+- **THEN** the tick sends all five, and the day's count of `~/Code/web` is 1, where the number is 4 or more
 
 #### Scenario: More on the day of the act
 
@@ -166,14 +182,14 @@ line is taken, the count of the day SHALL decide again.
 `millpond updates --take <repository>` SHALL take one capture that names
 each update of the repository that waits then, and in the same event answer
 the line's signal and its own. It SHALL work on any host that keeps the
-drive, and SHALL launch nothing itself: the next tick on the policy's host
-SHALL send each update named. Those sends SHALL count for nothing. An act
-SHALL free an update only while its rule sends to the act's repository.
+drive, and SHALL launch nothing itself: the ticks on the policy's host SHALL
+send each update named. An act SHALL free an update only while its rule sends
+to the act's repository.
 
 #### Scenario: Taken on another computer
 
 - **WHEN** three updates of `~/Code/web` wait, `millpond updates --take '~/Code/web'` runs on `vega`, and then the policy's host `deneb` ticks
-- **THEN** `vega` commits one `v1.CaptureTaken` and asks flume nothing, `deneb` sends the three, and no signal of the source `millpond` is unmoved
+- **THEN** `vega` commits one `v1.CaptureTaken` and asks flume nothing, `deneb` sends the three by the day's number, and no signal of the source `millpond` is unmoved
 
 #### Scenario: Taken twice
 
@@ -199,6 +215,19 @@ SHALL free an update only while its rule sends to the act's repository.
 
 - **WHEN** an act names an update, and its rule is removed before the next tick and later recorded again
 - **THEN** the update stays in the inbox with no send while the rule is gone, and the first tick after its return sends it, uncounted
+
+### Requirement: What a person takes starts by the same number
+
+The ticks SHALL send as many taken updates of a repository in a day as
+`updates_a_day` says, or 50 where it is 0, in the order that they closed, and the
+rest on the days after, with no other act. They SHALL be counted apart from the
+updates that start by themselves. One that answers an advisory SHALL not wait.
+The tick's `waiting` SHALL give how many start on a later day as `taken`.
+
+#### Scenario: More taken than the number
+
+- **WHEN** `updates_a_day` is 2, and a person takes three updates of `~/Code/web` on 2026-12-19
+- **THEN** the next tick sends two, no later tick of that day sends the third, and the first tick of 2026-12-20 sends it
 
 ### Requirement: An act stands beside a sort that moved the line
 

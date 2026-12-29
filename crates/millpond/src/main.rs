@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use jiff::Timestamp;
-use serde_json::{json, Value};
+use serde_json::Value;
 use weir_capture::CameIn;
 
 use millpond::host::{HostConfig, Inbox};
@@ -278,14 +278,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             let report = if let Some(path) = declaration {
                 let declared = run::declared(&path, None)?
                     .ok_or_else(|| format!("{} declares no adapter", path.display()))?;
-                let settings = taker.settings()?;
-                run::run(
-                    &taker,
-                    &declared,
-                    &json!({}),
-                    host.secrets.as_deref(),
-                    settings.lock_stale,
-                )?
+                run::by_hand(&taker, &host, &taker.settings()?, &declared)?
             } else if import {
                 taker.import(&stdin_lines()?)?
             } else {

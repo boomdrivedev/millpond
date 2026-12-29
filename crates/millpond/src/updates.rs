@@ -52,13 +52,6 @@ const MILLPOND: &str = "millpond";
 /// The source of each capture of a version.
 const RELEASE: &str = "release";
 
-/// The fact by which a release states the advisories that it answers.
-const ADVISORIES: &str = "advisories";
-
-/// The words that headwater states in [`ADVISORIES`] in place of an
-/// advisory's name. Its default rules read the same four as no advisory.
-const NO_ADVISORY: [&str; 4] = ["none", "unread", "known to no lookup", "pin unknown"];
-
 /// The fact by which an act names each update that it starts.
 const STARTS: &str = "starts";
 
@@ -73,6 +66,26 @@ fn released_a_day(number: u64) -> u64 {
         0 => UPDATES_A_DAY,
         number => number,
     }
+}
+
+/// How much of a text that names no advisory a tick's answer shows.
+const SHOWN: usize = 60;
+
+/// What a tick says of each text that `start` states as an advisory and that
+/// is none, so a person can see why the update goes by the number.
+pub fn unknown_advisories(start: &Start) -> Vec<String> {
+    let unknown = start.advisories.unknown.iter();
+    unknown
+        .map(|text| {
+            let cut: String = text.chars().take(SHOWN).collect();
+            format!(
+                "`{}` of {} is passed over: it is no advisory's name, such as \
+                 GHSA-35jh-r3h4-6jhm or CVE-2021-23337, so the day's number decides",
+                shown(&cut),
+                start.item
+            )
+        })
+        .collect()
 }
 
 /// The item of each line of `inbox`, which waited first on it.
@@ -147,7 +160,7 @@ fn news<'a, 's>(
 }
 
 /// The values that `capture` states of the fact `fact`, each as text.
-fn stated(capture: &Capture, fact: &str) -> Vec<String> {
+pub(crate) fn stated(capture: &Capture, fact: &str) -> Vec<String> {
     capture
         .facts
         .get(fact)
@@ -168,19 +181,6 @@ fn stated(capture: &Capture, fact: &str) -> Vec<String> {
 pub struct Version {
     pub identity: Option<String>,
     pub version: Option<String>,
-}
-
-/// Each advisory that `releases` name, each once.
-fn advisories(releases: &[&Capture]) -> Vec<String> {
-    let mut named: Vec<String> = Vec::new();
-    for capture in releases {
-        for advisory in stated(capture, ADVISORIES) {
-            if !NO_ADVISORY.contains(&advisory.as_str()) && !named.contains(&advisory) {
-                named.push(advisory);
-            }
-        }
-    }
-    named
 }
 
 /// The versions that `start` brings to its repository.
@@ -360,7 +360,8 @@ pub enum Judged {
 /// 2. an act of its repository named it: it starts, uncounted, or, once as
 ///    many of those started that day as start in one, on a later day, unless
 ///    it answers an advisory;
-/// 3. it answers an advisory: it starts, counted, saying so where 4 or 5
+/// 3. it answers an advisory, by the word of an adapter that the settings
+///    trust for it ([`crate::advisories`]): it starts, counted, saying so where 4 or 5
 ///    would have held it;
 /// 4. its repository's line is open: it waits on that line, whatever the
 ///    day, so no day begins with a burst;
@@ -378,13 +379,12 @@ pub fn judge(
         said: None,
     };
     let folder = expand(&start.repository);
-    let news = news(inbox, &start.signals);
-    if news.is_empty() {
+    if news(inbox, &start.signals).is_empty() {
         return starts(false);
     }
     if standing.is_taken(&folder, &start.item) {
         let held = standing.released(&folder, now) >= released_a_day(number);
-        if held && advisories(&news).is_empty() {
+        if held && start.advisories.answered.is_empty() {
             return Judged::Later;
         }
         return starts(false);
@@ -394,7 +394,7 @@ pub fn judge(
     if !reached && line.is_none() {
         return starts(true);
     }
-    let advisories = advisories(&news);
+    let advisories = &start.advisories.answered;
     if advisories.is_empty() {
         return Judged::Wait {
             line: line.map(|line| line.key.clone()),
@@ -813,9 +813,19 @@ mod tests {
 
     /// The rules `web-bumps` and `api-bumps`, each of one repository and
     /// with no window, over the releases whose identity names `web` or
-    /// `api`, and `asks`, over the palette's words.
+    /// `api`, and `asks`, over the palette's words; with the adapter
+    /// `headwater` on deneb, trusted for advisories, and `feeds`, not.
     const RULES: &str = r#"[policy]
 host = "deneb"
+
+[adapters.headwater]
+host = "deneb"
+schedule = "0 * * * *"
+advisories = true
+
+[adapters.feeds]
+host = "deneb"
+schedule = "0 * * * *"
 
 [priorities]
 normal = 20
@@ -889,6 +899,15 @@ priority = "normal"
         let item = format!("{rule}-{}", at(when).strftime("%Y%m%dT%H%M%SZ"));
         let close = host.close(&item, rule, when);
         (item, vec![take, close])
+    }
+
+    /// Takes `line` at `when` on `host` by a run of `adapter`, closes the
+    /// item of `web-bumps` that it makes, and gives the item.
+    fn closed_run(host: &mut Host, adapter: &str, line: &str, when: &str) -> String {
+        host.run_line(adapter, line, Some(RULES), when);
+        let item = format!("web-bumps-{}", at(when).strftime("%Y%m%dT%H%M%SZ"));
+        host.close(&item, "web-bumps", when);
+        item
     }
 
     /// Sends `item` to the repository `repository` at `when` on `host`.
@@ -1129,7 +1148,7 @@ priority = "normal"
             .map(|(n, advisories)| {
                 let line = release(&format!("web-{n}"), "1.0.0", advisories);
                 let at = after("2026-12-19T09:00:00Z", n as i64);
-                closed(&mut deneb, "web-bumps", &line, &at).0
+                closed_run(&mut deneb, "headwater", &line, &at)
             })
             .collect();
         let key = opened(&mut deneb, &items[0]);
@@ -1182,7 +1201,7 @@ priority = "normal"
         let mut deneb = Host::new("deneb");
         let when = "2026-12-19T10:00:00Z";
         let line = release("web-1", "1.0.0", Some(json!(["GHSA-35jh-r3h4-6jhm"])));
-        let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
+        let item = closed_run(&mut deneb, "headwater", &line, when);
         assert_eq!(judged(&deneb.head(), &item, 50, when), COUNTED);
         let said = |said: &str| Judged::Start {
             counted: true,
@@ -1207,17 +1226,114 @@ priority = "normal"
     #[test]
     fn each_word_for_no_advisory_waits() {
         let mut deneb = Host::new("deneb");
-        let words = NO_ADVISORY.iter().map(|word| Some(json!(word)));
+        let words = crate::advisories::NO_ADVISORY
+            .iter()
+            .map(|word| Some(json!(word)));
         for (n, advisories) in words.chain([None]).enumerate() {
             let when = after("2026-12-19T10:00:00Z", n as i64);
             let line = release(&format!("web-{n}"), "1.0.0", advisories.clone());
-            let (item, _) = closed(&mut deneb, "web-bumps", &line, &when);
+            let item = closed_run(&mut deneb, "headwater", &line, &when);
             assert_eq!(
                 judged(&deneb.head(), &item, 0, &when),
                 Judged::Wait { line: None },
                 "{advisories:?}"
             );
+            assert!(said_unknown(&deneb, &keeper()).is_empty());
         }
+    }
+
+    /// What a tick says of each text of `host`'s starts that names no
+    /// advisory.
+    fn said_unknown(host: &Host, keeper: &Keeper) -> Vec<String> {
+        let owed = starts::all_owed(&host.head(), keeper);
+        owed.iter().flat_map(unknown_advisories).collect()
+    }
+
+    /// A text of a trusted adapter that has no advisory's form counts as
+    /// none, and is said, cut and on one line (update-limit, "A word that
+    /// names no advisory").
+    #[test]
+    fn a_word_that_names_no_advisory_waits_and_is_said() {
+        let long = format!("a\n{}", "b".repeat(200));
+        for (word, shown) in [
+            ("no", "`no`".to_string()),
+            ("CVE-2021", "`CVE-2021`".to_string()),
+            (long.as_str(), format!("`$'a\\x0a{}'`", "b".repeat(58))),
+        ] {
+            let mut deneb = Host::new("deneb");
+            let when = "2026-12-19T10:00:00Z";
+            let line = release("web-1", "1.0.0", Some(json!([word])));
+            let item = closed_run(&mut deneb, "headwater", &line, when);
+            assert_eq!(
+                judged(&deneb.head(), &item, 0, when),
+                Judged::Wait { line: None }
+            );
+            let said = said_unknown(&deneb, &keeper());
+            assert_eq!(said.len(), 1, "{said:?}");
+            let begins = format!("{shown} of {item} is passed over: it is no advisory's name");
+            assert!(said[0].starts_with(&begins), "{said:?}");
+        }
+    }
+
+    /// An advisory counts only by a run of an adapter that the settings trust,
+    /// on the host that they name for it: not by the intake, by an adapter
+    /// that they name and don't trust, by one that they don't name, or by a
+    /// run of the trusted name on another computer (update-limit, "Who may
+    /// say it").
+    #[test]
+    fn only_a_trusted_adapters_word_passes_the_number() {
+        let when = "2026-12-19T10:00:00Z";
+        let advisory = Some(json!(["GHSA-35jh-r3h4-6jhm"]));
+        let line = release("web-1", "1.0.0", advisory);
+        let starts = |host: &Host, item: &str| {
+            assert!(said_unknown(host, &keeper()).is_empty());
+            matches!(judged(&host.head(), item, 0, when), Judged::Start { .. })
+        };
+        for (host, adapter, passes) in [
+            ("deneb", "headwater", true),
+            ("deneb", "feeds", false),
+            ("deneb", "elsewhere", false),
+            ("vega", "headwater", false),
+        ] {
+            let mut host = Host::new(host);
+            let item = closed_run(&mut host, adapter, &line, when);
+            assert_eq!(starts(&host, &item), passes, "{adapter} on {}", host.name);
+        }
+        let mut deneb = Host::new("deneb");
+        let (item, _) = closed(&mut deneb, "web-bumps", &line, when);
+        assert!(!starts(&deneb, &item), "the intake");
+    }
+
+    /// Trust that a person gives later says nothing of what came before, and
+    /// trust that they take away ends at once (update-limit, "Trust given
+    /// later").
+    #[test]
+    fn trust_counts_from_when_it_is_given_until_it_is_taken() {
+        let trusting = RULES.to_string();
+        let without = RULES.replacen("advisories = true\n", "", 1);
+        let set = |text: &str| {
+            let args = json!({"text": text, "host": "deneb", "at": "2026-12-19T09:00:00Z"});
+            ("v1.SettingsSet".to_string(), args)
+        };
+        let answered = |host: &Host| -> Vec<bool> {
+            let settings = starts::settings_here(&host.read(), None).unwrap();
+            let owed = starts::all_owed(&host.head(), &settings.keeper.unwrap());
+            owed.iter()
+                .map(|start| !start.advisories.answered.is_empty())
+                .collect()
+        };
+        let advisory = || Some(json!(["CVE-2021-23337"]));
+        let mut deneb = Host::new("deneb");
+        deneb.sees(&set(&without));
+        let line = release("web-1", "1.0.0", advisory());
+        closed_run(&mut deneb, "headwater", &line, "2026-12-19T10:00:00Z");
+        deneb.sees(&set(&trusting));
+        assert_eq!(answered(&deneb), [false]);
+        let line = release("web-2", "1.0.0", advisory());
+        closed_run(&mut deneb, "headwater", &line, "2026-12-19T10:01:00Z");
+        assert_eq!(answered(&deneb), [false, true]);
+        deneb.sees(&set(&without));
+        assert_eq!(answered(&deneb), [false, false]);
     }
 
     /// At 0 the first update of a day waits.
@@ -1625,13 +1741,10 @@ priority = "normal"
         let mut deneb = Host::new("deneb");
         let when = "2026-12-19T10:00:00Z";
         let advisories = Some(json!(["GHSA-35jh-r3h4-6jhm"]));
-        deneb.take_line(
-            &release("web-1", "1.0.0", Some(json!("none"))),
-            Some(RULES),
-            when,
-        );
+        let first = release("web-1", "1.0.0", Some(json!("none")));
+        deneb.run_line("headwater", &first, Some(RULES), when);
         let second = release("web-2", "1.0.0", advisories);
-        deneb.take_line(&second, Some(RULES), "2026-12-19T10:00:05Z");
+        deneb.run_line("headwater", &second, Some(RULES), "2026-12-19T10:00:05Z");
         let item = "web-bumps-20261219T100000Z";
         deneb.close(item, "web-bumps", "2026-12-19T10:00:10Z");
         let inbox = deneb.head();

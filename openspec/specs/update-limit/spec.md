@@ -243,25 +243,66 @@ rest of the act (`no-event-in-a-stores-log-stops-the-stores-tables`).
 ### Requirement: A version that answers an advisory does not wait
 
 The tick SHALL send, whatever the count and whatever line is open, an update
-that holds a signal whose capture's fact `advisories` names an advisory: it is
-stated and is none of `none`, `unread`, `known to no lookup` and `pin unknown`.
-Where it would have waited, its entry in the tick's `sent` SHALL say so and name
-each advisory. Its send SHALL count as any other that no person started.
+that holds a signal whose capture a trusted adapter brought and whose fact
+`advisories` names an advisory. Where it would have waited, its entry in the
+tick's `sent` SHALL say so and name each advisory. Its send SHALL count as any
+other that no person started.
 
 #### Scenario: Past the number
 
-- **WHEN** the number of the day is reached, and an update closes whose capture states the advisories `["GHSA-35jh-r3h4-6jhm"]`
+- **WHEN** the number of the day is reached, and an update closes whose capture a trusted adapter brought, stating the advisories `["GHSA-35jh-r3h4-6jhm"]`
 - **THEN** the tick sends it, and its entry's `said` is `started past the day's number: it answers GHSA-35jh-r3h4-6jhm`
 
 #### Scenario: One release of two
 
-- **WHEN** the number is reached, and an update closes that holds two releases, one stating `none` and one `["GHSA-35jh-r3h4-6jhm"]`
+- **WHEN** the number is reached, and an update closes that holds two releases of a trusted adapter, one stating `none` and one `["GHSA-35jh-r3h4-6jhm"]`
 - **THEN** the tick sends it, and its entry's `said` names `GHSA-35jh-r3h4-6jhm`
 
 #### Scenario: Nothing said of advisories
 
 - **WHEN** the number is reached, and three updates close whose captures state no `advisories`, `none` and `unread`
 - **THEN** each of the three waits
+
+### Requirement: Only a trusted adapter says that a version answers an advisory
+
+A capture's word for an advisory SHALL count only where a run of an adapter
+brought it whose own table of the drive's settings holds `advisories = true`,
+on the host that the table names, and where the settings trusted that adapter
+too when the capture's rule joined it. What a command, a member or an import
+handed in SHALL not count, and neither SHALL a run of an adapter that the
+settings do not name or do not trust, whatever computer wrote it. Such an update
+SHALL go by the day's number. `millpond land --run` SHALL refuse a declaration
+that has the name of a trusted adapter, and take nothing.
+
+#### Scenario: Who may say it
+
+- **WHEN** the number is reached, the settings trust `headwater` on `deneb`, and one version that states `["GHSA-35jh-r3h4-6jhm"]` comes by the intake, by a run of `feeds`, which the settings name and do not trust, by a run of `elsewhere`, which they do not name, or by a run of `headwater` on `vega`
+- **THEN** its update waits in each case, and starts where a run of `headwater` on `deneb` brought it
+
+#### Scenario: A command's word
+
+- **WHEN** a person runs `millpond land --run` with a declaration of the name `headwater`, which the settings trust
+- **THEN** it exits 1, saying that `millpond run headwater` alone runs it, and the store holds no new event
+
+#### Scenario: Trust given later
+
+- **WHEN** a run of `headwater` brings a version that states `["CVE-2021-23337"]`, and the settings then trust `headwater`
+- **THEN** that update goes by the day's number, and the next version that a run of `headwater` brings with an advisory does not wait
+
+### Requirement: An advisory is named in a form that a database uses
+
+A text SHALL name an advisory only where it is, whole and in these letters,
+`GHSA-` and three groups of four of GitHub's letters, or `<database>-<year>-<number>`
+of the database `CVE`, `GO`, `GSD`, `HSEC`, `MAL`, `OSV`, `PYSEC`, `RSEC` or
+`RUSTSEC`. Any other text SHALL count as none. Where a trusted adapter states
+one that is none of `none`, `unread`, `known to no lookup` and `pin unknown`,
+the tick that closes its item SHALL say so under `passed_over`, and no later
+tick.
+
+#### Scenario: A word that names no advisory
+
+- **WHEN** the number is reached, and an update closes that a trusted adapter brought with the advisories `["no"]`
+- **THEN** it waits, that tick's `passed_over` says that `no` is no advisory's name, and the next tick's says nothing
 
 ### Requirement: The updates of a drive are listed
 

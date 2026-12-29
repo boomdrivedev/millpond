@@ -232,8 +232,14 @@ pub fn taken_on(host: &str, name: &str, version: &str, policy: Option<&str>, at:
 /// What weir's take hands over of `line`, taken by the intake on `host` at
 /// `at`, with the policy `policy` where one is given.
 pub fn taken_of(host: &str, line: &str, policy: Option<&str>, at: &str) -> Taken {
+    taken_by(host, line, policy, at, CameIn::Intake)
+}
+
+/// What weir's take hands over of `line`, which came by `came_in`, taken on
+/// `host` at `at`, with the policy `policy` where one is given.
+pub fn taken_by(host: &str, line: &str, policy: Option<&str>, at: &str, came_in: CameIn) -> Taken {
     let at = OffsetDateTime::parse(at, &Rfc3339).unwrap();
-    let mut how = Take::new(host, at, 8192, CameIn::Intake).unwrap();
+    let mut how = Take::new(host, at, 8192, came_in).unwrap();
     if let Some(text) = policy {
         how = how.with_policy(
             Policy::read(text).unwrap(),
@@ -379,10 +385,27 @@ impl Host {
 
     /// The capture `line` offers taken here at `at`.
     pub fn take_line(&mut self, line: &str, policy: Option<&str>, at: &str) -> (String, Value) {
-        let taken = taken_of(self.name, line, policy, at);
-        let taken_at = taken.capture.taken_at.clone();
-        self.act(&taken_at, act(&taken), |head| {
-            crate::take::write_of(head, &taken)
+        self.takes(&taken_of(self.name, line, policy, at), None)
+    }
+
+    /// The capture `line` that a run of the adapter `adapter` offers here at
+    /// `at`.
+    pub fn run_line(
+        &mut self,
+        adapter: &str,
+        line: &str,
+        policy: Option<&str>,
+        at: &str,
+    ) -> (String, Value) {
+        let came_in = CameIn::Run(adapter.into());
+        let taken = taken_by(self.name, line, policy, at, came_in);
+        self.takes(&taken, Some(adapter.into()))
+    }
+
+    fn takes(&mut self, taken: &Taken, adapter: Option<String>) -> (String, Value) {
+        let act = crate::take::act(taken, adapter);
+        self.act(&taken.capture.taken_at, act, |head| {
+            crate::take::write_of(head, taken)
         })
     }
 

@@ -43,11 +43,11 @@ priority = "normal"
     world
 }
 
-/// Lands the release of `package`, `<type>/<name>`, at `version`, at `now`,
-/// stating the advisory `advisory` where there is one, and else `none`.
-fn land(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
+/// The release of `package`, `<type>/<name>`, at `version`, at `now`, stating
+/// the advisory `advisory` where there is one, and else `none`.
+fn release(package: &str, version: &str, advisory: Option<&str>, now: &str) -> String {
     let advisories = advisory.map_or(json!("none"), |advisory| json!([advisory]));
-    let line = json!({"capture": {
+    json!({"capture": {
         "key": format!("release/{package}/{version}"),
         "source": "release",
         "event_at": now,
@@ -66,8 +66,48 @@ fn land(world: &World, package: &str, version: &str, advisory: Option<&str>, now
             "version": version,
             "advisories": advisories,
         },
-    }});
-    let report = world.json(&["land"], now, &line.to_string());
+    }})
+    .to_string()
+}
+
+/// Lands the [`release`] of these.
+fn land(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
+    let line = release(package, version, advisory, now);
+    let report = world.json(&["land"], now, &line);
+    assert_eq!(report["taken"].as_array().unwrap().len(), 1, "{report}");
+}
+
+/// A [`world`] whose settings name the adapter `headwater` on this host, due
+/// at a new year alone once it ran, and trust it for advisories. It offers
+/// what [`offers`] wrote.
+fn trusting(number: u64) -> World {
+    let world = world(number);
+    let script = world.script(
+        "adapters/headwater.sh",
+        "#!/bin/sh\ncat offered\necho '{\"done\": {\"listed\": 1, \"failed\": []}}'\n",
+    );
+    std::fs::write(world.path("adapters/offered"), "").unwrap();
+    std::fs::write(
+        world.path("adapters/adapter.toml"),
+        format!(
+            "[adapter.headwater]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = []\n",
+            script.display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(world.path("adapters/config.schema.json"), "{}\n").unwrap();
+    let settings = std::fs::read_to_string(world.path("settings.toml")).unwrap();
+    world.set_settings(&format!(
+        "{settings}\n[adapters.headwater]\nhost = \"{HOST}\"\nschedule = \"0 0 1 1 *\"\nadvisories = true\n"
+    ));
+    world
+}
+
+/// Has `headwater` offer the [`release`] of these, and runs it.
+fn offers(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
+    let line = release(package, version, advisory, now);
+    std::fs::write(world.path("adapters/offered"), format!("{line}\n")).unwrap();
+    let report = world.json(&["run", "headwater"], now, "");
     assert_eq!(report["taken"].as_array().unwrap().len(), 1, "{report}");
 }
 
@@ -229,9 +269,9 @@ fn the_next_day_starts_nothing_that_waits() {
 /// (update-limit, "Past the number").
 #[test]
 fn an_advisory_does_not_wait_and_the_tick_says_so() {
-    let world = world(1);
+    let world = trusting(1);
     let advisory = Some("GHSA-35jh-r3h4-6jhm");
-    land(
+    offers(
         &world,
         "npm/react",
         "19.2.4",
@@ -241,7 +281,7 @@ fn an_advisory_does_not_wait_and_the_tick_says_so() {
     let first = tick(&world, "2026-12-19T10:00:30Z");
     assert_eq!(sent(&first), ["web-bumps-20261219T100000Z"]);
     assert_eq!(first["sent"][0].get("said"), None, "{first}");
-    land(
+    offers(
         &world,
         "npm/lodash",
         "4.17.21",
@@ -256,6 +296,59 @@ fn an_advisory_does_not_wait_and_the_tick_says_so() {
     );
     assert_eq!(past["waiting"], json!([]));
     assert_eq!(own(&world), [""; 0]);
+}
+
+/// No command that a person or a program runs says that a version is a
+/// security fix: the intake's word goes by the number, and a declaration that
+/// takes the trusted adapter's name is refused. A text of that adapter that
+/// names no advisory goes by the number too, and one tick says so
+/// (update-limit, "A command's word", "A word that names no advisory").
+#[test]
+fn a_commands_word_for_an_advisory_waits() {
+    let world = trusting(0);
+    let advisory = Some("GHSA-35jh-r3h4-6jhm");
+    land(
+        &world,
+        "npm/react",
+        "19.2.4",
+        advisory,
+        "2026-12-19T10:00:00Z",
+    );
+    let landed = tick(&world, "2026-12-19T10:00:30Z");
+    assert_eq!(sent(&landed), [""; 0], "{landed}");
+    assert_eq!(landed["passed_over"], json!([]), "{landed}");
+
+    let events = world.events();
+    let declared = world.path("adapters/adapter.toml");
+    let by_hand = world.millpond(
+        &["land", "--run", declared.to_str().unwrap()],
+        "2026-12-19T10:01:00Z",
+        "",
+    );
+    assert_eq!(by_hand.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&by_hand.stderr);
+    assert!(said.contains("`millpond run headwater` alone"), "{said}");
+    assert_eq!(world.events(), events);
+
+    offers(
+        &world,
+        "npm/vue",
+        "3.6.1",
+        Some("no"),
+        "2026-12-19T10:02:00Z",
+    );
+    let no = tick(&world, "2026-12-19T10:02:30Z");
+    assert_eq!(sent(&no), [""; 0], "{no}");
+    let said = no["passed_over"].as_array().unwrap();
+    assert_eq!(said.len(), 1, "{no}");
+    let begins = "`no` of web-bumps-20261219T100200Z is passed over";
+    assert!(said[0].as_str().unwrap().starts_with(begins), "{no}");
+    let again = tick(&world, "2026-12-19T10:03:30Z");
+    assert_eq!(again["passed_over"], json!([]), "{again}");
+
+    offers(&world, "npm/zod", "4.2.0", advisory, "2026-12-19T10:04:00Z");
+    let fix = tick(&world, "2026-12-19T10:04:30Z");
+    assert_eq!(sent(&fix), ["web-bumps-20261219T100400Z"], "{fix}");
 }
 
 /// Takes what waits of `repository` at `now` on the host `vega`, whose

@@ -15,6 +15,7 @@
 //! capture contract, the records and the policy is weir's, in the family's
 //! shared crates; millpond keeps none of its own.
 
+pub mod advisories;
 pub mod bank;
 pub mod boom;
 pub mod clock;

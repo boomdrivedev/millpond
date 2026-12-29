@@ -9,10 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::Timestamp;
 use serde_json::Value;
-use weir_capture::SignalId;
+use weir_capture::{Key, SignalId};
 use weir_policy::Outcome;
 use weir_signals::InboxAt;
 
+use crate::advisories::{Advisories, Trusted};
 use crate::items;
 use crate::send::{self, Place};
 use crate::settings::{ItemsGo, Keeper, Settings};
@@ -94,6 +95,10 @@ pub struct News {
     old: BTreeSet<String>,
     /// Each item that a person's act named, which starts whatever its age.
     taken: BTreeSet<String>,
+    /// Each signal that a rule joined while the settings did not trust what
+    /// brought it for advisories. Trust that a person gives later says
+    /// nothing of what came before.
+    untrusted: BTreeSet<String>,
 }
 
 impl News {
@@ -128,20 +133,34 @@ impl News {
                 }
             }
         }
-        let mut launched: BTreeMap<usize, Option<BTreeSet<String>>> = BTreeMap::new();
-        let mut old = BTreeSet::new();
+        let mut then: BTreeMap<usize, Option<Then>> = BTreeMap::new();
+        let (mut old, mut untrusted) = (BTreeSet::new(), BTreeSet::new());
         for (signal, (rule, stood)) in &read.joined {
-            let launched = launched
+            let then = then
                 .entry(*stood)
-                .or_insert_with(|| launching(&read.recorded[*stood]));
-            if launched.as_ref().is_some_and(|rules| !rules.contains(rule)) {
+                .or_insert_with(|| Then::read(&read.recorded[*stood]));
+            if then
+                .as_ref()
+                .is_some_and(|then| !then.launching.contains(rule))
+            {
                 old.insert(signal.clone());
+            }
+            let capture = signal
+                .rsplit_once('#')
+                .and_then(|(key, _)| inbox.capture(&Key::parse(key).ok()?));
+            let is_trusted = then
+                .as_ref()
+                .zip(capture)
+                .is_some_and(|(then, capture)| then.trusted.brought(capture));
+            if !is_trusted {
+                untrusted.insert(signal.clone());
             }
         }
         News {
             from,
             old,
             taken: updates::named(inbox),
+            untrusted,
         }
     }
 
@@ -163,17 +182,26 @@ fn taken_at(inbox: &InboxAt, id: &SignalId) -> Option<Timestamp> {
     inbox.capture(&id.key)?.taken_at.parse().ok()
 }
 
-/// The rules of the settings `text` that name a place kind, none where the
-/// text is refused.
-fn launching(text: &str) -> Option<BTreeSet<String>> {
-    let keeper = Settings::read(Some(text)).ok()?.keeper.ok()?;
-    let rules = keeper.policy.rules().iter();
-    Some(
-        rules
-            .filter(|rule| matches!(rule.outcome, Outcome::Launch { .. }))
-            .map(|rule| rule.name.clone())
-            .collect(),
-    )
+/// What settings said while they stood.
+struct Then {
+    /// The rules that named a place kind.
+    launching: BTreeSet<String>,
+    trusted: Trusted,
+}
+
+impl Then {
+    /// What the settings `text` said, none where the text is refused.
+    fn read(text: &str) -> Option<Then> {
+        let keeper = Settings::read(Some(text)).ok()?.keeper.ok()?;
+        let rules = keeper.policy.rules().iter();
+        Some(Then {
+            launching: rules
+                .filter(|rule| matches!(rule.outcome, Outcome::Launch { .. }))
+                .map(|rule| rule.name.clone())
+                .collect(),
+            trusted: keeper.trusted,
+        })
+    }
 }
 
 /// The settings that `read` holds, as they stand on a host that began to
@@ -198,6 +226,8 @@ pub struct Start {
     pub repository: String,
     /// The signals that it starts on, in the order of their event times.
     pub signals: Vec<SignalId>,
+    /// What its versions state of advisories.
+    pub advisories: Advisories,
     pub brief: String,
     pub params: Value,
     pub priority: i64,
@@ -343,6 +373,7 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
         kind: kind.clone(),
         repository,
         params: items::params(inbox, &signals),
+        advisories: Advisories::of(inbox, &signals, &keeper.trusted, &keeper.news.untrusted),
         signals,
         brief,
         priority,

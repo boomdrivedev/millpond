@@ -671,9 +671,35 @@ after without another act. `taken` lists each one until then. The line
 reads as answered in the Inbox, and the day's count decides again for
 the next update.
 
-A version that answers a known security advisory does not wait. Its
-release states the advisory, and the tick's answer says why the update
-started:
+A version that answers a known security advisory does not wait, where an
+adapter that you trust says so. No adapter is trusted until its own table
+in the settings holds `advisories = true`:
+
+```toml
+[adapters.headwater]
+host = "deneb"
+schedule = "0 * * * *"
+advisories = true
+```
+
+Trust counts for what the adapter brings from then on, on the computer that
+its table names. What `millpond land` takes, what a member writes and what
+any other adapter brings go by the day's number, whatever they say of an
+advisory. `millpond land --run` refuses a declaration with a trusted
+adapter's name.
+
+The release states the advisory by its name in one of these forms:
+
+| database | form |
+|---|---|
+| GitHub | `GHSA-35jh-r3h4-6jhm` |
+| `CVE`, `GO`, `HSEC`, `RUSTSEC` | `CVE-2021-23337`, the year and at least four digits |
+| `GSD`, `MAL`, `OSV`, `PYSEC`, `RSEC` | `PYSEC-2021-1`, the year and a number |
+
+Any other text, such as `no`, counts as no advisory. The tick that closes
+its item says so once, under `passed_over`.
+
+The tick's answer says why an update started past the number:
 
 ```json
 {"sent": [{"item": "web-bumps-20261219T113000Z", "said": "started past the day's number: it answers GHSA-35jh-r3h4-6jhm"}]}
@@ -686,6 +712,6 @@ by itself, and each one waits for a person:
 updates_a_day = 200
 ```
 
-A millpond that does not know the field refuses the settings whole.
-Install this version on each computer that keeps the drive, and set the
-field after that.
+A millpond that does not know `updates_a_day` or an adapter's `advisories`
+refuses the settings whole. Install this version on each computer that
+keeps the drive, and set the field after that.

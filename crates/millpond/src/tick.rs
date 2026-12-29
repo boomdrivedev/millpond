@@ -99,7 +99,7 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
         intents = propose_held(taker.stores, drive, boom, &batches, &mut errors);
         closed = close_due(taker, settings, &mut errors)?;
         if settings.items_go == ItemsGo::Sends {
-            (sent, waiting) = send_closed(taker, settings, &mut folders, &mut errors)?;
+            (sent, waiting) = send_closed(taker, settings, &closed, &mut folders, &mut errors)?;
         }
     } else {
         let mut left = unproposed(drive, boom, &batches, &mut errors);
@@ -660,9 +660,13 @@ fn close_due(
 /// here is passed over ([`Folders`]). While flume does not say which places
 /// it holds, nothing is launched, and while it does not say who asked for a place that is named
 /// for an item, nothing of that item is.
+///
+/// A text that an item states as an advisory and that is none is said by the
+/// tick that closed the item, one of `closed`, and so once.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
+    closed: &[String],
     folders: &mut Folders,
     errors: &mut Vec<String>,
 ) -> Result<(Vec<Value>, Vec<Waiting>), String> {
@@ -686,6 +690,9 @@ fn send_closed(
     let mut numbers: HashMap<String, Held> = HashMap::new();
     for start in starts::all_owed(&read.inbox, keeper) {
         let item = &start.item;
+        if closed.contains(item) {
+            folders.say(updates::unknown_advisories(&start));
+        }
         if let Some(why) = unrecorded(&target_of(&start, 1)) {
             errors.push(format!("{item}'s send by the rule {}: {why}", start.rule));
             continue;
@@ -920,6 +927,15 @@ impl<'a> Folders<'a> {
         }
         self.asked.insert(repository.to_string(), folder.clone());
         folder
+    }
+
+    /// Says each of `words` among what the tick passed over, once.
+    fn say(&mut self, words: Vec<String>) {
+        for word in words {
+            if !self.said.contains(&word) {
+                self.said.push(word);
+            }
+        }
     }
 
     /// Keeps which repositories have no clone here, and gives what no earlier

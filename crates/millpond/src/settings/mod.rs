@@ -17,6 +17,7 @@ use weir_cadence::Schedule;
 use weir_duration::{parse_duration, DurationOptions};
 use weir_policy::{People, Policy, Priority};
 
+use crate::advisories::Trusted;
 use crate::events::{v1, Event};
 use crate::starts::News;
 use crate::store::hold::Held;
@@ -53,13 +54,16 @@ pub enum ItemsGo {
     Planner,
 }
 
-/// One adapter of the inbox: the one host it runs on, its schedule and its
-/// configuration.
+/// One adapter of the inbox: the one host it runs on, its schedule, its
+/// configuration, and whether the drive trusts it for advisories.
 #[derive(Clone, Debug)]
 pub struct AdapterSetting {
     pub host: String,
     pub schedule: Result<Schedule, String>,
     pub config: serde_json::Value,
+    /// Whether a version that it says answers an advisory passes the day's
+    /// number ([`crate::advisories`]); not unless the settings say so.
+    pub advisories: bool,
 }
 
 /// The keeper's policy, as the crates read it, with the host and the
@@ -78,6 +82,8 @@ pub struct Keeper {
     /// Which items hold news, as [`crate::starts::settings_here`] reads it on
     /// a host: every item, where the text alone was read.
     pub news: News,
+    /// The adapters whose word for an advisory counts.
+    pub trusted: Trusted,
 }
 
 impl Keeper {
@@ -116,6 +122,7 @@ impl Default for Settings {
                 host: None,
                 priorities: BTreeMap::new(),
                 news: News::default(),
+                trusted: Trusted::default(),
             }),
         }
     }
@@ -186,13 +193,20 @@ impl Settings {
                 adapters.insert(name.clone(), adapter(name, value)?);
             }
         }
+        let trusted = Trusted(
+            adapters
+                .iter()
+                .filter(|(_, adapter)| adapter.advisories)
+                .map(|(name, adapter)| (name.clone(), adapter.host.clone()))
+                .collect(),
+        );
         Ok(Settings {
             limit,
             items_go,
             lock_stale,
             updates_a_day,
             adapters,
-            keeper: keeper(text, &table),
+            keeper: keeper(text, &table, trusted),
         })
     }
 }
@@ -224,7 +238,7 @@ fn adapter(name: &str, value: &Value) -> Result<AdapterSetting, String> {
         return Err(format!("{SETTINGS}: `adapters.{name}` is not a table"));
     };
     for key in table.keys() {
-        if !["host", "schedule", "config"].contains(&key.as_str()) {
+        if !["host", "schedule", "config", "advisories"].contains(&key.as_str()) {
             return Err(format!("{} is no field of an adapter", field(key)));
         }
     }
@@ -248,14 +262,20 @@ fn adapter(name: &str, value: &Value) -> Result<AdapterSetting, String> {
         None => serde_json::json!({}),
         Some(value) => serde_json::to_value(value).map_err(|error| error.to_string())?,
     };
+    let advisories = match table.get("advisories") {
+        None => false,
+        Some(Value::Boolean(trusted)) => *trusted,
+        Some(_) => return Err(format!("{} is not true or false", field("advisories"))),
+    };
     Ok(AdapterSetting {
         host,
         schedule,
         config,
+        advisories,
     })
 }
 
-fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
+fn keeper(text: &str, table: &Table, trusted: Trusted) -> Result<Keeper, String> {
     let policy = Policy::read(text).map_err(|error| format!("the policy is refused: {error}"))?;
     let people =
         People::read(text).map_err(|error| format!("the people list is refused: {error}"))?;
@@ -308,6 +328,7 @@ fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
         host,
         priorities,
         news: News::default(),
+        trusted,
     })
 }
 
@@ -431,6 +452,24 @@ mod tests {
         let keeper = Settings::read(Some(text)).unwrap().keeper.unwrap();
         assert_eq!(keeper.host, None);
         assert_eq!(keeper.policy.rules().len(), 1);
+    }
+
+    /// An adapter is trusted for advisories only where its own table says so
+    /// (inbox-settings, "An adapter that is trusted for advisories").
+    #[test]
+    fn an_adapter_is_trusted_only_where_its_table_says_so() {
+        for (line, trusted) in [
+            ("", false),
+            ("advisories = false\n", false),
+            ("advisories = true\n", true),
+        ] {
+            let text =
+                format!("[adapters.headwater]\nhost = \"deneb\"\nschedule = \"0 * * * *\"\n{line}");
+            let settings = Settings::read(Some(&text)).unwrap();
+            assert_eq!(settings.adapters["headwater"].advisories, trusted);
+            let hosts: Vec<String> = settings.keeper.unwrap().trusted.0.into_values().collect();
+            assert_eq!(hosts == ["deneb"], trusted, "{line:?}");
+        }
     }
 
     fn set(scratch: &Scratch, text: &str, at: &str) -> Result<serde_json::Value, String> {

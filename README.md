@@ -81,8 +81,8 @@ waits for a member's yes before any work starts.
 
 A repository takes at most 50 updates in a day that no person started,
 and each later one waits as one line of the drive's Inbox. `--take`
-starts all that waits of a repository, and a version that answers a
-security advisory never waits.
+starts all that waits of a repository. A version that answers a security
+advisory never waits, where an adapter that the settings trust says so.
 
 The settings are the inbox's, recorded whole, and the newest stand:
 
@@ -95,6 +95,10 @@ updates_a_day = 50
 host = "deneb"
 schedule = "0 * * * *"
 ```
+
+`advisories = true` in an adapter's table makes its word for a security
+advisory count. No adapter is trusted unless its table says so, and no
+command's word counts.
 
 `lock_stale`, the age at which a run takes over a lock that another run
 left, is a whole number and one unit in quotes: `s`, `m`, `h`, `d` or

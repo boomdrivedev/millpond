@@ -81,4 +81,4 @@ instant the rule holds at (127, 128;
 #### Scenario: A point release before its soak has passed
 
 - **WHEN** the rule `point-releases` matches the level `patch` once the installation `production` has run it for `1d`, and the intake lands `release/npm/zod/3.23.10` at `2026-12-14T09:05:00Z`, whose offer states the soak of `production` since `2026-12-14T09:00:00Z`
-- **THEN** one write commits its `v5.CaptureTaken`, which carries the capture and its own signal `release/npm/zod/3.23.10#1` and names that signal's wait on `point-releases`, holding at `2026-12-15T09:00:00Z`; the inbox holds the capture, its moves record no move of that signal, and no item of `point-releases` lists it
+- **THEN** one write commits its `v1.CaptureTaken`, which carries the capture and its own signal `release/npm/zod/3.23.10#1` and names that signal's wait on `point-releases`, holding at `2026-12-15T09:00:00Z`; the inbox holds the capture, its moves record no move of that signal, and no item of `point-releases` lists it

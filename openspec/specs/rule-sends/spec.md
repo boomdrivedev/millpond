@@ -26,8 +26,8 @@ SHALL run its adapters and read landings alone (3, 130).
 The policy's host's tick SHALL close each open item of a rule whose window
 has come since the item was made, or at once for a rule with no window,
 by weir's close, which writes the item's brief of its signals' excerpts in
-the order of their event times, committed as one `ItemClosed` carrying
-the item's record and its brief (130, 131; weir 129).
+the order of their event times, committed as one `WindowClosed` that
+names the window and its rule and carries the item's record and its brief (130, 131; weir 129).
 
 #### Scenario: A window not yet closed
 
@@ -37,7 +37,7 @@ the item's record and its brief (130, 131; weir 129).
 #### Scenario: The first tick after the window
 
 - **WHEN** the same item, holding sluice 0.97.0's and flume 0.30.0's signals, is ticked at 10:10:30
-- **THEN** it is closed by one `ItemClosed`, and its brief is sluice's notes then flume's
+- **THEN** it is closed by one `WindowClosed`, and its brief is sluice's notes then flume's
 
 ### Requirement: The send through flume launch
 
@@ -67,8 +67,8 @@ the item, the send's number and `rule:<name>` (51, 131; C.5).
 ### Requirement: One send per item, recorded after the launch
 
 A send SHALL be recorded on the item, as the target
-`place:<kind>:<name>:<repository>`, in one `ItemSent`, only after flume
-launched the place, the store shut while flume launches; a launch flume
+`place:<kind>:<name>:<repository>`, in one `WindowSent` that names in `by`
+who asked for it, `rule:<rule>`, only after flume launched the place, the store shut while flume launches; a launch flume
 refuses SHALL be named in the tick's errors and record nothing; and an
 item that holds a send SHALL never be sent again, a later send of it in
 the store's order being passed over (53, 115).
@@ -76,7 +76,7 @@ the store's order being passed over (53, 115).
 #### Scenario: A second tick
 
 - **WHEN** the item was sent and the next tick runs
-- **THEN** nothing is sent, flume was called once, the store holds one `ItemSent`, and the item is listed as sent with its send open
+- **THEN** nothing is sent, flume was called once, the store holds one `WindowSent` by `rule:family`, and the item is listed as sent with its send open
 
 ### Requirement: The landing read from sluice's record, once
 
@@ -129,4 +129,4 @@ and the item SHALL stay closed with no send.
 #### Scenario: A rule of kind update that names no repository
 
 - **WHEN** the policy's host ticks after the window of the rule `acme-patches`, of kind `update` and no repository, has closed its item
-- **THEN** flume is asked nothing, the store holds no `ItemSent`, and `millpond items` lists the item closed with no send
+- **THEN** flume is asked nothing, the store holds no `WindowSent`, and `millpond items` lists the item closed with no send

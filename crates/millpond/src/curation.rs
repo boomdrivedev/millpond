@@ -5,7 +5,7 @@
 //! one who only looks; a run's own reading is [`crate::cut`].
 //! [`curate`] takes the run's one file of moves: it refuses the file whole,
 //! naming each wrong entry by its list and its place, or writes its moves
-//! as one `v7.BatchPassed`. What curation sorts always stands, for a signal
+//! as one `v1.BatchPassed`. What curation sorts always stands, for a signal
 //! of any source, and no setting decides it. A run opens no intent and starts no work
 //! (a-curation-run-opens-no-intent-and-starts-no-work): a new intent waits
 //! in its batch for the tick ([`crate::intents`]).
@@ -21,7 +21,7 @@ use weir_signals::{InboxAt, SignalId};
 
 use crate::boom;
 use crate::clock;
-use crate::events::v7;
+use crate::events::v1;
 use crate::intents::{self, Intents, IN_PROGRESS};
 use crate::offers::FACT;
 use crate::questions;
@@ -126,6 +126,10 @@ const ELABORATIONS: &str = "elaborations";
 /// The most characters of a run's name.
 const LONGEST_RUN: usize = 200;
 
+/// The most characters of the one line that an intent or an elaboration is
+/// known by, where a file writes it. A read holds no intent to it.
+const LONGEST_SUBJECT: usize = 80;
+
 /// The most characters of a chore's repository.
 const LONGEST_REPOSITORY: usize = 200;
 
@@ -165,15 +169,15 @@ fn refusal(mut wrong: Vec<Wrong>) -> String {
 }
 
 /// A curation run's file: its six lists, each entry in the form that
-/// `v7.BatchPassed` gives it.
+/// `v1.BatchPassed` gives it.
 #[derive(Clone, Debug, Default)]
 pub struct File {
-    joins: Vec<v7::Move>,
-    attaches: Vec<v7::Move>,
-    chores: Vec<v7::Chore>,
-    others: Vec<v7::Other>,
-    intents: Vec<v7::NewIntent>,
-    elaborations: Vec<v7::Elaboration>,
+    joins: Vec<v1::Move>,
+    attaches: Vec<v1::Move>,
+    chores: Vec<v1::Chore>,
+    others: Vec<v1::Other>,
+    intents: Vec<v1::NewIntent>,
+    elaborations: Vec<v1::Elaboration>,
 }
 
 impl File {
@@ -212,7 +216,7 @@ impl File {
             elaborations: entries(
                 &mut lists,
                 ELABORATIONS,
-                &["kind", "intents", "claims", "why", "questions"],
+                &["subject", "kind", "intents", "claims", "why", "questions"],
                 &mut wrong,
             )?,
         };
@@ -277,7 +281,7 @@ impl File {
         !(self.joins.is_empty() && self.attaches.is_empty() && self.intents.is_empty())
     }
 
-    /// Each entry with a text that `v7.BatchPassed` takes none of, so the
+    /// Each entry with a text that `v1.BatchPassed` takes none of, so the
     /// refusal names the entry and not the event.
     fn out_of_bounds(&self) -> Vec<Wrong> {
         let mut texts = Texts::default();
@@ -299,10 +303,19 @@ impl File {
         }
         for (place, intent) in self.intents.iter().enumerate() {
             texts.name(INTENTS, place, "name", &intent.name);
-            texts.line(INTENTS, place, "subject", &intent.subject, None);
+            let subject = &intent.subject;
+            texts.line(INTENTS, place, "subject", subject, Some(LONGEST_SUBJECT));
             texts.text(INTENTS, place, "brief", &intent.brief, None);
         }
         for (place, elaboration) in self.elaborations.iter().enumerate() {
+            let subject = &elaboration.subject;
+            texts.line(
+                ELABORATIONS,
+                place,
+                "subject",
+                subject,
+                Some(LONGEST_SUBJECT),
+            );
             texts.text(ELABORATIONS, place, "kind", &elaboration.kind, Some(200));
             if elaboration.kind.contains('@') {
                 let why = "its `kind` names a version, and the launch picks the kind's version";
@@ -347,6 +360,10 @@ fn entries<T: DeserializeOwned>(
         let unread = match unknown {
             Some(key) => vec![format!("holds `{key}`, which is no field of an entry")],
             None if !entry.is_object() => vec!["is not an object".to_string()],
+            None if list == ELABORATIONS && entry.get("subject").is_none() => vec![format!(
+                "it holds no `subject`: write in one line, of 1 to {LONGEST_SUBJECT} characters, \
+                 what this piece of work is about"
+            )],
             None => entry
                 .get("questions")
                 .map(questions::out_of_form)
@@ -415,7 +432,7 @@ impl Texts {
     }
 
     /// Holds `questions` to the form of a question of curation's.
-    fn questions(&mut self, list: &'static str, place: usize, questions: &[v7::CurationQuestion]) {
+    fn questions(&mut self, list: &'static str, place: usize, questions: &[v1::CurationQuestion]) {
         for why in questions::wrong(questions) {
             self.wrong(list, place, why);
         }
@@ -469,7 +486,7 @@ fn is_name(text: &str) -> bool {
     })
 }
 
-/// Whether `text` is a repository as `v7.BatchPassed` takes one:
+/// Whether `text` is a repository as `v1.BatchPassed` takes one:
 /// `owner/name`, each of ASCII letters, digits, `_`, `.` and `-`, the owner
 /// starting with a letter or a digit, [`LONGEST_REPOSITORY`] at the most.
 fn is_repository(text: &str) -> bool {
@@ -643,11 +660,11 @@ impl Against<'_> {
         }
         for (place, other) in file.others.iter().enumerate() {
             let why = match (&other.move_, &other.claim) {
-                (v7::OtherMove::Drop, Some(claim)) => {
+                (v1::OtherMove::Drop, Some(claim)) => {
                     format!("a `drop` names no claim, and it names `{claim}`")
                 }
-                (v7::OtherMove::Answered, None) => "an `answered` names its claim".to_string(),
-                (v7::OtherMove::Challenge, None) => "a `challenge` names its claim".to_string(),
+                (v1::OtherMove::Answered, None) => "an `answered` names its claim".to_string(),
+                (v1::OtherMove::Challenge, None) => "a `challenge` names its claim".to_string(),
                 _ => continue,
             };
             add(OTHERS, place, why);
@@ -1094,7 +1111,10 @@ mod tests {
     fn new_intent(name: &str, signal: &str) -> (Value, Value) {
         (
             json!({"name": name, "subject": "The shop has one page", "brief": quote(signal)}),
-            json!({"kind": "ruling", "intents": [name], "why": "The words state it whole.", "questions": []}),
+            json!({
+                "subject": "What the shop's page holds", "kind": "ruling", "intents": [name],
+                "why": "The words state it whole.", "questions": [],
+            }),
         )
     }
 
@@ -1318,6 +1338,62 @@ mod tests {
         for word in ["`elaborations[0]`", "`claims[1]`", "`a-price-is-shown`"] {
             assert!(why.contains(word), "{why}");
         }
+    }
+
+    /// An elaboration, and an intent where a file writes it, each hold a
+    /// subject of one line of 1 to 80 characters, counted as characters and
+    /// not as bytes (curation, "An elaboration with no subject", "A subject
+    /// of 80 characters and one of 81", "A subject of two lines").
+    #[test]
+    fn file_with_a_wrong_subject_is_refused_by_its_place() {
+        let cases: [(String, &str); 5] = [
+            (String::new(), "`subject` is empty"),
+            ("é".repeat(81), "`subject` is longer than 80 characters"),
+            ("One\ntwo".into(), "`subject` is more than one line"),
+            ("One\rtwo".into(), "`subject` is more than one line"),
+            ("One line\n".into(), "`subject` is more than one line"),
+        ];
+        let (intent, elaboration) = new_intent(PAGE, "a#1");
+        for (list, entry) in [(INTENTS, &intent), (ELABORATIONS, &elaboration)] {
+            for (subject, said) in &cases {
+                let mut entry = entry.clone();
+                entry["subject"] = json!(subject);
+                let why = File::read(&text(json!({list: [entry]}))).expect_err(list);
+                assert!(why.contains(&format!("`{list}[0]`: its {said}")), "{why}");
+            }
+            for subject in ["s".to_string(), "é".repeat(80)] {
+                let mut entry = entry.clone();
+                entry["subject"] = json!(subject);
+                file(json!({list: [entry]}));
+            }
+        }
+    }
+
+    /// The refusal of an elaboration with no subject says what to write
+    /// (curation, "An elaboration with no subject").
+    #[test]
+    fn file_with_an_elaboration_of_no_subject_is_told_what_to_write() {
+        let (_, mut elaboration) = new_intent(PAGE, "a#1");
+        elaboration.as_object_mut().unwrap().remove("subject");
+        let why = File::read(&text(json!({"elaborations": [elaboration]}))).unwrap_err();
+        assert_eq!(
+            why,
+            "the file is refused whole: `elaborations[0]`: it holds no `subject`: write in one \
+             line, of 1 to 80 characters, what this piece of work is about"
+        );
+    }
+
+    /// An elaboration may read the same as its intent, and the batch holds
+    /// each as the file gives it (curation, "A subject that reads as its
+    /// intent's").
+    #[test]
+    fn entry_an_elaborations_subject_may_be_its_intents() {
+        let mut lists = joining(&signal(PALETTE));
+        let subject = lists["intents"][0]["subject"].clone();
+        lists["elaborations"][0]["subject"] = subject.clone();
+        let pass = judged(&host(), lists, &[]).unwrap().unwrap();
+        assert_eq!(json!(pass.intents[0].subject), subject);
+        assert_eq!(json!(pass.elaborations[0].subject), subject);
     }
 
     /// An elaboration and a chore each hold a why of 1 to 300 characters

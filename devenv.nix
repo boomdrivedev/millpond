@@ -116,29 +116,6 @@ let
     '';
   };
 
-  # The reader that flume reads a kind with, which plugin:test runs, at weir's
-  # v0.9.0. To bump: the revision, then each hash from the mismatch the build
-  # reports.
-  weirRevision = "3907b073f1e2cd7fe52b1a5a6b0a511b19d90f18";
-  weir = pkgs.rustPlatform.buildRustPackage {
-    pname = "weir";
-    version = weirRevision;
-    src = pkgs.fetchFromGitHub {
-      owner = "boomdrivedev";
-      repo = "weir";
-      rev = weirRevision;
-      hash = "sha256-n8br4RyyFM3d0N93jy4IzmnrUb1T8E10JVsQ3bVW9XU=";
-    };
-    cargoHash = "sha256-sV68pAl5jnjoqENEHKCMng0G2RJkSawyTAtRIGJ4smM=";
-    env.WEIR_REVISION = weirRevision;
-    cargoBuildFlags = [
-      "--package"
-      "weir"
-    ];
-    doCheck = false;
-    meta.mainProgram = "weir";
-  };
-
   valeAsset = valeAssets.${pkgs.stdenv.hostPlatform.system};
   vale = pkgs.stdenvNoCC.mkDerivation {
     pname = "vale";
@@ -213,8 +190,6 @@ in
     cargoDeny
     gitCliff
     openspec
-    weir
-    pkgs.biome
     inputs.plugin-openspec.packages.${pkgs.stdenv.hostPlatform.system}.check-openspec
     bun
     pkgs.playwright-test

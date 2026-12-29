@@ -32,7 +32,7 @@ fn main() -> ExitCode {
                 eprintln!("schema-generated: {difference}");
             }
             eprintln!(
-                "schema-generated: rewrite it with `weir schema gen \"$MILLPOND_PUBLISHED_SCHEMAS/stores/millpond\" --rust crates/millpond/src/events`"
+                "schema-generated: rewrite it with weir at the revision that Cargo.toml pins, `weir schema gen \"$MILLPOND_PUBLISHED_SCHEMAS/stores/millpond\" --rust crates/millpond/src/events`"
             );
             ExitCode::FAILURE
         }

@@ -12,8 +12,8 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
-  # A beta set: its marks.json marks version 7 of millpond's store beta, so
+  # A beta set: its marks.json marks version 1 of millpond's store beta, so
   # millpond:schema-stable keeps it off main.
   schemas:
-    url: github:boomdrivedev/schemas/0b93227dad511c7e5baedd25e83322cd25b60df0
+    url: github:boomdrivedev/schemas/d326e9eb8389e8da3bd0325f81b41a04ee493306
     flake: false

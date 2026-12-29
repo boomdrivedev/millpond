@@ -253,6 +253,9 @@ in
   # host's default Rust.
   env.RUSTUP_TOOLCHAIN = (builtins.fromTOML (builtins.readFile ./.prototools)).rust;
 
+  # ghcr.io/moonrepo serves moon's plugins no more; remove once .prototools pins a moon that asks titon by itself.
+  env.MOON_BUILTIN_REGISTRY_NAMESPACE = "titon";
+
   # A task, not enterShell, so a check run that sources enterShell installs
   # nothing.
   tasks."millpond:proto:install" = {

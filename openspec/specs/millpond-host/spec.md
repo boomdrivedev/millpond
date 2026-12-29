@@ -75,12 +75,32 @@ A batch that stands SHALL be due once, when the cloud holds its event, and again
 
 ### Requirement: The look each minute starts a process only where something is due
 
-At least once a minute `millpond host` SHALL look at each drive, and SHALL start a tick only where a source of this host is due by its schedule, an offer waits, a send waits for its landing, a rule's item is to close or to be sent here, a trigger or a batch has had no tick, or Boom's sends are due to be read. The look SHALL start no process and ask the cloud nothing.
+At least once a minute `millpond host` SHALL look at each drive, and SHALL start a tick only where a source of this host is due by its schedule, an offer waits, a send waits for its landing, a rule's item is to close or to be sent here or opens its repository's line of updates that wait, a trigger or a batch has had no tick, or Boom's sends are due to be read. The look SHALL start no process and ask the cloud nothing.
 
 #### Scenario: Nothing due
 
 - **WHEN** a drive's sources are not due, nothing waits in its inbox, the host has no boom, and ten looks pass
 - **THEN** no process is started
+
+#### Scenario: An update that waits
+
+- **WHEN** a closed update of `~/Code/web` waits on that repository's open line, and nothing else is due
+- **THEN** no look starts a tick, and the first look after a person takes the line starts one
+
+#### Scenario: An update that a person took for a later day
+
+- **WHEN** a taken update of `~/Code/web` waits for the next day by UTC, and nothing else is due
+- **THEN** no look of that day starts a tick, and the first look of the next day starts one
+
+#### Scenario: A repository with no clone here
+
+- **WHEN** a tick passed over work in `acme/docs`, which this host has no clone of, and nothing else is due
+- **THEN** no look starts a tick for it within the hour, and one an hour later does
+
+#### Scenario: A start that flume refused
+
+- **WHEN** flume refused a start for the second time at 10:11:30, and nothing else is due
+- **THEN** no look starts a tick for it before 10:13:30, and the first look from then on starts one
 
 #### Scenario: A schedule's time comes
 

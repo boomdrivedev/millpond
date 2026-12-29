@@ -25,6 +25,12 @@ pub struct HostConfig {
     /// it needs.
     #[serde(default)]
     pub declarations: Vec<PathBuf>,
+    /// Whether this was read from the one place in which millpond keeps the
+    /// host's settings ([`own_place`]), and no variable named the file. Only
+    /// then does a run of an adapter count as a trusted one's
+    /// ([`crate::run::vouched`]). No file can state it.
+    #[serde(skip)]
+    pub own: bool,
 }
 
 /// One XDG base directory, or its default under `$HOME`.
@@ -37,14 +43,33 @@ pub fn xdg(variable: &str, fallback: &str) -> PathBuf {
         })
 }
 
+/// Where millpond keeps the host's settings: `.config/millpond/config.toml`
+/// in the home folder that the computer's list of users gives the account
+/// that runs millpond. No variable moves it, `HOME` and `XDG_CONFIG_HOME`
+/// among them. None where the list names no such account.
+pub fn own_place() -> Option<PathBuf> {
+    let user = nix::unistd::User::from_uid(nix::unistd::Uid::effective());
+    Some(user.ok()??.dir.join(".config/millpond/config.toml"))
+}
+
+/// Whether the settings at `path` are the host's own, which lie at `own`:
+/// never where [`CONFIG`] named the file, whatever it named.
+fn is_own(named: bool, path: &Path, own: Option<&Path>) -> bool {
+    !named && own == Some(path)
+}
+
 impl HostConfig {
     /// The host's configuration, or none where the file is missing.
     pub fn load() -> Result<HostConfig, String> {
-        let path = std::env::var_os(CONFIG)
-            .map(PathBuf::from)
-            .unwrap_or_else(|| xdg("XDG_CONFIG_HOME", ".config").join("millpond/config.toml"));
+        let named = std::env::var_os(CONFIG).map(PathBuf::from);
+        let is_named = named.is_some();
+        let path =
+            named.unwrap_or_else(|| xdg("XDG_CONFIG_HOME", ".config").join("millpond/config.toml"));
         match std::fs::read_to_string(&path) {
-            Ok(text) => HostConfig::read(&text, &path),
+            Ok(text) => Ok(HostConfig {
+                own: is_own(is_named, &path, own_place().as_deref()),
+                ..HostConfig::read(&text, &path)?
+            }),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(HostConfig::default()),
             Err(error) => Err(format!("{}: {error}", path.display())),
         }
@@ -133,6 +158,22 @@ mod tests {
                 insta::assert_snapshot!(answer);
             });
         });
+    }
+
+    /// A file that a variable names is never the host's own, even where it
+    /// names the own place, and neither is one that `XDG_CONFIG_HOME` or
+    /// `HOME` moved (host-configuration, "A file that a variable names").
+    #[test]
+    fn only_the_own_place_with_no_variable_is_the_hosts_own() {
+        let own = Path::new("/home/ada/.config/millpond/config.toml");
+        let moved = Path::new("/tmp/x/millpond/config.toml");
+        assert!(is_own(false, own, Some(own)));
+        assert!(!is_own(true, own, Some(own)));
+        assert!(!is_own(true, moved, Some(own)));
+        assert!(!is_own(false, moved, Some(own)));
+        assert!(!is_own(false, own, None));
+        let claims = HostConfig::read("own = true\n", own);
+        assert!(claims.is_err(), "{claims:?}");
     }
 
     #[test]

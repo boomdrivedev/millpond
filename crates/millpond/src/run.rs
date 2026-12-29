@@ -14,7 +14,7 @@ use weir_capture::declaration::{CAPTURE_CONFIG, CAPTURE_TRIGGER};
 use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
 
 use crate::clock;
-use crate::host::HostConfig;
+use crate::host::{own_place, HostConfig};
 use crate::settings::Settings;
 use crate::state::{self, AdapterState, Status};
 use crate::take::Taker;
@@ -67,6 +67,61 @@ pub fn find(host: &HostConfig, name: &str) -> Result<Declared, String> {
     ))
 }
 
+/// What the name of a run's adapter ends with in its captures, where the
+/// drive's settings trust the adapter and this host's do not vouch for the
+/// run. So no such capture counts as the trusted adapter's, on any host, and
+/// each still counts as one that a run brought.
+pub const WITHOUT_TRUST: &str = "/without-trust";
+
+/// What a run did.
+#[derive(Debug)]
+pub struct Ran {
+    pub report: Report,
+    /// Why the run of an adapter that the drive's settings trust did not
+    /// count as that adapter's.
+    pub without_trust: Option<String>,
+}
+
+/// Whether the host's own settings vouch that a run of `declared` on
+/// `machine` is the adapter's, or why not. They do where they lie in
+/// millpond's own place ([`HostConfig::own`]) and name both the host and the
+/// program, each in full, so no variable and no folder that a caller stands
+/// in chooses another.
+pub fn vouched(host: &HostConfig, machine: &str, declared: &Declared) -> Result<(), String> {
+    if !host.own {
+        let own = own_place().map_or_else(
+            || "millpond's own place".to_string(),
+            |own| own.display().to_string(),
+        );
+        return Err(format!(
+            "the host's settings that it ran by are not those in {own}, which alone give trust"
+        ));
+    }
+    if host.host.as_deref() != Some(machine) {
+        return Err(format!(
+            "the host's own settings do not name the host: write `host = \"{machine}\"`"
+        ));
+    }
+    if !declared.beside.is_absolute() {
+        return Err(
+            "the host's own settings list its declaration by a path that is not absolute".into(),
+        );
+    }
+    let program = &declared.declaration.command[0];
+    if !Path::new(program).is_absolute() {
+        return Err(format!(
+            "its declaration names the program `{program}` by a path that is not absolute"
+        ));
+    }
+    Ok(())
+}
+
+/// Whether `settings` trust the adapter `name` for advisories.
+fn trusts(settings: &Settings, name: &str) -> bool {
+    let adapter = settings.adapters.get(name);
+    adapter.is_some_and(|adapter| adapter.advisories)
+}
+
 /// Runs the adapter as the inbox's `settings` say, refused unless they name
 /// this host as the one it runs on.
 pub fn configured(
@@ -74,7 +129,7 @@ pub fn configured(
     host: &HostConfig,
     settings: &Settings,
     name: &str,
-) -> Result<Report, String> {
+) -> Result<Ran, String> {
     let setting = settings
         .adapters
         .get(name)
@@ -92,6 +147,34 @@ pub fn configured(
         &setting.config,
         host.secrets.as_deref(),
         settings.lock_stale,
+        vouched(host, taker.machine, &declared),
+    )
+}
+
+/// Runs the adapter `declared`, which a command handed in, with no
+/// configuration. Its captures say that a run of that name brought them, so a
+/// name that `settings` trust for advisories is refused: only `millpond run`
+/// and a tick, which start the host's own declaration of it, bring what that
+/// name says.
+pub fn by_hand(
+    taker: &Taker,
+    host: &HostConfig,
+    settings: &Settings,
+    declared: &Declared,
+) -> Result<Ran, String> {
+    let name = &declared.declaration.name;
+    if trusts(settings, name) {
+        return Err(format!(
+            "the drive's settings trust `{name}` for advisories, so `millpond run {name}` alone runs it"
+        ));
+    }
+    run(
+        taker,
+        declared,
+        &serde_json::json!({}),
+        host.secrets.as_deref(),
+        settings.lock_stale,
+        Err("a command handed in its declaration".into()),
     )
 }
 
@@ -99,14 +182,18 @@ pub fn configured(
 /// when its configuration does not fit its schema or a secret it names is
 /// not held here; otherwise started with a fresh raw place and its lines
 /// taken, each capture kept whether or not the run completes, and its
-/// cursor moved only by a complete run.
+/// cursor moved only by a complete run. Where `vouched` says why nothing
+/// vouches for the run, and the drive's settings trust the adapter as its
+/// lines are taken, its captures name it [`WITHOUT_TRUST`]. The settings are
+/// read then, so trust given while an adapter ran says nothing of that run.
 pub fn run(
     taker: &Taker,
     declared: &Declared,
     config: &serde_json::Value,
     secrets: Option<&Path>,
     stale_after: std::time::Duration,
-) -> Result<Report, String> {
+    vouched: Result<(), String>,
+) -> Result<Ran, String> {
     let name = &declared.declaration.name;
     let dir = &taker.inbox.state;
     let _lock = state::lock(dir, name, taker.machine, stale_after)?;
@@ -175,8 +262,16 @@ pub fn run(
         .lines()
         .map(str::to_string)
         .collect();
+    let without_trust = match vouched {
+        Err(why) if trusts(&taker.settings()?, name) => Some(why),
+        _ => None,
+    };
+    let by = match &without_trust {
+        Some(_) => format!("{name}{WITHOUT_TRUST}"),
+        None => name.clone(),
+    };
     let report = taker
-        .take_lines(&lines, Some(raw.path()), CameIn::Run(name.clone()))?
+        .take_lines(&lines, Some(raw.path()), CameIn::Run(by))?
         .finish(output.status.success());
     let last_report = (!report.complete).then(|| {
         let said = String::from_utf8_lossy(&output.stderr);
@@ -202,7 +297,10 @@ pub fn run(
         last_report,
     });
     state::write(dir, name, &kept)?;
-    Ok(report)
+    Ok(Ran {
+        report,
+        without_trust,
+    })
 }
 
 #[cfg(test)]
@@ -214,6 +312,60 @@ mod tests {
     use crate::settings;
     use crate::store::drive::local;
     use crate::store::Scratch;
+
+    /// The host's own settings vouch for a run only where they name the host
+    /// and the program, each in full; settings from any other place vouch for
+    /// none (update-limit, "Who may say it").
+    #[test]
+    fn only_the_hosts_own_settings_vouch_for_a_run() {
+        let own = |host: Option<&str>| HostConfig {
+            own: true,
+            host: host.map(str::to_string),
+            ..HostConfig::default()
+        };
+        let declared = |beside: &str, program: &str| Declared {
+            declaration: Declaration {
+                name: "headwater".into(),
+                command: vec![program.into(), "capture".into()],
+                config: "config.schema.json".into(),
+                secrets: Vec::new(),
+                trigger: None,
+            },
+            beside: beside.into(),
+        };
+        let full = declared("/etc/headwater", "/opt/headwater");
+        assert_eq!(vouched(&own(Some("deneb")), "deneb", &full), Ok(()));
+        let named = HostConfig {
+            own: false,
+            ..own(Some("deneb"))
+        };
+        for (host, declared, why) in [
+            (named, full, "which alone give trust"),
+            (
+                own(None),
+                declared("/etc/headwater", "/opt/headwater"),
+                "write `host = \"deneb\"`",
+            ),
+            (
+                own(Some("vega")),
+                declared("/etc/headwater", "/opt/headwater"),
+                "write `host = \"deneb\"`",
+            ),
+            (
+                own(Some("deneb")),
+                declared("adapters", "/opt/headwater"),
+                "its declaration by a path that is not absolute",
+            ),
+            (
+                own(Some("deneb")),
+                declared("/etc/headwater", "headwater"),
+                "the program `headwater` by a path",
+            ),
+        ] {
+            let said = vouched(&host, "deneb", &declared).unwrap_err();
+            assert!(said.contains(why), "{said}");
+        }
+    }
 
     /// The age that breaks a lock is the recorded settings' `lock_stale`
     /// (inbox-settings, "A length of time"): with 90 minutes recorded, a run
@@ -276,7 +428,9 @@ secrets = []
         assert!(!ran.exists());
 
         aged(100 * MINUTE);
-        let report = configured(&taker, &host, &settings, "releases").unwrap();
+        let report = configured(&taker, &host, &settings, "releases")
+            .unwrap()
+            .report;
         assert!(report.complete, "{report:?}");
         assert!(ran.exists());
         assert!(!lock.exists());

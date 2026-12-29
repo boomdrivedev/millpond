@@ -26,7 +26,8 @@ and never on a branch, in a file of its own or in a database of its own
 
 Each command SHALL reach the drive `--drive` names, else the one
 `MILLPOND_DRIVE` names, else `local`, an empty value passed over. Each
-command but `status`, `items`, `signals`, `curate` and `settings` without
+command but `status`, `items`, `signals`, `curate`, `updates` without
+`--take` and `settings` without
 `--set` SHALL refuse, naming it, a drive that is not letters, digits, `-` and `_`,
 before it reads or writes anything.
 
@@ -39,6 +40,11 @@ before it reads or writes anything.
 
 - **WHEN** `millpond land --drive 'my drive'` is asked
 - **THEN** it is refused naming `my drive`, and no store is opened
+
+#### Scenario: The updates of a drive asked by its name
+
+- **WHEN** the host's own `host.toml` lists the drive `d1` named `Boomdrive Ops`, and `millpond updates --drive 'Boomdrive Ops'` is asked, and then the same with `--take '~/Code/web'`
+- **THEN** the first answers for the drive `d1`, and the second is refused naming `Boomdrive Ops`
 
 ### Requirement: The store syncs while an account's host.toml names its drive
 
@@ -146,14 +152,13 @@ command SHALL refuse naming the place and why (80, 82; 1, 5).
 
 ### Requirement: An event the inbox before it settles is passed over
 
-The read SHALL pass over, laying none of its records: a capture whose
-key the inbox holds before it; an import any of whose keys it holds; a
-close of an item closed before it; a send of an item that holds a send;
-a landing of a send that holds a landing; a `SendRead` at or before the
-greatest entry read; a passed batch whose name is held, or one of whose
-signals is moved or not held. Status SHALL
-list each event passed over with its event, what it names and why (4,
-9, 115).
+The read SHALL pass over, laying none of its records: a capture whose key
+the inbox holds before it; an import any of whose keys it holds; a close of
+an item closed before it; a send of an item that holds a send to the same
+repository; a landing of a send that holds one or that the item does not
+hold; a `SendRead` at or before the greatest entry read; or a passed batch
+whose name is held, or one of whose signals is moved or not held. Status
+SHALL list each with what it names and why (4, 9, 115).
 
 #### Scenario: One key taken on two hosts
 
@@ -165,10 +170,27 @@ list each event passed over with its event, what it names and why (4,
 - **WHEN** the store holds two `SendRead` of the entry 42, from the hosts `deneb` and `vega`, `deneb`'s first in the store's order, each after the `CaptureTaken` of the same note
 - **THEN** the inbox holds `deneb`'s capture alone, the position is 42, and status lists `vega`'s two events as passed over, its key held and its send read
 
+#### Scenario: One item sent to two repositories, and to one of them again
+
+- **WHEN** the store holds three `WindowSent` of one item, to `acme/web`, to `acme/api` and to `acme/web` again
+- **THEN** the item holds the first two sends, and status lists the third as passed over, the item holding a send to `acme/web`
+
 #### Scenario: Two batches that move one signal
 
 - **WHEN** the store holds a `v1.BatchPassed` from `altair` that moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`, then one of another name from `vega` that moves the same signal and a second one
 - **THEN** the inbox holds `altair`'s batch alone, the second signal is unmoved, and status lists `vega`'s event as passed over, naming its batch and the signal that has a standing move
+
+### Requirement: A take's second move of a signal is passed over
+
+Where a take's records move a signal that holds a standing move, the read
+SHALL pass over that move and lay the rest of the take, and status SHALL
+list the move with the signal and why
+(`no-event-in-a-stores-log-stops-the-stores-tables`).
+
+#### Scenario: An act on a signal that a batch moved
+
+- **WHEN** the store holds a `v1.BatchPassed` from `deneb` that moves the signal of a line of updates, then a `v1.CaptureTaken` from `vega` that answers that signal and its own
+- **THEN** the inbox reads, the batch's move stands, `vega`'s capture is held and its own signal answered, and status lists the move of the line's signal as passed over
 
 ### Requirement: A store that an earlier millpond wrote starts over
 
@@ -565,3 +587,18 @@ answer as it does where every file reads.
 
 - **WHEN** the account `acc-0`'s `host.toml` is not TOML, the host keeps the store `millpond_local`, and `millpond status` is asked
 - **THEN** status answers from the store `millpond_local`
+
+### Requirement: A landing is laid on the send that its records name
+
+The send of a landing SHALL be the one of its item with the target and the
+time that the landing's records name, whatever number the two events give.
+
+#### Scenario: Two sends of one number, each landed
+
+- **WHEN** the store holds two `WindowSent` of one item, both of the number 1, to `acme/api` and to `acme/web`, and then a `SendLanded` of each
+- **THEN** each send holds its own landing, and the read passes over none
+
+#### Scenario: A landing of a send that was passed over
+
+- **WHEN** the store holds two `WindowSent` of one item to `acme/web`, from the hosts `deneb` and `vega`, `deneb`'s first in the store's order, and then a `SendLanded` of `vega`'s
+- **THEN** the inbox reads, `deneb`'s send is open, and status lists `vega`'s two events as passed over

@@ -198,7 +198,7 @@ impl Hosting {
 
     /// The folder of the files of `drive`'s adapters.
     fn adapters(&self, drive: &DriveId) -> PathBuf {
-        self.stores.state.join("adapters").join(drive.as_str())
+        self.stores.adapters(drive)
     }
 
     /// Looks at what is due in `drive`, whose store is `store`. The events
@@ -213,6 +213,8 @@ impl Hosting {
         let (machine, adapters) = (self.machine.clone(), self.adapters(drive));
         let boom = self.boom;
         let looked = self.tasks.core_caught(move |_| {
+            // From here on, what comes is news to the drive's rules.
+            state::begin(&adapters, clock::now())?;
             let acts = open::acts(&store)?;
             let mut read = read::lay(&acts)?;
             read.offers = open::offers(&store)?;

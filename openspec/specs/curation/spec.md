@@ -32,6 +32,17 @@ that fact as `true`, and nothing else. It SHALL ask no other tool.
 - **WHEN** a batch that stands moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`
 - **THEN** `signals` does not give it
 
+### Requirement: No sort is given a line of updates that wait
+
+`millpond signals` SHALL leave out the signal of a line of updates that
+wait, since a person's act alone answers it (update-limit, "What waits is
+one line in the Inbox").
+
+#### Scenario: A line beside a member's words
+
+- **WHEN** a drive holds an open line of `~/Code/web` and one unmoved signal of the palette, and `millpond signals` is asked
+- **THEN** it lists the palette's signal alone, and the line's signal stays unmoved
+
 ### Requirement: What a batch asks is given in plain words
 
 `millpond signals --unmoved` without `--take` SHALL give `questions`, one

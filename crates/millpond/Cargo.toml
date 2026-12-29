@@ -32,6 +32,7 @@ livestore-schema.workspace = true
 livestore-sync.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+nix.workspace = true
 clap.workspace = true
 jiff.workspace = true
 serde.workspace = true

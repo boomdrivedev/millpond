@@ -29,6 +29,19 @@ drive's inbox is millpond's store for the drive, which `--drive` names
 - **WHEN** the configuration holds an `[[inbox]]` with a repository and a branch
 - **THEN** every command is refused naming `inbox`, and saying that a drive's inbox is its store, named by `--drive`
 
+### Requirement: Only the host's own settings give trust
+
+The host's own settings SHALL be the file `.config/millpond/config.toml` in the
+home folder that the computer's list of users gives the account that runs
+millpond, read with no `MILLPOND_CONFIG` set. A file at any other place SHALL be
+read as before and SHALL give no trust, and no field of a file SHALL say that it
+is the host's own (`instant-updates-have-brakes-alerts-and-an-off-switch`).
+
+#### Scenario: A file that a variable names
+
+- **WHEN** `MILLPOND_CONFIG` names a file, or `XDG_CONFIG_HOME` or `HOME` moves the folder that millpond reads
+- **THEN** the command runs by that file, and no run by it counts as a trusted adapter's
+
 ### Requirement: Each inbox's host directories
 
 Each drive's inbox SHALL have its raw bank under

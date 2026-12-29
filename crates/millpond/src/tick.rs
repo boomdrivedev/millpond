@@ -507,7 +507,7 @@ fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, 
     for (open, (onto, revision)) in found {
         let outcome = Outcome::Landing(format!("{onto} {revision}"));
         let act = Act::Land {
-            item: open.item.clone(),
+            window: open.item.clone(),
             send: open.send,
             branch: onto.clone(),
             revision: revision.clone(),
@@ -576,7 +576,7 @@ fn close_due(
     for (name, rule_name) in to_close(&inbox, keeper, &clock::zoned()) {
         let closed_at = clock::stamp();
         let act = Act::Close {
-            item: name.clone(),
+            window: name.clone(),
             rule: rule_name,
         };
         let written = held.write(taker.machine, &closed_at, |head| {
@@ -685,6 +685,7 @@ fn send_closed(
         priority,
     } in to_send(&inbox, keeper)
     {
+        let by = format!("rule:{rule_name}");
         let launch = Launch {
             kind,
             name: format!("{name}--{SEND}"),
@@ -693,7 +694,7 @@ fn send_closed(
             params: items::params(&inbox, &name),
             priority,
             mark: format!(
-                "millpond {} {name} send {SEND} asked by rule:{rule_name}",
+                "millpond {} {name} send {SEND} asked by {by}",
                 drive.as_str()
             ),
         };
@@ -711,8 +712,9 @@ fn send_closed(
         };
         let sent_at = clock::stamp();
         let act = Act::Send {
-            item: name.clone(),
+            window: name.clone(),
             send: SEND,
+            by,
             target: target.clone(),
         };
         let written = taker.stores.hold(&taker.inbox.drive).and_then(|held| {
@@ -794,9 +796,9 @@ mod tests {
     use crate::store::open::{self, STORE};
     use crate::store::{write, Scratch};
 
-    /// The object's words where it refuses version 7, as the cloud words a
+    /// The object's words where it refuses a batch, as the cloud words a
     /// refusal: the event's name, then why.
-    const REFUSED: &str = "v7.BatchPassed is of no version that the cloud speaks for the store";
+    const REFUSED: &str = "v1.BatchPassed is of no version that the cloud speaks for the store";
 
     /// The new intent of the tests' batch.
     const INTENT: &str = "the-shop-has-one-page";
@@ -1022,7 +1024,7 @@ mod tests {
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), Vec::<String>::new());
             assert_eq!(errors.len(), 1, "{errors:?}");
-            for word in ["2027-01-04-a", "`v7.BatchPassed`", REFUSED] {
+            for word in ["2027-01-04-a", "`v1.BatchPassed`", REFUSED] {
                 assert!(errors[0].contains(word), "{errors:?}");
             }
             assert!(!said.exists(), "boom was asked to propose");
@@ -1032,7 +1034,7 @@ mod tests {
                 .into_iter()
                 .map(|(_, name, _)| name)
                 .collect();
-            assert_eq!(names, ["v5.CaptureTaken", "v7.BatchPassed"]);
+            assert_eq!(names, ["v1.CaptureTaken", "v1.BatchPassed"]);
             store.shut().await.unwrap();
 
             door.open();
@@ -1064,7 +1066,7 @@ mod tests {
             "2026-12-15T09:10:00Z",
         );
         let (_, args) = host.pass(passed, "2027-01-04T09:30:00Z");
-        let Ok(Event::BatchPassed(passed)) = Event::read("v7.BatchPassed", args) else {
+        let Ok(Event::BatchPassed(passed)) = Event::read("v1.BatchPassed", args) else {
             panic!("the batch was not read");
         };
         let said = waits(&Batches {
@@ -1089,7 +1091,7 @@ mod tests {
             host.take_line(&line, None, "2026-12-15T09:10:00Z");
             let passed = fixture::pass("2027-01-04-a", &[("a#1", INTENT)], &[], &[INTENT]);
             let (_, args) = host.pass(passed, "2027-01-04T09:30:00Z");
-            let Ok(Event::BatchPassed(passed)) = Event::read("v7.BatchPassed", args) else {
+            let Ok(Event::BatchPassed(passed)) = Event::read("v1.BatchPassed", args) else {
                 panic!("the batch was not read");
             };
             let seq = n as u64 + 1;

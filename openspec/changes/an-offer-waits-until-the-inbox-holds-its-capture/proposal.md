@@ -8,7 +8,7 @@ capture (`words-the-control-plane-takes-are-offered-to-the-inbox@8af367163ae0`;
 rule: an offer waited while the inbox held no capture of its key. The
 change `millpond-proposes-each-new-intent-capture-to-curation` moved the
 offer into the table `offers`, and answered its row by the first
-`v5.CaptureTaken` of its key alone. Two things then break the rule:
+`v1.CaptureTaken` of its key alone. Two things then break the rule:
 
 - A key that an import holds, by `v1.CapturesImported`, answers no row.
   The offer waits for ever, and each tick hands it to weir's take, which
@@ -26,7 +26,7 @@ the offer waiting, names the reason, and is tried again at each tick (8).
 
 - millpond's store gets a third table, `held`: one row for each key
   whose capture the read lays, from the first write in the store's order
-  that lays it, a `v5.CaptureTaken` or a `v1.CapturesImported`, with that
+  that lays it, a `v1.CaptureTaken` or a `v1.CapturesImported`, with that
   write's sequence, host and time. A write that the read passes over, as
   its key or one of its keys is held already, adds no row, as the read
   lays nothing of it.
@@ -58,8 +58,8 @@ None.
 - A record in the store of an offer's refused take, and the attention
   line that the drive's page raises for an offer whose take no retry can
   pass (`an-unreadable-capture-is-an-attention-line@c837d36d271a`). The
-  page reads only the store, and versions 1 to 5 of the store's schema
-  hold no refusal. The record waits on a version of the schema, which
+  page reads only the store, and no event of the store's schema holds a
+  refusal. The record waits on an event of the schema, which
   boomdrive-cloud leads, and the attention line on boomdrive-cloud's
   page. Until then the tick names each refusal in its errors at each
   tick, as statement 8 asks of its report.
@@ -69,8 +69,8 @@ None.
 ## Impact
 
 - `crates/millpond/src/store/open.rs`: the table `held`, the
-  materializers of `v5.CaptureTaken`, `v1.CapturesImported` and
-  `v5.CaptureOffered` that fill it and answer `offers` from it, and their
+  materializers of `v1.CaptureTaken`, `v1.CapturesImported` and
+  `v1.CaptureOffered` that fill it and answer `offers` from it, and their
   tests.
 - `crates/millpond/src/store/read.rs` and `offers.rs`: comments, and
   tests of an offer whose key an import holds.

@@ -1,10 +1,10 @@
 //! The offers of a member's words, end to end through the binary: each
-//! `v5.CaptureOffered` of the drive `local`'s store, which the cloud writes
+//! `v1.CaptureOffered` of the drive `local`'s store, which the cloud writes
 //! and the world commits here, waits until a tick takes it as a capture
 //! keyed `<surface>/<delivery>`
 //! (words-the-control-plane-takes-are-offered-to-the-inbox,
 //! the-service-manager-ticks-millpond). The offers are the two examples of
-//! the pinned `v5/CaptureOffered.schema.json`, and two more of the
+//! the pinned `v1/CaptureOffered.schema.json`, and two more of the
 //! palette's for the new intents that `millpond items` gives
 //! (intent-marks-a-capture-as-a-new-intent).
 
@@ -70,7 +70,7 @@ fn status_gives_an_offer_that_waits() {
         }])
     );
     assert_eq!(status["passed_over"], json!([]), "{status}");
-    assert_eq!(world.events(), ["v5.CaptureOffered"]);
+    assert_eq!(world.events(), ["v1.CaptureOffered"]);
 }
 
 /// The bank's folder of the capture under `key`, on this world's host.
@@ -79,7 +79,7 @@ fn banked(world: &World, key: &str) -> std::path::PathBuf {
 }
 
 /// A tick takes the palette's offer once: its answer's `offers` names the
-/// key, the store holds the offer and then one `v5.CaptureTaken` of the
+/// key, the store holds the offer and then one `v1.CaptureTaken` of the
 /// host, the capture is of the source `palette`, come in through the
 /// intake and not marked, with no title or link, its one signal the
 /// member's ask, unmoved, the offer is banked as `offer.json`, and status
@@ -98,8 +98,8 @@ fn a_tick_takes_a_palette_offer_once() {
     let [(offered, _), (taken, args)] = acts.as_slice() else {
         panic!("two events: {acts:?}");
     };
-    assert_eq!(offered, "v5.CaptureOffered");
-    assert_eq!(taken, "v5.CaptureTaken");
+    assert_eq!(offered, "v1.CaptureOffered");
+    assert_eq!(taken, "v1.CaptureTaken");
     assert_eq!(args["key"], PALETTE);
     assert_eq!(args["host"], HOST);
     assert_eq!(args["adapter"], Value::Null);
@@ -140,7 +140,7 @@ fn a_tick_takes_a_palette_offer_once() {
     );
     let again = world.json(&["tick", "--drive", "local"], "2026-12-15T09:20:00Z", "");
     assert_eq!(again["offers"], json!([]), "{again}");
-    assert_eq!(world.events(), ["v5.CaptureOffered", "v5.CaptureTaken"]);
+    assert_eq!(world.events(), ["v1.CaptureOffered", "v1.CaptureTaken"]);
 }
 
 /// A tick takes the palette's offer and then `mcp`'s, in the store's
@@ -174,7 +174,7 @@ fn a_tick_takes_two_offers_in_the_stores_order() {
 }
 
 /// Two offers of one delivery make one capture: a tick takes one, the
-/// store holds one `v5.CaptureTaken` of its key, and no offer waits
+/// store holds one `v1.CaptureTaken` of its key, and no offer waits
 /// (offer-intake, "Two offers of one delivery").
 #[test]
 fn two_offers_of_one_delivery_make_one_capture() {
@@ -186,7 +186,7 @@ fn two_offers_of_one_delivery_make_one_capture() {
     let takes: Vec<Value> = world
         .acts()
         .into_iter()
-        .filter(|(name, _)| name == millpond::events::v5::CaptureTaken::NAME)
+        .filter(|(name, _)| name == millpond::events::v1::CaptureTaken::NAME)
         .map(|(_, args)| args["key"].clone())
         .collect();
     assert_eq!(takes, [PALETTE]);
@@ -216,14 +216,14 @@ fn a_refused_offer_waits_for_the_next_tick() {
         "{error}"
     );
     assert!(error.contains("bank"), "{error}");
-    assert_eq!(world.events(), ["v5.CaptureOffered"]);
+    assert_eq!(world.events(), ["v1.CaptureOffered"]);
     let status = world.json(&["status", "--drive", "local", "--json"], NOW, "");
     assert_eq!(status["offers"][0]["key"], PALETTE, "{status}");
     fs::remove_file(&blocked).unwrap();
     let next = world.json(&["tick", "--drive", "local"], "2026-12-15T09:20:00Z", "");
     assert_eq!(next["offers"], json!([PALETTE]), "{next}");
     assert_eq!(next["errors"], json!([]), "{next}");
-    assert_eq!(world.events(), ["v5.CaptureOffered", "v5.CaptureTaken"]);
+    assert_eq!(world.events(), ["v1.CaptureOffered", "v1.CaptureTaken"]);
 }
 
 /// A land while the palette's offer waits takes the release alone: the
@@ -253,7 +253,7 @@ fn a_land_takes_no_offer() {
     let keys: Vec<Value> = world
         .acts()
         .into_iter()
-        .filter(|(name, _)| name == millpond::events::v5::CaptureTaken::NAME)
+        .filter(|(name, _)| name == millpond::events::v1::CaptureTaken::NAME)
         .map(|(_, args)| args["key"].clone())
         .collect();
     assert_eq!(keys, [release]);
@@ -304,7 +304,7 @@ fn a_take_before_its_offer_answers_it() {
     assert_eq!(status["passed_over"], json!([]), "{status}");
     let tick = world.json(&["tick", "--drive", "local"], NOW, "");
     assert_eq!(tick["offers"], json!([]), "{tick}");
-    assert_eq!(world.events(), ["v5.CaptureTaken", "v5.CaptureOffered"]);
+    assert_eq!(world.events(), ["v1.CaptureTaken", "v1.CaptureOffered"]);
 }
 
 /// An import line of a capture of `key`, of the source `palette`, with no
@@ -340,7 +340,7 @@ fn an_import_of_its_key_answers_an_offer() {
     let tick = world.json(&["tick", "--drive", "local"], NOW, "");
     assert_eq!(tick["offers"], json!([]), "{tick}");
     assert_eq!(tick["errors"], json!([]), "{tick}");
-    assert_eq!(world.events(), ["v5.CaptureOffered", "v1.CapturesImported"]);
+    assert_eq!(world.events(), ["v1.CaptureOffered", "v1.CapturesImported"]);
 }
 
 /// The palette's offer of `dlv-5c1e9a3f7b2d4e6a8c0f1b3d5e7a9c24`, marked as
@@ -385,7 +385,7 @@ fn new_intents(items: &Value) -> Vec<&str> {
 }
 
 /// A tick with no policy takes `mcp`'s offer, marked, as one
-/// `v5.CaptureTaken` of its key, closes and sends no item, and runs no
+/// `v1.CaptureTaken` of its key, closes and sends no item, and runs no
 /// flume. `millpond items` then gives the capture as one new intent, with
 /// its source, its event time and its one signal, and commits nothing
 /// (new-intents, "A marked offer taken", "A tick takes a marked offer with
@@ -403,8 +403,8 @@ fn a_marked_offer_is_one_new_intent() {
     let [(offered, _), (taken, args)] = acts.as_slice() else {
         panic!("two events: {acts:?}");
     };
-    assert_eq!(offered, "v5.CaptureOffered");
-    assert_eq!(taken, "v5.CaptureTaken");
+    assert_eq!(offered, "v1.CaptureOffered");
+    assert_eq!(taken, "v1.CaptureTaken");
     assert_eq!(args["key"], MCP);
     let items = world.json(&["items", "--drive", "local", "--json"], NOW, "");
     assert_eq!(
@@ -498,11 +498,11 @@ fn a_rule_that_matches_the_mark_leaves_no_new_intent() {
     assert_eq!(tick["errors"], json!([]), "{tick}");
     let acts = world.acts();
     let (name, args) = acts.last().unwrap();
-    assert_eq!(name, "v5.CaptureTaken");
+    assert_eq!(name, "v1.CaptureTaken");
     let join = &args["join"];
     assert_eq!(join["signal"], format!("{MCP}#1"), "{args}");
     assert_eq!(join["rule"], "marked", "{args}");
-    let item = join["item"].as_str().unwrap();
+    let item = join["window"].as_str().unwrap();
     assert!(item.starts_with("marked-"), "{item}");
     let items = world.json(&["items", "--drive", "local", "--json"], NOW, "");
     let listed = items["items"].as_array().unwrap();

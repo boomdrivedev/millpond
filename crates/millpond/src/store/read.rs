@@ -5,12 +5,10 @@
 //! Boom's read lays no record: it moves millpond's position in Boom's
 //! sends, the greatest entry of a `SendRead` the read did not pass over,
 //! which no file or state of a host holds
-//! (a-reader-keeps-its-own-position). A take is a `v5.CaptureTaken`; a
-//! `v1.CaptureTaken` is passed over as an event millpond does not read,
-//! and a `weir-capture/1` record another event lays is refused by weir's
-//! read, naming its place
+//! (a-reader-keeps-its-own-position). A `weir-capture/1` record that an
+//! event lays is refused by weir's read, naming its place
 //! (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
-//! An offer of a member's words, a `v5.CaptureOffered`, lays no record and
+//! An offer of a member's words, a `v1.CaptureOffered`, lays no record and
 //! is passed over by none: the read takes each offer from the store's
 //! `offers` table, one row for each key, `<surface>/<delivery>`, in the
 //! order of its sequence, and an offer waits while its row names no
@@ -34,7 +32,7 @@ use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, Place};
 
 use super::open::{acts, offers};
-use crate::events::{v1, v2, v3, v4, v5, v6, v7};
+use crate::events::v1;
 
 /// How the read takes an event of the store's definition.
 #[derive(Clone, Copy, Debug)]
@@ -45,9 +43,9 @@ enum Class {
     Take,
     /// Lays an import's records, unless any of its keys is held.
     Import,
-    /// Lays an item's close, unless the item is closed.
+    /// Lays the close of a window's item, unless the item is closed.
     Close,
-    /// Lays an item's send, unless the item holds one.
+    /// Lays the send of a window's item, unless the item holds one.
     Send,
     /// Lays a send's landing, unless the send holds one.
     Landing,
@@ -67,29 +65,23 @@ enum Class {
 /// [`crate::events::NAMES`]
 /// (a-reader-names-each-event-by-its-stores-generated-definition).
 const CLASSES: &[(&str, Class)] = &[
-    (v1::CaptureTaken::NAME, Class::Unread),
+    (v1::BatchAnswered::NAME, Class::Unread),
+    (v1::BatchApplied::NAME, Class::Unread),
+    (v1::BatchPassed::NAME, Class::Batch),
+    (v1::BatchProposed::NAME, Class::Unread),
+    (v1::BatchWritten::NAME, Class::Unread),
+    (v1::CaptureOffered::NAME, Class::Offer),
+    (v1::CaptureRead::NAME, Class::Unread),
+    (v1::CaptureTaken::NAME, Class::Take),
     (v1::CapturesImported::NAME, Class::Import),
-    (v1::ItemClosed::NAME, Class::Close),
-    (v1::ItemSent::NAME, Class::Send),
+    (v1::CursorMoved::NAME, Class::Unread),
     (v1::SendLanded::NAME, Class::Landing),
+    (v1::SendRead::NAME, Class::SendRead),
     (v1::SettingsSet::NAME, Class::Settings),
-    (v2::SendRead::NAME, Class::SendRead),
-    (v3::CaptureRead::NAME, Class::Unread),
-    (v3::CursorMoved::NAME, Class::Unread),
-    (v4::ItemHanded::NAME, Class::Unread),
-    (v5::CaptureOffered::NAME, Class::Offer),
-    (v5::CaptureTaken::NAME, Class::Take),
-    (v6::BatchAnswered::NAME, Class::Unread),
-    (v6::BatchApplied::NAME, Class::Unread),
-    (v6::BatchProposed::NAME, Class::Unread),
-    (v6::BatchWritten::NAME, Class::Unread),
-    (v6::CaptureTaken::NAME, Class::Unread),
-    (v6::SendLanded::NAME, Class::Unread),
-    (v6::TriggerReceived::NAME, Class::Unread),
-    (v6::WindowClosed::NAME, Class::Unread),
-    (v6::WindowHanded::NAME, Class::Unread),
-    (v6::WindowSent::NAME, Class::Unread),
-    (v7::BatchPassed::NAME, Class::Batch),
+    (v1::TriggerReceived::NAME, Class::Unread),
+    (v1::WindowClosed::NAME, Class::Close),
+    (v1::WindowHanded::NAME, Class::Unread),
+    (v1::WindowSent::NAME, Class::Send),
 ];
 
 /// How the read takes the event `name`: its class in [`CLASSES`], and
@@ -138,7 +130,7 @@ pub struct Position {
     pub last: Option<LastSend>,
 }
 
-/// An offer of a member's words, a `v5.CaptureOffered`, as the store's
+/// An offer of a member's words, a `v1.CaptureOffered`, as the store's
 /// `offers` table holds it: its sequence in the store, its key,
 /// `<surface>/<delivery>`, each field of the event, and the write that
 /// holds the capture of its key, a take or an import, by that key, its
@@ -175,16 +167,16 @@ impl Offered {
     }
 }
 
-/// A curation run's batch that stands: a `v7.BatchPassed` that the read
+/// A curation run's batch that stands: a `v1.BatchPassed` that the read
 /// laid, with its sequence in the store.
 #[derive(Clone, Debug)]
 pub struct Batch {
     pub seq: u64,
-    pub passed: v7::BatchPassed,
+    pub passed: v1::BatchPassed,
 }
 
 /// The signal of each move of `batch`, in the order of its four lists.
-fn signals_of(batch: &v7::BatchPassed) -> impl Iterator<Item = &str> {
+fn signals_of(batch: &v1::BatchPassed) -> impl Iterator<Item = &str> {
     let moves = batch.joins.iter().chain(&batch.attaches);
     moves
         .map(|moved| moved.signal.as_str())
@@ -363,7 +355,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 }
                 let mut leave = Vec::new();
                 if let Value::Object(join) = &args["join"] {
-                    let item = join["item"].as_str().unwrap_or_default().to_string();
+                    let item = join["window"].as_str().unwrap_or_default().to_string();
                     let signal = join["signal"].as_str().unwrap_or_default();
                     if laid.closed.contains(&item) {
                         leave.push(Place::Moves.path());
@@ -400,7 +392,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.lay(records, &[]);
             }
             Class::Close => {
-                let item = text(args, "item");
+                let item = text(args, "window");
                 if laid.closed.contains(&item) {
                     let over = passed(item, "the item is closed".into());
                     laid.passed_over.push(over);
@@ -410,7 +402,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.closed.insert(item);
             }
             Class::Send => {
-                let item = text(args, "item");
+                let item = text(args, "window");
                 let send = args["send"].as_i64().unwrap_or_default();
                 if laid.sent.contains(&item) {
                     let over = passed(
@@ -424,7 +416,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 laid.sent.insert(item);
             }
             Class::Landing => {
-                let item = text(args, "item");
+                let item = text(args, "window");
                 let send = args["send"].as_i64().unwrap_or_default();
                 if laid.landed.contains(&(item.clone(), send)) {
                     let over = passed(
@@ -457,7 +449,7 @@ pub fn lay(acts: &[(u64, String, Value)]) -> Result<Read, String> {
                 };
             }
             Class::Batch => {
-                let batch: v7::BatchPassed = serde_json::from_value(args.clone())
+                let batch: v1::BatchPassed = serde_json::from_value(args.clone())
                     .map_err(|error| format!("the {name} at {seq} does not read: {error}"))?;
                 let why = if laid.batches.contains(&*batch.batch) {
                     Some("its name is held".to_string())
@@ -598,7 +590,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v5.CaptureTaken".into(),
+                    "v1.CaptureTaken".into(),
                     "vega".into(),
                     "its key is held".into()
                 )]
@@ -636,7 +628,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v5.CaptureTaken".into(),
+                    "v1.CaptureTaken".into(),
                     "vega".into(),
                     format!("its item {ITEM} is closed")
                 )]
@@ -659,7 +651,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v5.CaptureTaken".into(),
+                    "v1.CaptureTaken".into(),
                     "vega".into(),
                     "the item's record is laid already".into()
                 )]
@@ -710,7 +702,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v1.ItemClosed".into(),
+                    "v1.WindowClosed".into(),
                     "vega".into(),
                     "the item is closed".into()
                 )]
@@ -737,7 +729,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v1.ItemSent".into(),
+                    "v1.WindowSent".into(),
                     "vega".into(),
                     "the item holds a send".into()
                 )]
@@ -781,7 +773,7 @@ mod tests {
         kit::run(Setup::default(), |kit| async move {
             let place = format!("inbox/captures/{KEY}/capture.rec");
             let event = (
-                "v5.CaptureTaken".to_string(),
+                "v1.CaptureTaken".to_string(),
                 json!({
                     "key": KEY, "host": "deneb", "at": "2026-11-19T10:03:00Z",
                     "adapter": null, "join": null, "wait": null, "answers": null,
@@ -804,41 +796,27 @@ mod tests {
         )
     }
 
-    /// A store that holds a take of version 1 and then one of version 5
-    /// lays the capture of version 5 alone, and lists the take of version 1
-    /// as passed over, an event millpond does not read (drive-store, "A
-    /// store that holds a take of version 1";
-    /// until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format).
+    /// A trigger that the cloud wrote before a take is listed as passed over,
+    /// an event millpond does not read, and the capture is laid (drive-store,
+    /// "A trigger before a take").
     #[test]
-    fn a_take_of_version_1_is_passed_over() {
+    fn an_event_that_carries_nothing_for_the_read_is_passed_over() {
         kit::run(Setup::default(), |kit| async move {
-            let old = "release/github/boomdrivedev/sluice/0.96.0";
-            let v1 = (
-                "v1.CaptureTaken".to_string(),
-                json!({
-                    "key": old, "host": "deneb", "at": "2026-11-18T10:03:00Z",
-                    "adapter": null, "join": null,
-                    "records": [{
-                        "place": format!("inbox/captures/{old}/capture.rec"),
-                        "text": weir_capture_1("0.96.0"),
-                    }],
-                }),
-            );
-            let v5 = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
             let store = opened(&kit, &local(), None).await;
-            commit_all(&store, &[&v1, &v5]).await;
+            store
+                .commit(vec![open::tests::example(v1::TriggerReceived::NAME)])
+                .await
+                .unwrap();
+            let take = Host::new("deneb").take("sluice", "0.97.0", None, "2026-11-19T10:03:00Z");
+            commit_all(&store, &[&take]).await;
             let read = read(&store).unwrap();
-            let held: Vec<String> = read.inbox.keys().map(|key| key.to_string()).collect();
-            assert_eq!(held, [KEY]);
-            assert_eq!(
-                passed(&read),
-                [(
-                    "v1.CaptureTaken".into(),
-                    "deneb".into(),
-                    "millpond reads no such event".into()
-                )]
-            );
-            assert_eq!(read.passed_over[0].seq, 1);
+            assert!(read.inbox.holds(&Key::parse(KEY).unwrap()));
+            let [over] = read.passed_over.as_slice() else {
+                panic!("one event passed over: {:?}", read.passed_over);
+            };
+            assert_eq!(over.event, "v1.TriggerReceived");
+            assert_eq!(over.why, "millpond reads no such event");
+            assert_eq!(over.seq, 1);
         });
     }
 
@@ -928,12 +906,12 @@ mod tests {
                 passed(&read),
                 [
                     (
-                        "v5.CaptureTaken".into(),
+                        "v1.CaptureTaken".into(),
                         "vega".into(),
                         "its key is held".into()
                     ),
                     (
-                        "v2.SendRead".into(),
+                        "v1.SendRead".into(),
                         "vega".into(),
                         "its send is read".into()
                     ),
@@ -1060,7 +1038,7 @@ mod tests {
             assert_eq!(
                 passed(&read),
                 [(
-                    "v5.CaptureTaken".into(),
+                    "v1.CaptureTaken".into(),
                     "vega".into(),
                     "its key is held".into()
                 )]
@@ -1196,6 +1174,21 @@ mod tests {
         assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
     }
 
+    /// An intent that stands with a subject longer than a file may write
+    /// stays readable, whole (curation, "A longer subject that stands").
+    #[test]
+    fn a_new_intent_that_stands_with_a_longer_subject_is_read_whole() {
+        let (mut altair, _, takes) = two_hosts();
+        let intent = "the-shop-has-one-page";
+        let first = signal(PALETTE);
+        let mut long = pass("2027-01-04-a", &[(&first, intent)], &[], &[intent]);
+        long.intents[0].subject = "s".repeat(120);
+        let batch = altair.pass(long, "2027-01-04T09:00:00Z");
+        let read = read_of(&takes, &[&batch]);
+        assert_eq!(standing(&read), ["2027-01-04-a"]);
+        assert_eq!(read.batches[0].passed.intents[0].subject.len(), 120);
+    }
+
     /// drive-store, "Two batches that move one signal".
     #[test]
     fn a_passed_batch_of_a_moved_signal_is_passed_over_whole() {
@@ -1210,7 +1203,7 @@ mod tests {
         assert_eq!(
             passed(&read),
             [(
-                "v7.BatchPassed".into(),
+                "v1.BatchPassed".into(),
                 "vega".into(),
                 format!("its signal {first} has a standing move")
             )]
@@ -1235,7 +1228,7 @@ mod tests {
         let why = format!("its signal {} has a standing move", signal(KEY));
         assert_eq!(
             passed(&read),
-            [("v7.BatchPassed".into(), "vega".into(), why)]
+            [("v1.BatchPassed".into(), "vega".into(), why)]
         );
     }
 
@@ -1252,7 +1245,7 @@ mod tests {
         let why = format!("its signal {first} is not held");
         assert_eq!(
             passed(&read),
-            [("v7.BatchPassed".into(), "altair".into(), why)]
+            [("v1.BatchPassed".into(), "altair".into(), why)]
         );
     }
 
@@ -1269,7 +1262,7 @@ mod tests {
         assert_eq!(
             passed(&read),
             [(
-                "v7.BatchPassed".into(),
+                "v1.BatchPassed".into(),
                 "vega".into(),
                 "its name is held".into()
             )]
@@ -1355,8 +1348,8 @@ mod tests {
             let keys: BTreeSet<String> = first.iter().chain(&second).map(|n| format!("release/github/boomdrivedev/tool/1.{n}.0")).collect();
             let held: BTreeSet<String> = read.inbox.keys().map(|key| key.to_string()).collect();
             prop_assert_eq!(held, keys);
-            let close_at = acts.iter().position(|(_, name, _)| name == v1::ItemClosed::NAME).unwrap();
-            let first_take = |key: &str| acts.iter().position(|(_, name, args)| name == v5::CaptureTaken::NAME && args["key"] == key).unwrap();
+            let close_at = acts.iter().position(|(_, name, _)| name == v1::WindowClosed::NAME).unwrap();
+            let first_take = |key: &str| acts.iter().position(|(_, name, args)| name == v1::CaptureTaken::NAME && args["key"] == key).unwrap();
             for signal in read.inbox.item_signals(ITEM) {
                 prop_assert!(first_take(signal.key.as_str()) < close_at, "{} joined after the close", signal);
             }

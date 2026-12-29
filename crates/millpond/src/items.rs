@@ -345,7 +345,7 @@ window = "*/10 * * * *"
                 }],
             }])
         );
-        assert_eq!(scratch.events(), ["v5.CaptureTaken"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
     }
 
     /// Two marked captures are listed by their event times, the oldest
@@ -464,7 +464,7 @@ window = "*/10 * * * *"
         assert_eq!(listed, [ITEM]);
         assert_eq!(
             scratch.events(),
-            ["v5.CaptureTaken"],
+            ["v1.CaptureTaken"],
             "items committed an event"
         );
     }

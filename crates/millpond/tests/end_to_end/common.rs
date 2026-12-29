@@ -391,13 +391,13 @@ esac
         })
     }
 
-    /// Commits one `v5.CaptureOffered` of `args` to the drive `local`'s
+    /// Commits one `v1.CaptureOffered` of `args` to the drive `local`'s
     /// store, as the cloud writes it for the member: a store with no
     /// principal checks no maker.
     pub fn offer(&self, args: Value) {
         self.with_stores(|stores| {
             let held = stores.hold(&local()).unwrap();
-            held.commit(Event::read("v5.CaptureOffered", args).unwrap())
+            held.commit(Event::read("v1.CaptureOffered", args).unwrap())
                 .unwrap();
             held.shut();
         });

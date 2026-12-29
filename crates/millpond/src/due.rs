@@ -14,7 +14,7 @@ use livestore_schema::Event as _;
 use serde_json::Value;
 use tokio::time::Instant;
 
-use crate::events::v6;
+use crate::events::v1;
 use crate::settings::{ItemsGo, Settings};
 use crate::store::read::Read;
 use crate::store::synced::Synced;
@@ -109,7 +109,7 @@ pub fn look(
 
     let triggers = acts
         .iter()
-        .filter(|(_, name, _)| name == v6::TriggerReceived::NAME)
+        .filter(|(_, name, _)| name == v1::TriggerReceived::NAME)
         .count();
     if triggers != answered.triggers {
         due.push(Due::Trigger);
@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn a_trigger_is_due_until_a_tick_follows_it() {
         // The read passes a trigger over, so its fields count for nothing.
-        let events = [(v6::TriggerReceived::NAME.to_string(), json!({}))];
+        let events = [(v1::TriggerReceived::NAME.to_string(), json!({}))];
         let mut answered = Answered::default();
         let look = looked(&events, &cloud(0), false, &answered);
         assert_eq!(look.due, [Due::Trigger]);

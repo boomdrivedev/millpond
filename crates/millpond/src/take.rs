@@ -85,7 +85,7 @@ pub fn act(taken: &Taken, adapter: Option<String>) -> Act {
         };
         Some(Join {
             signal: rule_move.signal.to_string(),
-            item: item.clone(),
+            window: item.clone(),
             rule: rule_move.rule.clone(),
         })
     });
@@ -395,17 +395,16 @@ priority = "low"
         let first = taker.take_lines(&lines, None, CameIn::Intake).unwrap();
         assert_eq!(first.taken.len(), 1, "{first:?}");
         assert_eq!(first.taken[0].as_str(), KEY);
-        assert_eq!(scratch.events(), ["v5.CaptureTaken"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
         let read = scratch.stores.read(&local()).unwrap();
         assert!(read.inbox.holds(&Key::parse(KEY).unwrap()));
     }
 
-    /// A take with no policy is one `v5.CaptureTaken` with no adapter and
-    /// no join, wait or answer, its capture's record `weir-capture/2`, and
-    /// the store holds no `v1.CaptureTaken`
+    /// A take with no policy is one `v1.CaptureTaken` with no adapter and
+    /// no join, wait or answer, its capture's record `weir-capture/2`
     /// (a-rules-soak-waits-as-a-row-in-millpond).
     #[test]
-    fn a_take_with_no_rule_is_version_5_with_no_join_wait_or_answer() {
+    fn a_take_with_no_rule_has_no_join_wait_or_answer() {
         let scratch = Scratch::new();
         take_at(
             &scratch,
@@ -418,7 +417,7 @@ priority = "low"
         let [(name, args)] = acts.as_slice() else {
             panic!("one event: {acts:?}");
         };
-        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(name, "v1.CaptureTaken");
         assert_eq!(args["key"], KEY);
         assert_eq!(args["host"], "deneb");
         assert_eq!(args["adapter"], Value::Null);
@@ -444,18 +443,18 @@ priority = "low"
         );
         let acts = acts(&scratch);
         let (name, args) = &acts[0];
-        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(name, "v1.CaptureTaken");
         assert_eq!(args["adapter"], "releases");
         assert_eq!(
             args["join"],
-            json!({"signal": format!("{KEY}#1"), "item": ITEM, "rule": "family"})
+            json!({"signal": format!("{KEY}#1"), "window": ITEM, "rule": "family"})
         );
         assert_eq!(args["wait"], Value::Null);
         assert_eq!(args["answers"], Value::Null);
     }
 
     /// A patch taken before production's soak has passed lands with no
-    /// move: one write, one `v5.CaptureTaken`, carries the capture, its own
+    /// move: one write, one `v1.CaptureTaken`, carries the capture, its own
     /// signal and the rule's wait of that signal on `point-releases`,
     /// holding at the soak's end; the event names no join and no answer,
     /// the inbox holds the capture and its signal, its moves record no move
@@ -478,7 +477,7 @@ priority = "low"
         let [(name, args)] = acts.as_slice() else {
             panic!("one event: {acts:?}");
         };
-        assert_eq!(name, "v5.CaptureTaken");
+        assert_eq!(name, "v1.CaptureTaken");
         let capture = records_at(args, &format!("inbox/captures/{ZOD}/capture.rec")).unwrap();
         assert!(capture.starts_with("format: weir-capture/2\n"), "{capture}");
         let signals = records_at(args, &format!("inbox/captures/{ZOD}/signals.rec")).unwrap();
@@ -518,7 +517,7 @@ priority = "low"
         let again = taker.take_lines(&lines, None, CameIn::Intake).unwrap();
         assert!(again.taken.is_empty(), "{again:?}");
         assert_eq!(again.held, 1);
-        assert_eq!(scratch.events(), ["v5.CaptureTaken"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
     }
 
     #[test]

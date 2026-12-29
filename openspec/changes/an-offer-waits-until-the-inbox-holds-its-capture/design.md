@@ -6,17 +6,17 @@ See proposal.md for why. How things stand now:
 
 - `store::open::schema` has two tables. `acts` holds each event by its
   sequence. `offers` holds one row for each key, `<surface>/<delivery>`,
-  from the first `v5.CaptureOffered` of the key.
-- The materializer of `v5.CaptureTaken` answers the row of its key,
+  from the first `v1.CaptureOffered` of the key.
+- The materializer of `v1.CaptureTaken` answers the row of its key,
   `args.key`, where `taken_as` is null. The materializer of
-  `v5.CaptureOffered` answers its new row from the first
-  `v5.CaptureTaken` of its key that `acts` holds before it.
+  `v1.CaptureOffered` answers its new row from the first
+  `v1.CaptureTaken` of its key that `acts` holds before it.
   `v1.CapturesImported` answers no row.
 - `store::read::lay` lays the inbox from `acts`. It passes over a
-  `v5.CaptureTaken` whose key the inbox holds, and a
+  `v1.CaptureTaken` whose key the inbox holds, and a
   `v1.CapturesImported` of which any key is held, and lays nothing of
-  either. It passes over each `v1.CaptureTaken`. So a capture of a key
-  comes into the inbox only from a `v5.CaptureTaken` or a
+  either. So a capture of a key
+  comes into the inbox only from a `v1.CaptureTaken` or a
   `v1.CapturesImported` that the read lays, by its record
   `inbox/captures/<key>/capture.rec`.
 - `Read::waiting` gives each row of `offers` whose `taken_as` is null.
@@ -49,7 +49,7 @@ of the two events that lay a capture fill it, by the read's own rule:
 
 | event | the read lays it when | rows of `held` |
 |---|---|---|
-| `v5.CaptureTaken` | no row of `held` names its `key` | each key whose `capture.rec` its records hold |
+| `v1.CaptureTaken` | no row of `held` names its `key` | each key whose `capture.rec` its records hold |
 | `v1.CapturesImported` | no row of `held` names any of its `keys` | each key whose `capture.rec` its records hold |
 
 Each row names the write's sequence, its host and its time. The key of a
@@ -73,10 +73,10 @@ conflict on `key`. A later write of a held key adds no row.
 
 ### 2. The row of `held` answers the row of `offers`, in either order
 
-The materializers of `v5.CaptureTaken` and `v1.CapturesImported`, after
+The materializers of `v1.CaptureTaken` and `v1.CapturesImported`, after
 their rows of `held`, update each row of `offers` whose key a row of
 `held` of their own sequence names, and whose `taken_as` is null. The
-materializer of `v5.CaptureOffered`, after its row, answers it from the
+materializer of `v1.CaptureOffered`, after its row, answers it from the
 row of `held` of its key, where one is. The row takes `taken_as` the
 key, `taken_by` the host and `taken_at` the time of that row of `held`.
 No other event answers a row.

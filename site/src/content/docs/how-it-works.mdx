@@ -115,6 +115,11 @@ and lists the host's drives, each by its name and its id:
 millpond: this host keeps no drive `wrok`: it has no store here, and no host.toml of the host lists it. The host's drives: work (d1), d2
 ```
 
+millpond reads one form of each event. Where an earlier millpond wrote a
+store, each command refuses it, names the event and says what to do. To start
+over with an empty inbox, move the store's folder to another place and keep it
+there as your copy. Where the cloud keeps the drive, make a new drive.
+
 A read makes no store. A listed drive with no store on the host reads as
 empty, and its status says that the host keeps no store of it yet. The
 first write to a drive makes its store.
@@ -216,14 +221,13 @@ new position. A tick that stops partway, or two hosts that read the
 same send, take each note once. `millpond status` gives the position and
 the last send read, and asks Boom nothing.
 
-The record of a send is an event of version 2 of millpond's store, and
-millpond commits it only once Boomdrive's cloud speaks that version.
-Until then a tick commits nothing of a send, keeps none of its notes,
-and names the send in its errors; the next tick asks from the same
-position:
+The record of a send is the event `v1.SendRead` of millpond's store, which
+millpond does not write yet. Until it does, a tick commits nothing of a send,
+keeps none of its notes, and names the send in its errors; the next tick asks
+from the same position:
 
 ```json
-{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, its name is none of the event names that the cloud speaks for the store; LiveStore took none of its events"]}
+{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v1.SendRead`, its name is none of the event names that the cloud speaks for the store; LiveStore took none of its events"]}
 ```
 
 ## Words a member offers
@@ -404,6 +408,7 @@ there, and may be empty:
   ],
   "elaborations": [
     {
+      "subject": "What the shop's one page holds",
       "kind": "ruling",
       "intents": ["the-shop-has-one-page"],
       "why": "The words state the rule whole.",
@@ -415,6 +420,9 @@ there, and may be empty:
 
 `others` holds each signal that leads to no work, with its `move`, which
 is `drop`, `answered` or `challenge`, its `claim` and its `why`. The
+`subject` of an elaboration says what this piece of work is about, so that a
+person can tell one from another. It may read the same as its intent's. The
+`subject` of an intent or an elaboration is one line of 1 to 80 characters. The
 `why` of a chore or an elaboration says in one sentence why it is one, as
 its card shows it. Its `questions` are the ones that only a member can
 answer, three at the most, and none where nothing is missing. The `brief`
@@ -434,6 +442,7 @@ each as `<name>@<version>`. This one asks which of two notes holds:
 
 ```json
 {
+  "subject": "Whether the page shows the price",
   "kind": "ruling",
   "intents": ["the-page-shows-the-price"],
   "why": "Two notes ask for opposite things.",
@@ -472,8 +481,8 @@ work starts. The answer names the batch, the signals that passed, the new
 intents and those that Boom now holds from it. A signal that the file
 leaves out stays unmoved, and the next `signals` lists it again.
 
-millpond gives the flume kind that makes such a run, `millpond/curate`,
-in [`plugins/boomdrive/kinds`](https://github.com/boomdrivedev/millpond/tree/main/plugins/boomdrive/kinds).
+Boomdrive's cloud gives the flume kind that makes such a run,
+`millpond/curate`.
 Its one agent reads the signals and writes the file, and its program hands
 the file to `millpond curate`. A refused file goes back to the agent once.
 The kind needs a flume that reads a stage's `context`.

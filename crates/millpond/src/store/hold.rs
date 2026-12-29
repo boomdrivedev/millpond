@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_resident::check::Spoken;
-use weir_resident::store::{DriveId, OpenError, OpenStore};
+use weir_resident::store::{DriveId, OpenError, OpenStore, STORES};
 use weir_resident::sync::Attached;
 use weir_resident::tasks::Tasks;
 
@@ -82,7 +82,7 @@ async fn hold_named(
                 tokio::time::sleep(AGAIN).await;
             }
             Err(OpenError::Held(_)) => return Err(still_held(drive)),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(open::told(error.to_string(), &open::folder(state, drive))),
         }
     }
 }
@@ -150,7 +150,10 @@ impl Stores {
                     tokio::time::sleep(AGAIN).await;
                 }
                 Err(OpenError::Held(_)) => return Err(still_held(drive)),
-                Err(error) => return Err(error.to_string()),
+                Err(error) => {
+                    let folder = open::folder(&self.state, drive);
+                    return Err(open::told(error.to_string(), &folder));
+                }
             }
         }
     }
@@ -317,8 +320,14 @@ impl Held<'_> {
                 .stores
                 .block_on(store.caught_up(within))
                 .map(|_| ())
-                .map_err(|behind| behind.to_string()),
-            By::Host(led) => self.stores.block_on(led.caught_up(within)),
+                .map_err(|behind| open::told(behind.to_string(), store.folder())),
+            By::Host(led) => self
+                .stores
+                .block_on(led.caught_up(within))
+                .map_err(|behind| {
+                    let stores = self.stores.state.join(STORES);
+                    open::told(behind, &stores.join(led.id()))
+                }),
         }
     }
 
@@ -358,12 +367,140 @@ impl Drop for Held<'_> {
 
 #[cfg(test)]
 mod tests {
+    use livestore_schema::Schema;
+    use serde::{Deserialize, Serialize};
     use weir_capture::Key;
+    use weir_instance::{Checker, Refused, Version};
     use weir_resident::kit::{self, Setup};
+    use weir_resident::store::{Build, Opening};
 
     use super::*;
     use crate::store::drive::local;
     use crate::store::fixture;
+
+    /// A take as an earlier millpond wrote it, under a name that no event has
+    /// now.
+    #[derive(livestore_schema::Event, Deserialize, Serialize, Clone, Debug)]
+    #[event(name = "v5.CaptureTaken")]
+    struct OlderTake {
+        key: String,
+    }
+
+    /// A landing as an earlier millpond wrote it, under a name that stands,
+    /// with the item in place of the window.
+    #[derive(livestore_schema::Event, Deserialize, Serialize, Clone, Debug)]
+    #[event(name = "v1.SendLanded")]
+    struct OlderLanding {
+        item: String,
+    }
+
+    fn takes_any(name: &str) -> Result<Checker, Refused> {
+        const ANY: &str = r#"{"type": "object"}"#;
+        let versions = [
+            Version {
+                number: 1,
+                shared: None,
+                files: &[("SendLanded", ANY)],
+            },
+            Version {
+                number: 5,
+                shared: None,
+                files: &[("CaptureTaken", ANY)],
+            },
+        ];
+        weir_instance::checker(&versions, name)
+    }
+
+    /// Writes the store of `drive` that an earlier millpond leaves in `state`,
+    /// with `event` alone.
+    async fn left_by_an_earlier_millpond<E>(state: &Path, drive: &DriveId, tasks: &Tasks, event: E)
+    where
+        E: livestore_schema::Event,
+    {
+        let opening = Opening::new(
+            &open::folders(state),
+            open::STORE,
+            drive.as_str(),
+            Schema::builder().materialize::<E, _>(|_, _| Ok(Vec::new())),
+            Spoken {
+                names: &["v1.SendLanded", "v5.CaptureTaken"],
+                checker: takes_any,
+                makers: &[],
+            },
+            Build::new("0123456789ab", "an earlier build"),
+        );
+        let store =
+            weir_resident::store::open(opening, tasks.tracker(), tasks.token().child_token())
+                .await
+                .unwrap();
+        store.commit(vec![event.into()]).await.unwrap();
+        store.shut().await.unwrap();
+    }
+
+    /// The store that an earlier millpond left with `older`, the event `name`,
+    /// is refused in one sentence that says what to do, keeps its log, and
+    /// starts over empty once its folder is moved.
+    fn an_older_store_says_how_to_start_over<E>(older: E, name: &'static str)
+    where
+        E: livestore_schema::Event,
+    {
+        kit::run(Setup::default(), |kit| async move {
+            let (state, drive) = (kit.state(), local());
+            left_by_an_earlier_millpond(state, &drive, kit.tasks(), older).await;
+            let folder = open::folder(state, &drive);
+            let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
+            let opened = || hold(state, &drive, None, open::spoken(), tasks, stop);
+
+            for _ in 0..2 {
+                let Err(why) = opened().await else {
+                    panic!("a store with an older {name} opened");
+                };
+                assert_eq!(
+                    why,
+                    format!(
+                        "the store at {} holds `{name}` in a form that this millpond does not \
+                         read: where an earlier millpond wrote it, start over with an empty inbox \
+                         by moving that folder to another place, which keeps it as your copy, or, \
+                         where the cloud keeps the drive, by making a new drive; where a newer one \
+                         wrote it, update millpond",
+                        folder.display()
+                    )
+                );
+            }
+
+            std::fs::rename(&folder, state.join("kept")).unwrap();
+            let store = opened().await.unwrap();
+            assert!(open::acts(&store).unwrap().is_empty());
+        });
+    }
+
+    /// An event of no name that this build knows never reads as an empty
+    /// inbox (drive-store, "A store that an earlier millpond left").
+    #[test]
+    fn a_store_with_an_event_of_an_older_name_says_how_to_start_over() {
+        let key = fixture::KEY.to_string();
+        an_older_store_says_how_to_start_over(OlderTake { key }, "v5.CaptureTaken");
+    }
+
+    /// An event of a name that stands, in an older form (drive-store, "An
+    /// older form under a name that stands").
+    #[test]
+    fn a_store_with_an_event_of_an_older_form_says_how_to_start_over() {
+        let item = fixture::ITEM.to_string();
+        an_older_store_says_how_to_start_over(OlderLanding { item }, "v1.SendLanded");
+    }
+
+    /// A store that fails for another reason keeps that reason's words.
+    #[test]
+    fn a_store_that_fails_otherwise_is_told_as_it_was() {
+        let folder = Path::new("/state/stores/millpond_local");
+        for why in [
+            "another leader holds the store",
+            "the head of its session's tables could not be read",
+        ] {
+            assert_eq!(open::told(why.into(), folder), why);
+        }
+    }
 
     #[test]
     fn a_second_opening_waits_and_opens_once_the_first_shuts() {

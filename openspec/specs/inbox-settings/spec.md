@@ -31,8 +31,8 @@ not one millpond or weir's policy defines or a value is not of its kind
 ### Requirement: Each adapter names its host and schedule
 
 Each `[adapters.<name>]` table SHALL name the one `host` the adapter runs
-on and its `schedule`, and MAY give its `config`; a table missing either
-is refused naming it, and a schedule that does not parse leaves that
+on and its `schedule`, and MAY give its `config` and `advisories`; a table
+missing a host or a schedule is refused naming it, and a schedule that does not parse leaves that
 adapter not run, saying why (3, 28; C.2, C.4).
 
 #### Scenario: An adapter with no host
@@ -173,3 +173,43 @@ of seconds in the field `lock_stale_seconds`, and SHALL answer no field
 
 - **WHEN** `millpond settings` is asked of a drive whose store holds no `SettingsSet`
 - **THEN** the answer's settings hold `lock_stale_seconds` 3600
+
+### Requirement: The settings give the number of updates in a day
+
+The settings' top-level field `updates_a_day` SHALL give how many updates of
+each repository start in a day with no person's act, 50 where the settings give
+none. 0 SHALL let none start by itself. A value that is not a whole number of 0
+or more SHALL refuse the settings, naming the field. `millpond settings` SHALL
+answer the number that stands.
+
+#### Scenario: No number given
+
+- **WHEN** settings with no `updates_a_day` are recorded
+- **THEN** `millpond settings` answers `updates_a_day` 50
+
+#### Scenario: Another number
+
+- **WHEN** settings with `updates_a_day = 200` are recorded
+- **THEN** `millpond settings` answers `updates_a_day` 200
+
+#### Scenario: A number below none
+
+- **WHEN** `millpond settings --set` is given `updates_a_day = -1`
+- **THEN** it is refused, saying that `updates_a_day` is not a count of updates, and the store holds no new `SettingsSet`
+
+### Requirement: An adapter's table says whether its word for an advisory counts
+
+`advisories = true` in an adapter's table SHALL make it trusted for
+advisories, which `update-limit` reads. It SHALL be trusted by nothing else,
+and `false` SHALL stand where the table gives none. A value that is not true or
+false SHALL refuse the settings, naming the field.
+
+#### Scenario: An adapter that is trusted for advisories
+
+- **WHEN** settings are recorded whose `[adapters.headwater]` holds `advisories = true`, and whose `[adapters.feeds]` holds no such key
+- **THEN** `headwater` alone is trusted
+
+#### Scenario: A value that is no yes or no
+
+- **WHEN** `millpond settings --set` is given `advisories = "yes"` in `[adapters.headwater]`
+- **THEN** it is refused, saying that `adapters.headwater.advisories` is not true or false, and the store holds no new `SettingsSet`

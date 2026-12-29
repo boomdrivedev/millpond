@@ -23,11 +23,12 @@
 //! (an-elaboration-is-a-flume-kind-that-proposes-claims-to-boom).
 //!
 //! Each send, the oldest first, is one commit of the drive's store, all or
-//! none: a `v5.CaptureTaken` for each note taken, formed at the head with the
+//! none: a `v1.CaptureTaken` for each note taken, formed at the head with the
 //! captures before it in the send laid on it, then one `SendRead` naming
 //! the send's entry, millpond's new position, so no note is read twice or
 //! lost when a tick stops partway or two hosts read at once
 //! (a-reader-keeps-its-own-position).
+use std::collections::BTreeSet;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -125,8 +126,11 @@ struct SendFields {
     notes: Vec<Value>,
 }
 
-/// Boom's answer: the position asked after, the log's last entry Boom
-/// read, and each send after the position, the oldest first.
+/// Boom's answer: the position asked after, the log's last settled entry,
+/// and each send after the position up to it, the oldest first. The head can
+/// lie before the position, where this host's copy of Boom waits for the
+/// cloud. millpond's position is the entry of a send it read and never the
+/// head, so no head moves it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sends {
     pub after: i64,
@@ -310,6 +314,8 @@ struct SendInbox<'a> {
     machine: &'a str,
     events: Vec<Event>,
     kept: Vec<Key>,
+    /// The rules with no window, as [`crate::take::windowless`] gives them.
+    windowless: BTreeSet<String>,
 }
 
 impl TakeInbox for SendInbox<'_> {
@@ -321,13 +327,14 @@ impl TakeInbox for SendInbox<'_> {
         if self.laid.holds(&taken.capture.key) {
             return Ok(Wrote::Held);
         }
-        let write = crate::take::write_of(&self.laid, taken).map_err(Refusal)?;
+        let (taken, write) =
+            crate::take::own_write(&self.laid, taken, &self.windowless).map_err(Refusal)?;
         let next = self
             .laid
             .check(&write)
             .map_err(|refused| Refusal(refused.to_string()))?;
         let records = write::records(&self.laid, &write).map_err(Refusal)?;
-        let act = crate::take::act(taken, None);
+        let act = crate::take::act(&taken, None);
         let event = write::event(act, self.machine, &taken.capture.taken_at, records);
         self.events.push(event);
         self.kept.push(taken.capture.key.clone());
@@ -350,7 +357,7 @@ pub struct SendTaken {
 /// after the send's entry, which writes nothing; otherwise weir's steps
 /// over each note's line, the keeper's policy at the head read in each
 /// capture's write, and once they end with nothing refused, one commit of
-/// each capture's `v5.CaptureTaken` and then the send's `SendRead`. A note
+/// each capture's `v1.CaptureTaken` and then the send's `SendRead`. A note
 /// refused commits nothing of the send, lets go what was banked for it,
 /// and is named with why. Where another write came to the store between the
 /// read of the head and the commit, the send is formed again at the new
@@ -402,6 +409,7 @@ fn take_send_at(
         machine,
         events: Vec::new(),
         kept: Vec::new(),
+        windowless: crate::take::windowless_of(&settings),
     };
     let mut keys = Vec::new();
     let mut refused = None;
@@ -503,7 +511,7 @@ mod tests {
     use super::*;
     use crate::bank::FolderBank;
     use crate::boom::tests::script;
-    use crate::events::v5;
+    use crate::events::v1;
     use crate::store::drive::local;
     use crate::store::{Scratch, SPEAKS_EVERY_EVENT};
 
@@ -713,9 +721,9 @@ window = "*/10 * * * *"
             scratch.events(),
             [
                 "v1.SettingsSet",
-                "v5.CaptureTaken",
-                "v5.CaptureTaken",
-                "v2.SendRead"
+                "v1.CaptureTaken",
+                "v1.CaptureTaken",
+                "v1.SendRead"
             ]
         );
         let held = scratch.stores.hold(&local()).unwrap();
@@ -724,8 +732,8 @@ window = "*/10 * * * *"
         held.shut();
         // Each capture's rule joined it to one item, the second's write
         // formed with the first laid on it.
-        let item = acts[1].2["join"]["item"].as_str().unwrap().to_string();
-        assert_eq!(acts[2].2["join"]["item"], item.as_str());
+        let item = acts[1].2["join"]["window"].as_str().unwrap().to_string();
+        assert_eq!(acts[2].2["join"]["window"], item.as_str());
         assert_eq!(read.inbox.item_signals(&item).len(), 2);
         assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
         assert_eq!(acts[3].2["keys"], json!(keys));
@@ -736,6 +744,33 @@ window = "*/10 * * * *"
             assert!(read.inbox.holds(&Key::parse(key).unwrap()), "{key}");
             let banked = scratch.dir.path().join("bank").join(key).join("note.json");
             assert!(banked.exists(), "{}", banked.display());
+        }
+    }
+
+    /// Two notes of one send, which are taken in one second, are two items of
+    /// a rule with no window (keeper-policy, "A rule with no window makes an
+    /// item for each capture").
+    #[test]
+    fn own_items_for_two_notes_of_one_send() {
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
+        set_settings(&scratch, &NOTES.replace("window = \"*/10 * * * *\"\n", ""));
+        let send = send_of(
+            42,
+            vec![
+                note("3f0c2a9b71de", "capture-design", None),
+                note("0b1c2d3e4f5a", "capture-plan", None),
+            ],
+        );
+        take_into(&scratch, &send).unwrap().unwrap();
+        let held = scratch.stores.hold(&local()).unwrap();
+        let acts = held.acts().unwrap();
+        let inbox = held.read().unwrap().inbox;
+        held.shut();
+        let item = |act: usize| acts[act].2["join"]["window"].as_str().unwrap().to_string();
+        assert_eq!(item(2), format!("{}-2", item(1)));
+        assert_eq!(crate::items::names(&inbox).len(), 2);
+        for name in [item(1), item(2)] {
+            assert_eq!(inbox.item_signals(&name).len(), 1, "{name}");
         }
     }
 
@@ -752,7 +787,7 @@ window = "*/10 * * * *"
         let taken = take_into(&scratch, &send).unwrap().unwrap();
         assert!(taken.keys.is_empty());
         assert_eq!(taken.left, ["9a7e5c3b1d20", "1d20aa7e5c3b"]);
-        assert_eq!(scratch.events(), ["v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.SendRead"]);
         let read = scratch.stores.read(&local()).unwrap();
         assert_eq!(read.notes.position, 57);
         assert_eq!(read.inbox.keys().count(), 0);
@@ -763,11 +798,87 @@ window = "*/10 * * * *"
         let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         take_into(&scratch, &send).unwrap().unwrap();
-        assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
         assert_eq!(take_into(&scratch, &send).unwrap(), None);
         let before = send_of(41, vec![note("0b1c2d3e4f5a", "capture-plan", None)]);
         assert_eq!(take_into(&scratch, &before).unwrap(), None);
-        assert_eq!(scratch.events(), ["v5.CaptureTaken", "v2.SendRead"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+    }
+
+    /// Boom's head lies before the saved position once: the position stays,
+    /// the next tick asks after it, and the send that then comes is read
+    /// once, its note that an earlier send gave not taken again (note-intake,
+    /// "A head before the position").
+    #[test]
+    fn a_head_before_the_position_leaves_it() {
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
+        let read = note("3f0c2a9b71de", "capture-design", None);
+        take_into(&scratch, &send_of(42, vec![read.clone()]))
+            .unwrap()
+            .unwrap();
+        let new = note("0b1c2d3e4f5a", "capture-plan", None);
+
+        let dir = scratch.dir.path();
+        let (printed, args) = (dir.join("answer.json"), dir.join("args"));
+        let boom = script(
+            dir,
+            "boom",
+            &format!(
+                "printf '%s\\n' \"$*\" >> '{}'\ncat '{}'",
+                args.display(),
+                printed.display()
+            ),
+        );
+        let inbox = crate::host::Inbox {
+            drive: local(),
+            bank: dir.join("bank"),
+            state: dir.join("adapters"),
+        };
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        let tick = |head: i64, sends: Value| {
+            let answer =
+                json!({"format": "boom-sends/1", "after": 42, "head": head, "sends": sends});
+            fs::write(&printed, answer.to_string()).unwrap();
+            let mut errors = Vec::new();
+            let read = read_sends(&taker, Some(&boom), &mut errors).unwrap();
+            assert!(errors.is_empty(), "{errors:?}");
+            read
+        };
+
+        assert_eq!(tick(41, json!([])), json!({"read": [], "position": 42}));
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+
+        let next = json!([{"entry": 43, "person": "chuck", "at": 1765281600,
+            "notes": [read.whole, new.whole]}]);
+        assert_eq!(
+            tick(43, next),
+            json!({
+                "read": [{
+                    "entry": 43,
+                    "keys": ["note/capture-plan/0b1c2d3e4f5a"],
+                    "left": [],
+                }],
+                "position": 43,
+            })
+        );
+        assert_eq!(
+            scratch.events(),
+            [
+                "v1.CaptureTaken",
+                "v1.SendRead",
+                "v1.CaptureTaken",
+                "v1.SendRead"
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(&args).unwrap(),
+            "--drive local sends --after 42 --json\n".repeat(2)
+        );
     }
 
     #[test]
@@ -793,29 +904,28 @@ window = "*/10 * * * *"
         assert!(!banked.exists(), "{}", banked.display());
     }
 
-    /// A send read by a store that speaks versions 1 and 5, as every build
-    /// of millpond speaks it, commits nothing: weir refuses its
-    /// `v2.SendRead`, naming the store and the event, the store holds no
-    /// event, no `v5.CaptureTaken` of the note among them, the position
+    /// A send read by a store that speaks no `v1.SendRead`, as every build
+    /// of millpond opens it, commits nothing: weir refuses its commit,
+    /// naming the store and the event, the store holds no event, no `v1.CaptureTaken` of the note among them, the position
     /// stays, and what was banked for its note goes (note-intake, "A send
-    /// while millpond does not speak version 2";
+    /// while millpond does not speak a send's read";
     /// each-tool-offers-only-schema-versions-the-cloud-speaks).
     #[test]
-    fn a_send_while_version_2_is_unspoken_commits_nothing() {
+    fn a_send_while_its_read_is_unspoken_commits_nothing() {
         let scratch = Scratch::new();
         assert_eq!(scratch.stores.spoken().names, crate::store::SPEAKS);
         let send = send_of(42, vec![note("3f0c2a9b71de", "capture-design", None)]);
         let why = take_into(&scratch, &send).expect_err("a send was read");
         assert!(why.contains("the entry 42"), "{why}");
         assert!(why.contains("millpond_local"), "{why}");
-        assert!(why.contains("v2.SendRead"), "{why}");
+        assert!(why.contains("v1.SendRead"), "{why}");
         assert!(
             why.contains("none of the event names that the cloud speaks"),
             "{why}"
         );
         let events = scratch.events();
         assert!(
-            !events.iter().any(|name| name == v5::CaptureTaken::NAME),
+            !events.iter().any(|name| name == v1::CaptureTaken::NAME),
             "{events:?}"
         );
         assert!(events.is_empty(), "{events:?}");

@@ -2,12 +2,10 @@
 //! boom for the sends after millpond's position for the drive `local`
 //! (the-person-sends-the-notes-written-outside-a-round-in-one-act,
 //! a-reader-keeps-its-own-position). A send read is one commit that ends in
-//! a `v2.SendRead`, and every build of millpond speaks versions 1 and 5 of
-//! its store, not 2 (each-tool-offers-only-schema-versions-the-cloud-speaks),
-//! so a tick through the binary reads no send here: each step that needs a
-//! send read is proved over a store that speaks version 2 by the crate's
-//! unit tests, and comes back through the binary with the change that lists
-//! version 2 as spoken.
+//! a `v1.SendRead`, which millpond does not list as spoken, so a tick
+//! through the binary reads no send here: each step that needs a send read
+//! is proved over a store that speaks it by the crate's unit tests, and
+//! comes back through the binary with the change that lists it.
 
 use std::fs;
 
@@ -66,13 +64,13 @@ fn a_first_tick_asks_from_the_start() {
     assert!(world.events().is_empty(), "{:?}", world.events());
 }
 
-/// A send answered while millpond speaks versions 1 and 5 of its store, as
-/// every build does: weir refuses its `v2.SendRead`, so the tick's errors
+/// A send answered while millpond lists no `v1.SendRead` as spoken, as in
+/// every build: weir refuses the send's commit, so the tick's errors
 /// name the send, the store and the event, nothing is committed or banked,
 /// and the next tick asks from the same position
 /// (each-tool-offers-only-schema-versions-the-cloud-speaks).
 #[test]
-fn a_send_while_version_2_is_unspoken_is_not_read() {
+fn a_send_while_its_read_is_unspoken_is_not_read() {
     let world = World::new("");
     answers(
         &world,
@@ -90,7 +88,7 @@ fn a_send_while_version_2_is_unspoken_is_not_read() {
     for words in [
         "Boom's sends: the send of the entry 42 is not read",
         "millpond_local",
-        "v2.SendRead",
+        "v1.SendRead",
         "none of the event names that the cloud speaks",
     ] {
         assert!(error.contains(words), "{error}");

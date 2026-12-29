@@ -18,7 +18,7 @@ use weir_signals::{ImportedCapture, InboxAt, Outcome, Write};
 
 use super::read::{lay, Read};
 use super::write::{self, Act, Formed, Pass};
-use crate::events::v7;
+use crate::events::v1;
 
 /// The key of sluice 0.97.0's release.
 pub const KEY: &str = "release/github/boomdrivedev/sluice/0.97.0";
@@ -53,11 +53,11 @@ pub const PALETTE: &str = "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85";
 pub const MCP: &str = "mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13";
 
 /// The palette's offer, the first example of the pinned
-/// `v5/CaptureOffered.schema.json`: `member-7f3a`'s words, not marked as
+/// `v1/CaptureOffered.schema.json`: `member-7f3a`'s words, not marked as
 /// a new intent, at 09:00 on 2026-12-15.
 pub fn palette_offer() -> (String, Value) {
     (
-        "v5.CaptureOffered".into(),
+        "v1.CaptureOffered".into(),
         serde_json::json!({
             "delivery": "dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85",
             "member": "member-7f3a",
@@ -71,11 +71,11 @@ pub fn palette_offer() -> (String, Value) {
 }
 
 /// `mcp`'s offer, the second example of the pinned
-/// `v5/CaptureOffered.schema.json`: `member-7f3a`'s words through Claude
+/// `v1/CaptureOffered.schema.json`: `member-7f3a`'s words through Claude
 /// Code, marked as a new intent, at 09:05 on 2026-12-15.
 pub fn mcp_offer() -> (String, Value) {
     (
-        "v5.CaptureOffered".into(),
+        "v1.CaptureOffered".into(),
         serde_json::json!({
             "delivery": "dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13",
             "member": "member-7f3a",
@@ -117,14 +117,15 @@ pub fn signal(key: &str) -> String {
 /// signal that is a chore of `acme/shop`, and `new`, each of the joined
 /// intents that is new, in one elaboration.
 pub fn pass(batch: &str, joins: &[(&str, &str)], chores: &[&str], new: &[&str]) -> Pass {
-    let elaborations = (!new.is_empty()).then(|| v7::Elaboration {
+    let elaborations = (!new.is_empty()).then(|| v1::Elaboration {
         claims: Vec::new(),
         intents: new
             .iter()
-            .map(|name| v7::Intent(name.to_string()))
+            .map(|name| v1::Intent(name.to_string()))
             .collect(),
-        kind: v7::ElaborationKind("ruling".into()),
+        kind: v1::ElaborationKind("ruling".into()),
         questions: Vec::new(),
+        subject: "What the shop's page holds".into(),
         why: "The words state the rule whole.".into(),
     });
     Pass {
@@ -132,18 +133,18 @@ pub fn pass(batch: &str, joins: &[(&str, &str)], chores: &[&str], new: &[&str]) 
         run: "0123456789ab/curate--2027-01-04-a".into(),
         joins: joins
             .iter()
-            .map(|(signal, intent)| v7::Move {
-                intent: v7::Intent(intent.to_string()),
+            .map(|(signal, intent)| v1::Move {
+                intent: v1::Intent(intent.to_string()),
                 signal: signal.to_string(),
             })
             .collect(),
         attaches: Vec::new(),
         chores: chores
             .iter()
-            .map(|signal| v7::Chore {
+            .map(|signal| v1::Chore {
                 questions: Vec::new(),
                 repository: "acme/shop".into(),
-                signal: v7::Signal(signal.to_string()),
+                signal: v1::Signal(signal.to_string()),
                 subject: "Correct the street in the page's footer".into(),
                 why: "The words name the one line to change.".into(),
             })
@@ -151,9 +152,9 @@ pub fn pass(batch: &str, joins: &[(&str, &str)], chores: &[&str], new: &[&str]) 
         others: Vec::new(),
         intents: new
             .iter()
-            .map(|name| v7::NewIntent {
+            .map(|name| v1::NewIntent {
                 brief: format!("## What the signal says\n\n- {name}\n"),
-                name: v7::Intent(name.to_string()),
+                name: v1::Intent(name.to_string()),
                 subject: format!("The subject of {name}"),
             })
             .collect(),
@@ -231,8 +232,14 @@ pub fn taken_on(host: &str, name: &str, version: &str, policy: Option<&str>, at:
 /// What weir's take hands over of `line`, taken by the intake on `host` at
 /// `at`, with the policy `policy` where one is given.
 pub fn taken_of(host: &str, line: &str, policy: Option<&str>, at: &str) -> Taken {
+    taken_by(host, line, policy, at, CameIn::Intake)
+}
+
+/// What weir's take hands over of `line`, which came by `came_in`, taken on
+/// `host` at `at`, with the policy `policy` where one is given.
+pub fn taken_by(host: &str, line: &str, policy: Option<&str>, at: &str, came_in: CameIn) -> Taken {
     let at = OffsetDateTime::parse(at, &Rfc3339).unwrap();
-    let mut how = Take::new(host, at, 8192, CameIn::Intake).unwrap();
+    let mut how = Take::new(host, at, 8192, came_in).unwrap();
     if let Some(text) = policy {
         how = how.with_policy(
             Policy::read(text).unwrap(),
@@ -275,7 +282,7 @@ pub async fn close(store: &OpenStore, host: &str, item: &str, rule: &str, at: &s
             .close_rule_item(item, at)
             .map_err(|refused| refused.to_string())?;
         let act = Act::Close {
-            item: item.into(),
+            window: item.into(),
             rule: rule.into(),
         };
         Ok((Some(Formed { act, write }), ()))
@@ -318,6 +325,27 @@ impl Host {
         lay(&self.seen).unwrap()
     }
 
+    /// Each event that this host has seen, in the store's order, by its name
+    /// with its arguments.
+    pub fn events(&self) -> Vec<(String, Value)> {
+        self.seen
+            .iter()
+            .map(|(_, name, args)| (name.clone(), args.clone()))
+            .collect()
+    }
+
+    /// Takes in another host's event that comes to stand before the first
+    /// event named `before` here, as a pull does where that host pushed
+    /// first.
+    pub fn sees_before(&mut self, before: &str, event: &(String, Value)) {
+        let at = self.seen.iter().position(|(_, name, _)| name == before);
+        let at = at.unwrap_or(self.seen.len());
+        self.seen.insert(at, (0, event.0.clone(), event.1.clone()));
+        for (seq, (held, _, _)) in (1..).zip(self.seen.iter_mut()) {
+            *held = seq;
+        }
+    }
+
     /// Takes in another host's event, as a pull does.
     pub fn sees(&mut self, event: &(String, Value)) {
         let seq = self.seen.len() as u64 + 1;
@@ -357,10 +385,27 @@ impl Host {
 
     /// The capture `line` offers taken here at `at`.
     pub fn take_line(&mut self, line: &str, policy: Option<&str>, at: &str) -> (String, Value) {
-        let taken = taken_of(self.name, line, policy, at);
-        let taken_at = taken.capture.taken_at.clone();
-        self.act(&taken_at, act(&taken), |head| {
-            crate::take::write_of(head, &taken)
+        self.takes(&taken_of(self.name, line, policy, at), None)
+    }
+
+    /// The capture `line` that a run of the adapter `adapter` offers here at
+    /// `at`.
+    pub fn run_line(
+        &mut self,
+        adapter: &str,
+        line: &str,
+        policy: Option<&str>,
+        at: &str,
+    ) -> (String, Value) {
+        let came_in = CameIn::Run(adapter.into());
+        let taken = taken_by(self.name, line, policy, at, came_in);
+        self.takes(&taken, Some(adapter.into()))
+    }
+
+    fn takes(&mut self, taken: &Taken, adapter: Option<String>) -> (String, Value) {
+        let act = crate::take::act(taken, adapter);
+        self.act(&taken.capture.taken_at, act, |head| {
+            crate::take::write_of(head, taken)
         })
     }
 
@@ -412,7 +457,7 @@ impl Host {
     /// The close of `item` of `rule` here at `at`.
     pub fn close(&mut self, item: &str, rule: &str, at: &str) -> (String, Value) {
         let act = Act::Close {
-            item: item.into(),
+            window: item.into(),
             rule: rule.into(),
         };
         self.act(at, act, |head| {
@@ -424,8 +469,9 @@ impl Host {
     /// The send `send` of `item` to `target` here at `at`.
     pub fn send(&mut self, item: &str, send: i64, target: &str, at: &str) -> (String, Value) {
         let act = Act::Send {
-            item: item.into(),
+            window: item.into(),
             send,
+            by: "rule:family".into(),
             target: target.into(),
         };
         self.act(at, act, |head| {
@@ -446,7 +492,7 @@ impl Host {
         revision: &str,
     ) -> (String, Value) {
         let act = Act::Land {
-            item: item.into(),
+            window: item.into(),
             send,
             branch: branch.into(),
             revision: revision.into(),

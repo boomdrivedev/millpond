@@ -49,6 +49,7 @@ pub fn told(answer: &Value) -> Told {
             did.push(format!("{what} {}", names.join(", ")));
         }
     }
+    did.extend(list(&answer["passed_over"]).iter().map(text));
     let mut failures: Vec<String> = list(&answer["errors"]).iter().map(text).collect();
     if let Some(why) = answer["policy"]["refused"].as_str() {
         failures.push(format!("the policy is refused: {why}"));
@@ -112,6 +113,18 @@ mod tests {
             "policy": {"host": "altair"},
             "closed": [], "sent": [], "intents": [], "errors": [],
         })
+    }
+
+    /// Work that is passed over is said, and is no failure (rule-sends, "No
+    /// clone on this host").
+    #[test]
+    fn work_passed_over_is_no_failure() {
+        let mut answer = idle();
+        let said = "work in acme/docs is passed over: this host has no clone of acme/docs";
+        answer["passed_over"] = json!([said]);
+        let told = told(&answer);
+        assert_eq!(told.did.as_deref(), Some(said));
+        assert_eq!(told.failures, Vec::<String>::new());
     }
 
     #[test]

@@ -17,7 +17,9 @@ use weir_cadence::Schedule;
 use weir_duration::{parse_duration, DurationOptions};
 use weir_policy::{People, Policy, Priority};
 
+use crate::advisories::Trusted;
 use crate::events::{v1, Event};
+use crate::starts::News;
 use crate::store::hold::Held;
 use crate::store::read::Recorded;
 
@@ -38,6 +40,11 @@ const LOCK_STALE_FORM: DurationOptions = DurationOptions::new()
     .min(Duration::from_secs(1))
     .suggest_seconds();
 
+/// How many updates of a repository start in a day with no person's act,
+/// when the settings give none
+/// (instant-updates-have-brakes-alerts-and-an-off-switch).
+pub const UPDATES_A_DAY: u64 = 50;
+
 /// Where an inbox's items go: to the sends millpond makes, or to a planner
 /// that takes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -47,13 +54,16 @@ pub enum ItemsGo {
     Planner,
 }
 
-/// One adapter of the inbox: the one host it runs on, its schedule and its
-/// configuration.
+/// One adapter of the inbox: the one host it runs on, its schedule, its
+/// configuration, and whether the drive trusts it for advisories.
 #[derive(Clone, Debug)]
 pub struct AdapterSetting {
     pub host: String,
     pub schedule: Result<Schedule, String>,
     pub config: serde_json::Value,
+    /// Whether a version that it says answers an advisory passes the day's
+    /// number ([`crate::advisories`]); not unless the settings say so.
+    pub advisories: bool,
 }
 
 /// The keeper's policy, as the crates read it, with the host and the
@@ -69,6 +79,11 @@ pub struct Keeper {
     /// Each level's number in flume's order, which a rule's send hands
     /// flume as the launch's priority.
     pub priorities: BTreeMap<Priority, i64>,
+    /// Which items hold news, as [`crate::starts::settings_here`] reads it on
+    /// a host: every item, where the text alone was read.
+    pub news: News,
+    /// The adapters whose word for an advisory counts.
+    pub trusted: Trusted,
 }
 
 impl Keeper {
@@ -84,6 +99,9 @@ pub struct Settings {
     pub limit: usize,
     pub items_go: ItemsGo,
     pub lock_stale: Duration,
+    /// How many updates of each repository start in a day, by UTC, with no
+    /// person's act; 0 lets none start by itself.
+    pub updates_a_day: u64,
     pub adapters: BTreeMap<String, AdapterSetting>,
     /// The policy, or why it is refused: where it is refused no rule runs
     /// and every signal stays unmoved for curation.
@@ -96,22 +114,26 @@ impl Default for Settings {
             limit: LIMIT,
             items_go: ItemsGo::Sends,
             lock_stale: LOCK_STALE,
+            updates_a_day: UPDATES_A_DAY,
             adapters: BTreeMap::new(),
             keeper: Ok(Keeper {
                 policy: Policy::default(),
                 people: People::default(),
                 host: None,
                 priorities: BTreeMap::new(),
+                news: News::default(),
+                trusted: Trusted::default(),
             }),
         }
     }
 }
 
 /// The fields the settings' top level holds beside weir's tables.
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 10] = [
     "limit",
     "items",
     "lock_stale",
+    "updates_a_day",
     "adapters",
     "policy",
     "priorities",
@@ -153,6 +175,15 @@ impl Settings {
                 lock_stale(value).map_err(|why| format!("{SETTINGS}: `lock_stale`{why}"))?
             }
         };
+        let updates_a_day = match table.get("updates_a_day") {
+            None => UPDATES_A_DAY,
+            Some(Value::Integer(n)) if *n >= 0 => *n as u64,
+            Some(_) => {
+                return Err(format!(
+                    "{SETTINGS}: `updates_a_day` is not a count of updates"
+                ))
+            }
+        };
         let mut adapters = BTreeMap::new();
         if let Some(value) = table.get("adapters") {
             let Value::Table(entries) = value else {
@@ -162,12 +193,20 @@ impl Settings {
                 adapters.insert(name.clone(), adapter(name, value)?);
             }
         }
+        let trusted = Trusted(
+            adapters
+                .iter()
+                .filter(|(_, adapter)| adapter.advisories)
+                .map(|(name, adapter)| (name.clone(), adapter.host.clone()))
+                .collect(),
+        );
         Ok(Settings {
             limit,
             items_go,
             lock_stale,
+            updates_a_day,
             adapters,
-            keeper: keeper(text, &table),
+            keeper: keeper(text, &table, trusted),
         })
     }
 }
@@ -199,7 +238,7 @@ fn adapter(name: &str, value: &Value) -> Result<AdapterSetting, String> {
         return Err(format!("{SETTINGS}: `adapters.{name}` is not a table"));
     };
     for key in table.keys() {
-        if !["host", "schedule", "config"].contains(&key.as_str()) {
+        if !["host", "schedule", "config", "advisories"].contains(&key.as_str()) {
             return Err(format!("{} is no field of an adapter", field(key)));
         }
     }
@@ -223,14 +262,20 @@ fn adapter(name: &str, value: &Value) -> Result<AdapterSetting, String> {
         None => serde_json::json!({}),
         Some(value) => serde_json::to_value(value).map_err(|error| error.to_string())?,
     };
+    let advisories = match table.get("advisories") {
+        None => false,
+        Some(Value::Boolean(trusted)) => *trusted,
+        Some(_) => return Err(format!("{} is not true or false", field("advisories"))),
+    };
     Ok(AdapterSetting {
         host,
         schedule,
         config,
+        advisories,
     })
 }
 
-fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
+fn keeper(text: &str, table: &Table, trusted: Trusted) -> Result<Keeper, String> {
     let policy = Policy::read(text).map_err(|error| format!("the policy is refused: {error}"))?;
     let people =
         People::read(text).map_err(|error| format!("the people list is refused: {error}"))?;
@@ -282,14 +327,16 @@ fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
         people,
         host,
         priorities,
+        news: News::default(),
+        trusted,
     })
 }
 
 /// What `settings` holds, as `millpond settings` answers it: the limit,
 /// where items go, the lock's age as a number of seconds, which its field
-/// names (a-length-of-time-is-a-whole-number-and-one-unit), each adapter's
-/// host and why its schedule is refused where it is, and the policy's rules
-/// and host, or why it is refused.
+/// names (a-length-of-time-is-a-whole-number-and-one-unit), the updates of
+/// a day, each adapter's host and why its schedule is refused where it is,
+/// and the policy's rules and host, or why it is refused.
 pub fn summary(settings: &Settings) -> serde_json::Value {
     let adapters: serde_json::Map<String, serde_json::Value> = settings
         .adapters
@@ -312,6 +359,7 @@ pub fn summary(settings: &Settings) -> serde_json::Value {
         "limit": settings.limit,
         "items": settings.items_go,
         "lock_stale_seconds": settings.lock_stale.as_secs(),
+        "updates_a_day": settings.updates_a_day,
         "adapters": adapters,
         "policy": policy,
     })
@@ -406,6 +454,24 @@ mod tests {
         assert_eq!(keeper.policy.rules().len(), 1);
     }
 
+    /// An adapter is trusted for advisories only where its own table says so
+    /// (inbox-settings, "An adapter that is trusted for advisories").
+    #[test]
+    fn an_adapter_is_trusted_only_where_its_table_says_so() {
+        for (line, trusted) in [
+            ("", false),
+            ("advisories = false\n", false),
+            ("advisories = true\n", true),
+        ] {
+            let text =
+                format!("[adapters.headwater]\nhost = \"deneb\"\nschedule = \"0 * * * *\"\n{line}");
+            let settings = Settings::read(Some(&text)).unwrap();
+            assert_eq!(settings.adapters["headwater"].advisories, trusted);
+            let hosts: Vec<String> = settings.keeper.unwrap().trusted.0.into_values().collect();
+            assert_eq!(hosts == ["deneb"], trusted, "{line:?}");
+        }
+    }
+
     fn set(scratch: &Scratch, text: &str, at: &str) -> Result<serde_json::Value, String> {
         let held = scratch.stores.hold(&local()).unwrap();
         let answer = record(&held, "local", text, "deneb", at);
@@ -426,6 +492,30 @@ mod tests {
         assert_eq!(answer["settings"]["limit"], LIMIT);
         assert_eq!(answer["settings"]["adapters"], serde_json::json!({}));
         assert_eq!(answer["settings"]["policy"]["rules"], 0);
+    }
+
+    /// The number of updates in a day, over none given, 200 and 0, and one
+    /// below none, which records nothing (inbox-settings, "The settings give
+    /// the number of updates in a day").
+    #[test]
+    fn the_updates_of_a_day_are_answered() {
+        for (text, number) in [
+            ("limit = 4096\n", 50),
+            ("updates_a_day = 200\n", 200),
+            ("updates_a_day = 0\n", 0),
+        ] {
+            let scratch = Scratch::new();
+            set(&scratch, text, "2026-12-19T09:00:00Z").unwrap();
+            assert_eq!(newest(&scratch)["settings"]["updates_a_day"], number);
+        }
+        let scratch = Scratch::new();
+        assert_eq!(newest(&scratch)["settings"]["updates_a_day"], 50);
+        let refused = set(&scratch, "updates_a_day = -1\n", "2026-12-19T09:00:00Z").unwrap_err();
+        assert!(
+            refused.contains("`updates_a_day` is not a count of updates"),
+            "{refused}"
+        );
+        assert!(scratch.events().is_empty());
     }
 
     #[test]

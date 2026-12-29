@@ -32,6 +32,17 @@ that fact as `true`, and nothing else. It SHALL ask no other tool.
 - **WHEN** a batch that stands moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`
 - **THEN** `signals` does not give it
 
+### Requirement: No sort is given a line of updates that wait
+
+`millpond signals` SHALL leave out the signal of a line of updates that
+wait, since a person's act alone answers it (update-limit, "What waits is
+one line in the Inbox").
+
+#### Scenario: A line beside a member's words
+
+- **WHEN** a drive holds an open line of `~/Code/web` and one unmoved signal of the palette, and `millpond signals` is asked
+- **THEN** it lists the palette's signal alone, and the line's signal stays unmoved
+
 ### Requirement: What a batch asks is given in plain words
 
 `millpond signals --unmoved` without `--take` SHALL give `questions`, one
@@ -49,7 +60,7 @@ an option is picked.
 
 ### Requirement: A question with a word from a later build is read
 
-A reader of `v7.BatchPassed` SHALL refuse no batch for a word of `answer`
+A reader of `v1.BatchPassed` SHALL refuse no batch for a word of `answer`
 or `takes`, or for a field, that it does not know. It SHALL say such a part
 as one that is answered in words, with each option as a line, and SHALL
 leave out no part of the question, one that waits on such an option among
@@ -145,7 +156,7 @@ name it once in `next`, with its `key`, `at`, `asserted_by`, `words` and
 
 `millpond curate <file> --drive <drive> --run <place>` SHALL take one
 JSON object that holds `joins`, `attaches`, `chores`, `others`, `intents`
-and `elaborations`, each a list in the form that `v7.BatchPassed` gives
+and `elaborations`, each a list in the form that `v1.BatchPassed` gives
 it, and no other key. It SHALL refuse a file of another form, naming the
 place in the file. A file whose six lists are empty SHALL write nothing.
 
@@ -197,7 +208,7 @@ entry of the four lists of moves.
 #### Scenario: The same file twice
 
 - **WHEN** a file whose batch stands is given again
-- **THEN** it is refused, naming each signal and that it has a standing move, and the store holds one `v7.BatchPassed`
+- **THEN** it is refused, naming each signal and that it has a standing move, and the store holds one `v1.BatchPassed`
 
 ### Requirement: A signal marked as a new intent gets one
 
@@ -276,8 +287,9 @@ that name.
 
 `millpond curate` SHALL refuse an entry of `intents` whose name another
 entry, Boom in any state, or a batch that stands already holds; that no
-join names; whose subject is more than one line; or that stands in no
-elaboration or in more than one.
+join names; whose subject is not one line of 1 to 80 characters; or that
+stands in no elaboration or in more than one. A read SHALL hold no intent to
+that length, so an intent that stands with a longer subject stays readable.
 
 #### Scenario: A name that Boom holds
 
@@ -289,10 +301,49 @@ elaboration or in more than one.
 - **WHEN** a batch that stands holds the new intent `the-shop-has-one-page`, no tick has proposed it, and a second file's `intents` holds that name
 - **THEN** it is refused, naming the intent and that batch
 
+#### Scenario: An intent's subject of 81 characters
+
+- **WHEN** a file's new intent has a subject of 81 characters
+- **THEN** the file is refused, naming `intents[0]`, `subject` and 80 characters
+
+#### Scenario: A longer subject that stands
+
+- **WHEN** a batch that stands holds a new intent whose subject has 120 characters
+- **THEN** `millpond status` reads the store, and the next tick proposes that intent with its whole subject
+
 #### Scenario: A new intent in no elaboration
 
 - **WHEN** a file's new intent stands in no entry of `elaborations`
 - **THEN** it is refused, naming that intent
+
+### Requirement: Each elaboration says what it is about
+
+Each entry of `elaborations` SHALL hold `subject`, what this piece of work
+is about, in one line of 1 to 80 characters with no line break. `millpond
+curate` SHALL refuse an entry that holds no `subject`, saying what to write,
+and one whose subject is empty, longer or of more than one line, naming the
+entry and `subject`. The subject MAY read the same as its intent's. The batch
+SHALL hold each `subject` as the file gives it.
+
+#### Scenario: An elaboration with no subject
+
+- **WHEN** an entry of `elaborations` holds no `subject`
+- **THEN** the file is refused, naming that entry, and says to write in one line, of 1 to 80 characters, what this piece of work is about, and the store holds no new event
+
+#### Scenario: A subject of 80 characters and one of 81
+
+- **WHEN** a file's elaboration has a subject of 80 characters, and a second file's one of 81
+- **THEN** the first is taken, and the second is refused, naming that elaboration, `subject` and 80 characters
+
+#### Scenario: A subject of two lines
+
+- **WHEN** an elaboration's subject holds a line break, at its end or within it
+- **THEN** the file is refused, naming that elaboration and that its `subject` is more than one line
+
+#### Scenario: A subject that reads as its intent's
+
+- **WHEN** a file's elaboration and the new intent that it covers have the same subject
+- **THEN** the batch stands, and holds the subject of each
 
 ### Requirement: An elaboration covers intents that the batch makes or adds to
 
@@ -514,7 +565,7 @@ check of the batch refuses, naming the signal, in weir's words.
 #### Scenario: Two captures of one intent in progress
 
 - **WHEN** Boom holds `the-shop-has-one-page` as `in_progress`, the inbox holds two unmoved signals of the palette alone, and a file attaches both to it
-- **THEN** the store holds one `v7.BatchPassed` with both attaches and no new intent, `signals` gives neither signal, and the next tick proposes nothing in Boom
+- **THEN** the store holds one `v1.BatchPassed` with both attaches and no new intent, `signals` gives neither signal, and the next tick proposes nothing in Boom
 
 #### Scenario: An attach to an intent that is not in progress
 
@@ -532,7 +583,7 @@ check of the batch refuses, naming the signal, in weir's words.
 the host's `host.toml` gives the drive, listing those that it gives or
 saying that it gives none. The batch SHALL name the repository by its
 registered address (`a-chore-with-no-bolt-is-proposed-on-its-repository`).
-It SHALL refuse a chore whose registered address `v7.BatchPassed` takes
+It SHALL refuse a chore whose registered address `v1.BatchPassed` takes
 none of: one that is not `owner/name` of ASCII letters, digits, `_`, `.`
 and `-`, or that is longer than 200 characters.
 
@@ -595,7 +646,7 @@ moves alone SHALL ask Boom nothing.
 ### Requirement: What curation sorts always stands
 
 `millpond curate` SHALL write every move of a file that it takes as one
-`v7.BatchPassed`, formed and checked at the head of the host's copy, all
+`v1.BatchPassed`, formed and checked at the head of the host's copy, all
 or nothing. The batch SHALL stand once written, whatever the source and the
 settings, and each of its signals SHALL have its move. The answer SHALL give
 the `drive`, the `batch`, the signals that `passed`, its new `intents`,
@@ -605,7 +656,7 @@ the proposal.
 #### Scenario: A new intent and a chore
 
 - **WHEN** the inbox holds two unmoved signals of the palette, and the file joins the first into the new intent `the-shop-has-one-page` and makes the second a chore of `acme/shop`
-- **THEN** the store holds one `v7.BatchPassed` with that join, that chore, the intent's words and its elaboration, `signals` gives neither signal, and the answer names the batch, both signals and the intent
+- **THEN** the store holds one `v1.BatchPassed` with that join, that chore, the intent's words and its elaboration, `signals` gives neither signal, and the answer names the batch, both signals and the intent
 
 #### Scenario: Signals of two sources
 
@@ -619,7 +670,7 @@ the proposal.
 
 ### Requirement: A passed batch names what it rests on
 
-A `v7.BatchPassed` SHALL name the batch, by its day in UTC and the first
+A `v1.BatchPassed` SHALL name the batch, by its day in UTC and the first
 letters that no batch of the inbox has had; the run that `--run` gives;
 the host; and the time. Its `withdraws` SHALL be empty, and its records
 SHALL be the ones that weir formed for the batch and its decision. An
@@ -633,7 +684,7 @@ characters.
 
 ### Requirement: A passed batch names each signal with its rule
 
-A `v7.BatchPassed` SHALL give in `rules` each signal of its `joins`,
+A `v1.BatchPassed` SHALL give in `rules` each signal of its `joins`,
 `attaches`, `chores` and `others` once, in that order, each with `rule`:
 the name of the rule of the inbox's settings that the signal matched, or
 null where none matched. `millpond curate` SHALL write each `rule` as null.
@@ -767,49 +818,13 @@ The batch SHALL stay on the host's copy for the next run.
 
 #### Scenario: A cloud that does not take the event yet
 
-- **WHEN** the cloud refuses a push of `v7.BatchPassed`, the batch holds a new intent, and the policy's host ticks
-- **THEN** the tick's errors name `v7.BatchPassed`, the cloud's reason and the batch, boom proposes nothing, and the event still waits on the host's copy
+- **WHEN** the cloud refuses a push of `v1.BatchPassed`, the batch holds a new intent, and the policy's host ticks
+- **THEN** the tick's errors name `v1.BatchPassed`, the cloud's reason and the batch, boom proposes nothing, and the event still waits on the host's copy
 
 #### Scenario: The cloud takes it later
 
 - **WHEN** the cloud then takes the event, and the next tick runs
 - **THEN** the tick proposes the intent
-
-### Requirement: Millpond gives the kind that sorts an inbox
-
-Millpond's Boomdrive plugin, `plugins/boomdrive`, SHALL hold the flume
-kind `millpond/curate`, one package for each version under `kinds/`. Its
-one agent SHALL read the unmoved signals by the run's own reading,
-`millpond signals --unmoved --take`, with the time of the press where its
-brief gives one, and write one file of moves.
-
-#### Scenario: The kind read by weir
-
-- **WHEN** `weir check` reads the `kind.toml` of `plugins/boomdrive/kinds/curate@1`
-- **THEN** it exits 0 and lists the one kind `curate@1`
-
-### Requirement: The kind's program hands the file to curate
-
-The program of `millpond/curate` SHALL hand the agent's file to `millpond
-curate`, with the drive that the launch's parameters name and the place as
-the run, and SHALL check nothing of the file itself. It SHALL send the
-first refused file back to the agent, with millpond's words. It SHALL end
-the sort at the second refusal, or where the host has no millpond.
-
-#### Scenario: A file that millpond takes
-
-- **WHEN** the agent wrote its file, and `millpond curate` exits 0 on it
-- **THEN** the program exits 4, and the sort ends
-
-#### Scenario: A file refused twice
-
-- **WHEN** `millpond curate` refuses the agent's first file and its second
-- **THEN** the program exits 3 at the first, with the file set aside as `refused.json`, and 5 at the second, and the sort ends
-
-#### Scenario: No millpond on the host
-
-- **WHEN** the host has no millpond on its PATH
-- **THEN** the program says so and exits 5
 
 ### Requirement: A passed batch starts no work
 
@@ -821,4 +836,4 @@ elaboration of a batch
 #### Scenario: A tick after a batch with a chore
 
 - **WHEN** a batch with a new intent and a chore stands, and the policy's host ticks with a fake flume
-- **THEN** the fake flume was not run, and the store holds no `v1.ItemSent`
+- **THEN** the fake flume was not run, and the store holds no `v1.WindowSent`

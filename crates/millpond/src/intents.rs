@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::boom::{self, Called};
-use crate::events::v7;
+use crate::events::v1;
 use crate::store::read::Batch;
 
 /// The format and major of Boom's answer of the intents.
@@ -108,7 +108,7 @@ fn read(stdout: &[u8]) -> Result<Intents, String> {
 fn propose(
     program: Option<&Path>,
     drive: &str,
-    intent: &v7::NewIntent,
+    intent: &v1::NewIntent,
     provenance: &str,
 ) -> Result<(), String> {
     let folder = tempfile::tempdir().map_err(|error| error.to_string())?;
@@ -137,7 +137,7 @@ fn propose(
 
 /// Where a new intent of `batch` comes from, in one line: the run and the
 /// batch.
-fn provenance(batch: &v7::BatchPassed) -> String {
+fn provenance(batch: &v1::BatchPassed) -> String {
     format!("millpond run {}, batch {}", batch.run, batch.batch.as_str())
 }
 
@@ -149,8 +149,8 @@ pub fn lacking<'a>(
     program: Option<&Path>,
     drive: &str,
     batches: &'a [Batch],
-) -> Result<Vec<(&'a v7::BatchPassed, &'a v7::NewIntent)>, String> {
-    let mut new: Vec<(&v7::BatchPassed, &v7::NewIntent)> = batches
+) -> Result<Vec<(&'a v1::BatchPassed, &'a v1::NewIntent)>, String> {
+    let mut new: Vec<(&v1::BatchPassed, &v1::NewIntent)> = batches
         .iter()
         .flat_map(|batch| {
             let passed = &batch.passed;

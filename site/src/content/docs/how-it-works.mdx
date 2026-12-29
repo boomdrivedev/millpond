@@ -105,15 +105,21 @@ the host's copy holds what the cloud holds. Where it does not by then,
 the command fails, says why, and takes nothing.
 
 `millpond status`, `millpond items`, `millpond signals`,
-`millpond curate` and `millpond settings` without `--set` take a drive
-that the host keeps: one with a store on the host, or one that a
-`host.toml` of the host lists. Each takes a listed drive
-by its id or its name. Each refuses any other drive, `local` among them,
-and lists the host's drives, each by its name and its id:
+`millpond curate`, `millpond updates` without `--take` and
+`millpond settings` without `--set` take a drive that the host keeps:
+one with a store on the host, or one that a `host.toml` of the host
+lists. Each takes a listed drive by its id or its name. Each refuses any
+other drive, `local` among them, and lists the host's drives, each by its
+name and its id:
 
 ```text
 millpond: this host keeps no drive `wrok`: it has no store here, and no host.toml of the host lists it. The host's drives: work (d1), d2
 ```
+
+millpond reads one form of each event. Where an earlier millpond wrote a
+store, each command refuses it, names the event and says what to do. To start
+over with an empty inbox, move the store's folder to another place and keep it
+there as your copy. Where the cloud keeps the drive, make a new drive.
 
 A read makes no store. A listed drive with no store on the host reads as
 empty, and its status says that the host keeps no store of it yet. The
@@ -216,14 +222,13 @@ new position. A tick that stops partway, or two hosts that read the
 same send, take each note once. `millpond status` gives the position and
 the last send read, and asks Boom nothing.
 
-The record of a send is an event of version 2 of millpond's store, and
-millpond commits it only once Boomdrive's cloud speaks that version.
-Until then a tick commits nothing of a send, keeps none of its notes,
-and names the send in its errors; the next tick asks from the same
-position:
+The record of a send is the event `v1.SendRead` of millpond's store, which
+millpond does not write yet. Until it does, a tick commits nothing of a send,
+keeps none of its notes, and names the send in its errors; the next tick asks
+from the same position:
 
 ```json
-{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v2.SendRead`, its name is none of the event names that the cloud speaks for the store; LiveStore took none of its events"]}
+{"notes": {"read": [], "position": 0}, "errors": ["Boom's sends: the send of the entry 42 is not read: the store `millpond_local` refused the commit, as its event `2`, `v1.SendRead`, its name is none of the event names that the cloud speaks for the store; LiveStore took none of its events"]}
 ```
 
 ## Words a member offers
@@ -404,6 +409,7 @@ there, and may be empty:
   ],
   "elaborations": [
     {
+      "subject": "What the shop's one page holds",
       "kind": "ruling",
       "intents": ["the-shop-has-one-page"],
       "why": "The words state the rule whole.",
@@ -415,6 +421,9 @@ there, and may be empty:
 
 `others` holds each signal that leads to no work, with its `move`, which
 is `drop`, `answered` or `challenge`, its `claim` and its `why`. The
+`subject` of an elaboration says what this piece of work is about, so that a
+person can tell one from another. It may read the same as its intent's. The
+`subject` of an intent or an elaboration is one line of 1 to 80 characters. The
 `why` of a chore or an elaboration says in one sentence why it is one, as
 its card shows it. Its `questions` are the ones that only a member can
 answer, three at the most, and none where nothing is missing. The `brief`
@@ -434,6 +443,7 @@ each as `<name>@<version>`. This one asks which of two notes holds:
 
 ```json
 {
+  "subject": "Whether the page shows the price",
   "kind": "ruling",
   "intents": ["the-page-shows-the-price"],
   "why": "Two notes ask for opposite things.",
@@ -472,8 +482,8 @@ work starts. The answer names the batch, the signals that passed, the new
 intents and those that Boom now holds from it. A signal that the file
 leaves out stays unmoved, and the next `signals` lists it again.
 
-millpond gives the flume kind that makes such a run, `millpond/curate`,
-in [`plugins/boomdrive/kinds`](https://github.com/boomdrivedev/millpond/tree/main/plugins/boomdrive/kinds).
+Boomdrive's cloud gives the flume kind that makes such a run,
+`millpond/curate`.
 Its one agent reads the signals and writes the file, and its program hands
 the file to `millpond curate`. A refused file goes back to the agent once.
 The kind needs a flume that reads a stage's `context`.
@@ -521,7 +531,198 @@ sounding makes beyond its question comes back to millpond as a capture
 of its own, keyed `sounding/<name>/<n>`, and takes the same path as
 every other capture.
 
+### One version, each repository that uses it
+
+A rule of the keeper's policy can start work for an item, in a place of
+the rule's `kind`. A rule that names a `repository` starts one place
+there. A rule that names none starts one in each repository that the
+version is offered to:
+
+```toml
+[[rules]]
+name = "acme-patches"
+match = { level = ["patch", "minor"] }
+kind = "update"
+priority = "normal"
+window = "*/10 * * * *"
+```
+
+A release's capture states those repositories as its fact `offered_to`,
+such as `["acme/web", "acme/api"]`. At the first tick after the window,
+millpond starts one `update` in `acme/web` and one in `acme/api`. Each
+place gets the notes and the facts of the versions offered to its
+repository, and of no other.
+
+You write a repository in one of these forms, in a rule and in
+`offered_to` alike:
+
+| you write | millpond starts the place in |
+|---|---|
+| `acme/web`, an owner and a name | the host's clone of it, which flume names |
+| `~/Code/web` | that folder under your home folder |
+| `/srv/web` | that folder |
+
+A folder written `Code/web` is read as the repository `web` of the owner
+`Code`. An adapter gives each repository in one spelling: `acme/web` and
+`Acme/Web` are two repositories to millpond, and get a place each.
+
+A rule with no `window` makes an item for each version, so two versions
+that arrive together are two places in a repository that uses both. A
+version that no repository uses starts nothing. It waits in the inbox,
+unmoved.
+
+Each repository's place is a send of its own on the item, with its own
+landing. One repository that can't start, because flume refuses it, holds up
+no other. The tick names it in its errors. millpond tries it again after a
+minute, then after two, four and so on, up to an hour. The drive's Inbox
+shows one line for the repository meanwhile, with flume's words:
+
+```text
+Work in acme/api does not start
+
+The work of acme-patches-20261224T101000Z in acme/api does not start: flume refused the launch of acme-patches-20261224T101000Z--2: api takes no place now
+millpond tries again by itself, at growing distances up to an hour. Once no work in acme/api stands refused, this line is answered.
+```
+
+A repository with no copy on this computer is passed over. The tick says so
+once, and that is no error:
+
+```json
+{"passed_over": ["work in acme/docs is passed over: this host has no clone of acme/docs, read as <owner>/<name>; write a folder as ~/Code/web or /srv/web"]}
+```
+
+Its work starts within an hour once a copy stands.
+
+A version read twice starts nothing the second time, and neither does a
+restart. Before a tick starts work of an item, it asks flume whether a
+place was made for it already. If it was, the tick records it and starts
+no other there.
+
+Work starts for versions that arrive after millpond began to start work on
+that computer, and after the rule had a `kind`. What lay in the inbox before
+stays there and starts nothing. When you take the `repository` out of a rule,
+the versions that it gathered before go to that one repository alone, and
+each later version goes to every repository that uses it. `millpond items` lists each closed item, so
+you can read what a tick is about to start:
+
+```json
+{"item": "acme-patches-20261224T101000Z", "closed_at": "2026-12-24T10:10:30Z", "sends": [], "offered_to": ["acme/web", "acme/api"], "owed": ["acme/web", "acme/api"]}
+```
+
+`offered_to` holds each repository that the item's versions name. `owed`
+holds each repository where the next tick starts work, unless the
+repository has [had enough for a day](#when-a-repository-has-had-enough-for-a-day).
+Both are there once an item of a rule with a `kind` has closed. A repository that is in
+`offered_to`, but has no send and isn't in `owed`, was left out by the
+rule, such as after you gave the rule another `repository`. The tick
+reports no error for it.
+
+A place can still run in such a repository. That happens where millpond
+stopped after flume made the place and before it recorded the send, and
+the rule then changed. The next tick with work of that item to start
+records the place. Work in a repository written as an owner and a name
+doesn't count while the host has no clone of it. Until some counts,
+millpond doesn't know the place, and `flume list` shows it.
+
 An inbox that crew keeps sends no item itself. Its settings hand items
 to crew's planner, which orders them across teams and turns each into a
 chore or a unit. Planning across items is crew's, and Boomdrive's later,
 and never millpond's.
+
+## When a repository has had enough for a day
+
+A rule of the keeper's policy can start an update of a repository for
+each version it matches. A repository takes at most 50 updates in a day
+that no person started. The day runs from midnight to midnight by UTC,
+so each computer of the drive counts the same day.
+
+An update is one start of a rule's work on a release, or on anything else
+that an adapter brought, however many versions its item holds. A launch
+that flume refused counts for nothing, and so does a rule's work on a
+member's words. What a person takes has a count of its own. millpond counts from the drive's store, so a
+restart changes nothing, and each repository has a count of its own. A
+version that goes to three repositories is one update of each, and one of
+them that waits holds up no other.
+
+Each later update of the repository waits. The drive's Inbox shows one
+line for all of them, however many wait:
+
+```text
+Updates of ~/Code/web wait for you
+
+~/Code/web reached 50 updates on 2026-12-19 (UTC) that no person started. Each later one waits here until you take it.
+To start them, at most 50 a day: millpond updates --drive d1 --take '~/Code/web'
+To see them: millpond updates --drive d1
+To change the number: updates_a_day in the drive's settings
+```
+
+What waits stays until a person takes it. The next day starts none of
+it, and each new update of the repository joins the line. Two
+repositories that update each other without end stop here.
+
+See what waits before you take it:
+
+```sh
+millpond updates --drive d1 --json
+```
+
+```json
+{"drive": "d1", "updates_a_day": 50, "repositories": [{"repository": "~/Code/web", "started_today": 50, "line": "updates/waits/20261219T101030Z/web-bumps-20261219T101000Z", "since": "2026-12-19T10:10:30Z", "waiting": [{"item": "web-bumps-20261219T101000Z", "versions": [{"identity": "pkg:npm/lodash", "version": "4.17.21"}]}], "taken": []}]}
+```
+
+One act takes all of it, on any computer that keeps the drive:
+
+```sh
+millpond updates --drive d1 --take '~/Code/web'
+```
+
+The act starts nothing itself. The ticks on the policy's host send each
+update that waited, up to the same number in a day, and the rest on the days
+after without another act. `taken` lists each one until then. The line
+reads as answered in the Inbox, and the day's count decides again for
+the next update.
+
+A version that answers a known security advisory does not wait, where an
+adapter that you trust says so. No adapter is trusted until its own table
+in the settings holds `advisories = true`:
+
+```toml
+[adapters.headwater]
+host = "deneb"
+schedule = "0 * * * *"
+advisories = true
+```
+
+Trust counts for what the adapter brings from then on, on the computer that
+its table names. What `millpond land` takes, what a member writes and what
+any other adapter brings go by the day's number, whatever they say of an
+advisory. `millpond land --run` refuses a declaration with a trusted
+adapter's name.
+
+The release states the advisory by its name in one of these forms:
+
+| database | form |
+|---|---|
+| GitHub | `GHSA-35jh-r3h4-6jhm` |
+| `CVE`, `GO`, `HSEC`, `RUSTSEC` | `CVE-2021-23337`, the year and at least four digits |
+| `GSD`, `MAL`, `OSV`, `PYSEC`, `RSEC` | `PYSEC-2021-1`, the year and a number |
+
+Any other text, such as `no`, counts as no advisory. The tick that closes
+its item says so once, under `passed_over`.
+
+The tick's answer says why an update started past the number:
+
+```json
+{"sent": [{"item": "web-bumps-20261219T113000Z", "said": "started past the day's number: it answers GHSA-35jh-r3h4-6jhm"}]}
+```
+
+The settings' `updates_a_day` changes the number. At 0 no update starts
+by itself, and each one waits for a person:
+
+```toml
+updates_a_day = 200
+```
+
+A millpond that does not know `updates_a_day` or an adapter's `advisories`
+refuses the settings whole. Install this version on each computer that
+keeps the drive, and set the field after that.

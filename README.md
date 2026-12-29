@@ -63,33 +63,53 @@ millpond signals --unmoved --drive family --json  # each signal with no move, th
 millpond signals --unmoved --take --drive family --json  # a sort's reading: take what waits first
 millpond curate batch.json --drive family --run <place>  # a curation run's moves, one batch
 millpond host                                    # runs until ended: syncs each drive of the computer, and ticks it when due
+millpond updates --drive family                  # what each repository started today, and what waits
+millpond updates --drive family --take '~/Code/web'
 ```
 
-`status`, `items`, `signals`, `curate` and `settings` without `--set`
-refuse a drive that the host does not keep: one with no store on the host
-that no `host.toml` of the host lists. The refusal lists the host's
-drives. The reads make no store, and a listed drive with no store reads
-as empty. Only `signals --take` makes one, for a drive that syncs.
+`status`, `items`, `signals`, `curate`, `updates` without `--take` and
+`settings` without `--set` refuse a drive that the host does not keep: one
+with no store on the host that no `host.toml` of the host lists. The
+refusal lists the host's drives. The reads make no store, and a listed
+drive with no store reads as empty. Only `signals --take` makes one, for a
+drive that syncs.
 
 `curate` refuses a file with a wrong entry whole, and names each wrong
 entry. Else it writes the file's moves as one batch, which always stands:
 no batch waits for a yes. Each new intent, each elaboration and each chore
 waits for a member's yes before any work starts.
 
+A repository takes at most 50 updates in a day that no person started,
+and each later one waits as one line of the drive's Inbox. `--take`
+starts all that waits of a repository. A version that answers a security
+advisory never waits, where an adapter that the settings trust says so.
+
 The settings are the inbox's, recorded whole, and the newest stand:
 
 ```toml
 limit = 4096
 lock_stale = "1h"
+updates_a_day = 50
 
 [adapters.releases]
 host = "deneb"
 schedule = "0 * * * *"
 ```
 
+`advisories = true` in an adapter's table makes its word for a security
+advisory count. No adapter is trusted unless its table says so, and no
+command's word counts.
+
 `lock_stale`, the age at which a run takes over a lock that another run
 left, is a whole number and one unit in quotes: `s`, `m`, `h`, `d` or
 `w`.
+
+A rule in the settings can start work for a new version. A rule that names
+no repository starts it once in each repository that uses the version, such
+as `acme/web` and `acme/api`, up to the day's number there. It starts work for
+versions that arrive after millpond began to on that computer. What lay in the
+inbox before stays where it is. `millpond items` lists each closed item, with
+each repository where work is still to start under `owed`.
 
 ## Releases
 

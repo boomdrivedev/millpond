@@ -2,7 +2,7 @@
 
 ## Purpose
 How a tick takes the words that a member offers to a drive's inbox from
-the palette or through the cloud's MCP server: each `v5.CaptureOffered`
+the palette or through the cloud's MCP server: each `v1.CaptureOffered`
 of the drive's store that no take answers becomes one capture with its
 own signal, of the kind `ask`, asserted by the member
 (`words-the-control-plane-takes-are-offered-to-the-inbox`,
@@ -20,7 +20,7 @@ took (`the-service-manager-ticks-millpond`, `a-host-has-no-runner`; 27).
 
 #### Scenario: An offer from the palette taken
 
-- **WHEN** the drive `local`'s store holds the `v5.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `member-7f3a` from the palette, and `millpond tick --drive local` runs on `deneb`
+- **WHEN** the drive `local`'s store holds the `v1.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `member-7f3a` from the palette, and `millpond tick --drive local` runs on `deneb`
 - **THEN** the inbox holds the capture `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, and the tick's answer's `offers` names that key
 
 #### Scenario: Two offers taken in the store's order
@@ -85,7 +85,7 @@ The mark SHALL be read from the offer alone, never from its words
 
 ### Requirement: An offer's take is one event that names the host
 
-Each offer's take SHALL be one `v5.CaptureTaken` of its own, keyed
+Each offer's take SHALL be one `v1.CaptureTaken` of its own, keyed
 `<surface>/<delivery>`, naming the host that took it, with no adapter,
 which marks the offer taken. It SHALL be taken as the intake takes any
 capture, so a rule that matches it moves or waits on its own signal in
@@ -94,12 +94,12 @@ that event (4, 104, 127).
 #### Scenario: The take's event
 
 - **WHEN** the store holds the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and no other event, and a tick on `deneb` takes it
-- **THEN** the store's events are that `v5.CaptureOffered`, then one `v5.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `deneb`, whose `adapter`, `join`, `wait` and `answers` are null
+- **THEN** the store's events are that `v1.CaptureOffered`, then one `v1.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `deneb`, whose `adapter`, `join`, `wait` and `answers` are null
 
 #### Scenario: A rule gathers an offer's capture
 
 - **WHEN** the policy's rule `palette-asks` matches the fact `source` that is `palette`, and a tick takes the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
-- **THEN** the capture's `v5.CaptureTaken` names the join of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1` into the item of `palette-asks`, and the inbox's moves record the move by `rule:palette-asks`
+- **THEN** the capture's `v1.CaptureTaken` names the join of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1` into the item of `palette-asks`, and the inbox's moves record the move by `rule:palette-asks`
 
 ### Requirement: A taken offer's raw material is banked
 
@@ -126,8 +126,8 @@ of one key it SHALL take one (9, 10, 11).
 
 #### Scenario: Two offers of one delivery
 
-- **WHEN** the store holds two `v5.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, and a tick runs
-- **THEN** the store holds one `v5.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, and no offer waits
+- **WHEN** the store holds two `v1.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, and a tick runs
+- **THEN** the store holds one `v1.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, and no offer waits
 
 ### Requirement: A refused offer waits
 
@@ -139,7 +139,7 @@ tick takes it again (8).
 #### Scenario: A bank the host cannot write
 
 - **WHEN** the store holds the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, the drive's bank on the host cannot be written, and a tick runs
-- **THEN** the tick's errors name `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and why, the store holds no `v5.CaptureTaken`, and status gives the offer as waiting
+- **THEN** the tick's errors name `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and why, the store holds no `v1.CaptureTaken`, and status gives the offer as waiting
 
 #### Scenario: The next tick takes it
 

@@ -95,6 +95,36 @@ pub fn configured(
     )
 }
 
+/// Runs the adapter `declared`, which a command handed in, with no
+/// configuration. Its captures say that a run of that name brought them, so a
+/// name that `settings` trust for advisories is refused: only `millpond run`
+/// and a tick, which start the host's own declaration of it, bring what that
+/// name says.
+pub fn by_hand(
+    taker: &Taker,
+    host: &HostConfig,
+    settings: &Settings,
+    declared: &Declared,
+) -> Result<Report, String> {
+    let name = &declared.declaration.name;
+    if settings
+        .adapters
+        .get(name)
+        .is_some_and(|adapter| adapter.advisories)
+    {
+        return Err(format!(
+            "the drive's settings trust `{name}` for advisories, so `millpond run {name}` alone runs it"
+        ));
+    }
+    run(
+        taker,
+        declared,
+        &serde_json::json!({}),
+        host.secrets.as_deref(),
+        settings.lock_stale,
+    )
+}
+
 /// One run of the declared adapter: refused, with its status saying why,
 /// when its configuration does not fit its schema or a secret it names is
 /// not held here; otherwise started with a fresh raw place and its lines

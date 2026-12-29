@@ -22,7 +22,7 @@ use std::time::Duration;
 use livestore_schema::query_builder::OnConflict;
 use livestore_schema::{
     Column, MaterializeContext, MaterializeError, Schema, SchemaBuilder, SqlStatement, SqlValue,
-    Table,
+    Table, UnknownEventHandling,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -46,7 +46,7 @@ use super::drive::LOCAL;
 use super::hold::PULL_WAIT;
 use super::read::Offered;
 use super::{IDENTIFIERS, MAKERS, SPEAKS, WRITTEN};
-use crate::events::{self, v1, v2, v3, v4, v5, v6, v7};
+use crate::events::{self, v1};
 use crate::host::xdg;
 
 /// The store's name: a drive's store is `millpond_<drive>`.
@@ -338,7 +338,7 @@ fn act<E: livestore_schema::Event>(
 /// The store's table of the keys its inbox holds: one row for each key
 /// whose capture the read lays, from the first write in the store's order
 /// that lays it, with that write's sequence, host and time. Only a
-/// `v5.CaptureTaken` whose key no row names, or a `v1.CapturesImported`
+/// `v1.CaptureTaken` whose key no row names, or a `v1.CapturesImported`
 /// none of whose keys a row names, lays its records, as the read passes
 /// over any other; such a write adds a row for each key whose
 /// `capture.rec` its records hold (9, 10).
@@ -351,7 +351,7 @@ pub static HELD: LazyLock<Table> = LazyLock::new(|| {
 });
 
 /// The store's table of offers: one row for each key, `<surface>/<delivery>`,
-/// from the first `v5.CaptureOffered` of the key in the store's order,
+/// from the first `v1.CaptureOffered` of the key in the store's order,
 /// with its sequence and the event's fields, each column named as the
 /// event names its field (names-use-the-domains-terms). Only the row of
 /// [`HELD`] of the key, before or after the offer, answers the row:
@@ -437,7 +437,7 @@ FROM "held" WHERE "held"."key" = "offers"."key" AND "held"."seq" = ? AND "offers
 /// that row by the row of `held` of its key, where the inbox already holds
 /// a capture of it, so a take or an import before the offer answers it.
 fn offered(
-    e: &v5::CaptureOffered,
+    e: &v1::CaptureOffered,
     context: &MaterializeContext<'_>,
 ) -> Result<Vec<SqlStatement>, MaterializeError> {
     let seq = context.event.seq_num.global;
@@ -473,7 +473,7 @@ FROM "held" WHERE "held"."key" = "offers"."key" AND "offers"."key" = ? AND "offe
 /// and the answer of the offer of its key, so the first take of a key
 /// answers the offer and a later take leaves it.
 fn taken(
-    e: &v5::CaptureTaken,
+    e: &v1::CaptureTaken,
     context: &MaterializeContext<'_>,
 ) -> Result<Vec<SqlStatement>, MaterializeError> {
     let args = args(e)?;
@@ -512,36 +512,35 @@ fn imported(
 /// a take or an import its rows of `held`, and for an offer, a take or an
 /// import the rows of `offers` they answer
 /// (tables-are-livestores-wherever-they-are-read,
-/// a-reader-names-each-event-by-its-stores-generated-definition). weir adds the table
-/// that names the build at each opening, and builds it.
+/// a-reader-names-each-event-by-its-stores-generated-definition). The tables stop
+/// at an event of no name that this build knows, where LiveStore by itself
+/// passes it over with a warning in no command's sight, so a store that an
+/// earlier millpond wrote never reads as an empty inbox
+/// (each-event-is-critical-unless-its-schema-marks-it-skippable). weir adds the
+/// table that names the build at each opening, and builds it.
 pub fn schema() -> SchemaBuilder {
     Schema::builder()
         .table(ACTS.clone())
         .table(HELD.clone())
         .table(OFFERS.clone())
-        .materialize::<v1::CaptureTaken, _>(|e, c| act(&e, c))
+        .materialize::<v1::BatchAnswered, _>(|e, c| act(&e, c))
+        .materialize::<v1::BatchApplied, _>(|e, c| act(&e, c))
+        .materialize::<v1::BatchPassed, _>(|e, c| act(&e, c))
+        .materialize::<v1::BatchProposed, _>(|e, c| act(&e, c))
+        .materialize::<v1::BatchWritten, _>(|e, c| act(&e, c))
+        .materialize::<v1::CaptureOffered, _>(|e, c| offered(&e, c))
+        .materialize::<v1::CaptureRead, _>(|e, c| act(&e, c))
+        .materialize::<v1::CaptureTaken, _>(|e, c| taken(&e, c))
         .materialize::<v1::CapturesImported, _>(|e, c| imported(&e, c))
-        .materialize::<v1::ItemClosed, _>(|e, c| act(&e, c))
-        .materialize::<v1::ItemSent, _>(|e, c| act(&e, c))
+        .materialize::<v1::CursorMoved, _>(|e, c| act(&e, c))
         .materialize::<v1::SendLanded, _>(|e, c| act(&e, c))
+        .materialize::<v1::SendRead, _>(|e, c| act(&e, c))
         .materialize::<v1::SettingsSet, _>(|e, c| act(&e, c))
-        .materialize::<v2::SendRead, _>(|e, c| act(&e, c))
-        .materialize::<v3::CaptureRead, _>(|e, c| act(&e, c))
-        .materialize::<v3::CursorMoved, _>(|e, c| act(&e, c))
-        .materialize::<v4::ItemHanded, _>(|e, c| act(&e, c))
-        .materialize::<v5::CaptureOffered, _>(|e, c| offered(&e, c))
-        .materialize::<v5::CaptureTaken, _>(|e, c| taken(&e, c))
-        .materialize::<v6::BatchAnswered, _>(|e, c| act(&e, c))
-        .materialize::<v6::BatchApplied, _>(|e, c| act(&e, c))
-        .materialize::<v6::BatchProposed, _>(|e, c| act(&e, c))
-        .materialize::<v6::BatchWritten, _>(|e, c| act(&e, c))
-        .materialize::<v6::CaptureTaken, _>(|e, c| act(&e, c))
-        .materialize::<v6::SendLanded, _>(|e, c| act(&e, c))
-        .materialize::<v6::TriggerReceived, _>(|e, c| act(&e, c))
-        .materialize::<v6::WindowClosed, _>(|e, c| act(&e, c))
-        .materialize::<v6::WindowHanded, _>(|e, c| act(&e, c))
-        .materialize::<v6::WindowSent, _>(|e, c| act(&e, c))
-        .materialize::<v7::BatchPassed, _>(|e, c| act(&e, c))
+        .materialize::<v1::TriggerReceived, _>(|e, c| act(&e, c))
+        .materialize::<v1::WindowClosed, _>(|e, c| act(&e, c))
+        .materialize::<v1::WindowHanded, _>(|e, c| act(&e, c))
+        .materialize::<v1::WindowSent, _>(|e, c| act(&e, c))
+        .unknown_event_handling(UnknownEventHandling::Fail)
 }
 
 /// The build that fills each store's tables on this host: the revision
@@ -664,6 +663,12 @@ impl Stores {
         Stores::at(&state, accounts, runtime)
     }
 
+    /// The folder of the files that this host keeps of `drive`'s adapters and
+    /// of its work.
+    pub fn adapters(&self, drive: &DriveId) -> PathBuf {
+        self.state.join("adapters").join(drive.as_str())
+    }
+
     /// The stores of the state folder `state` and the accounts `accounts`,
     /// on `runtime`.
     pub fn at(state: &Path, accounts: Accounts, runtime: Handle) -> Stores {
@@ -732,12 +737,44 @@ impl Stores {
     }
 }
 
+/// `why` the store in `folder` does not read, and where that is an event in a
+/// form that this build does not read, what the person does, in one sentence.
+/// millpond reads one form of each event
+/// (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format),
+/// and moves no store by itself, since what it held is then in the copy alone.
+pub(crate) fn told(why: String, folder: &Path) -> String {
+    let Some(event) = unread(&why) else {
+        return why;
+    };
+    format!(
+        "the store at {} holds `{event}` in a form that this millpond does not read: where an \
+         earlier millpond wrote it, start over with an empty inbox by moving that folder to \
+         another place, which keeps it as your copy, or, where the cloud keeps the drive, by \
+         making a new drive; where a newer one wrote it, update millpond",
+        folder.display()
+    )
+}
+
+/// The event that LiveStore's failure `why` names as one it does not know, or
+/// as one of another form than its type. LiveStore gives the failure as text
+/// alone.
+fn unread(why: &str) -> Option<&str> {
+    let unknown = why
+        .split_once("unknown event ")
+        .and_then(|(_, named)| named.split_once(" (EventDefinitionMissing)"));
+    let other_form = why
+        .split_once("invalid args for ")
+        .and_then(|(_, named)| named.split_once(": "));
+    unknown.or(other_form).map(|(event, _)| event)
+}
+
 /// Each row that `sql` reads of the store's tables now, or why they do not
 /// read, naming the store.
 fn rows(store: &OpenStore, sql: &str) -> Result<Vec<Map<String, Value>>, String> {
-    let tables = store
-        .tables()
-        .ok_or_else(|| format!("the store {} is shut", store.id()))?;
+    let tables = store.tables().ok_or_else(|| match store.closed() {
+        Some(closed) => told(closed.to_string(), store.folder()),
+        None => format!("the store {} is shut", store.id()),
+    })?;
     tables
         .rows(sql, &[])
         .map_err(|error| format!("the store {} could not be read: {error}", store.id()))
@@ -817,8 +854,8 @@ pub(crate) mod tests {
     use crate::store::fixture::{capture_line, mcp_offer, palette_offer, Host, KEY, MCP, PALETTE};
     use crate::store::SPEAKS_EVERY_EVENT;
 
-    /// The drive's store of the kit's state folder, speaking each version
-    /// of the schema, so a test commits any of its events.
+    /// The drive's store of the kit's state folder, speaking every event of
+    /// the schema, so a test commits any of them.
     pub(crate) async fn opened(
         kit: &Kit,
         drive: &DriveId,
@@ -1382,12 +1419,12 @@ pub(crate) mod tests {
     }
 
     /// A store opened as every build of millpond opens it speaks the
-    /// events [`SPEAKS`] names alone, those of versions 1, 5 and 7: a commit of
-    /// a version 1 event and a `v2.SendRead` is refused naming the store
-    /// and the event, and the store holds neither
+    /// events [`SPEAKS`] names alone: a commit of the settings and a
+    /// `v1.SendRead` is refused naming the store and the event, and the
+    /// store holds neither
     /// (each-tool-offers-only-schema-versions-the-cloud-speaks).
     #[test]
-    fn a_commit_of_an_unspoken_version_commits_nothing() {
+    fn a_commit_of_an_unspoken_event_commits_nothing() {
         assert_eq!(spoken().names, SPEAKS);
         kit::run(Setup::default(), |kit| async move {
             let store = open(
@@ -1401,12 +1438,12 @@ pub(crate) mod tests {
             .await
             .unwrap();
             let refused = store
-                .commit(vec![example("v1.SettingsSet"), example("v2.SendRead")])
+                .commit(vec![example("v1.SettingsSet"), example("v1.SendRead")])
                 .await
-                .expect_err("a version 2 event was committed")
+                .expect_err("an unspoken event was committed")
                 .to_string();
             assert!(refused.contains("millpond_local"), "{refused}");
-            assert!(refused.contains("v2.SendRead"), "{refused}");
+            assert!(refused.contains("v1.SendRead"), "{refused}");
             assert!(
                 refused.contains("none of the event names that the cloud speaks"),
                 "{refused}"
@@ -1532,12 +1569,12 @@ pub(crate) mod tests {
             };
             let settings = "[[rules]]\nrepository = \"~/Code/boomdrive\"\n";
             let target = "place:update:family--1:/Users/dana/Code/boomdrive";
-            let mut take = example("v5.CaptureTaken").args().clone();
+            let mut take = example("v1.CaptureTaken").args().clone();
             take["records"][0]["text"] = json!("excerpt: See ~/notes/shop.md\n");
             for event in [
                 with("v1.SettingsSet", "text", settings),
-                with("v1.ItemSent", "target", target),
-                Event::read("v5.CaptureTaken", take)
+                with("v1.WindowSent", "target", target),
+                Event::read("v1.CaptureTaken", take)
                     .unwrap()
                     .input()
                     .unwrap(),

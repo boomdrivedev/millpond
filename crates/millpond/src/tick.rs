@@ -24,22 +24,26 @@
 //! (a-curation-run-opens-no-intent-and-starts-no-work), closes each rule's
 //! item whose window has come, writing its brief of its signals' excerpts,
 //! and sends each closed item of a rule that names a kind to a place of that
-//! kind in the rule's repository. On any other host it says what waits for
-//! the policy's host while the cloud does not show that one connected. It
-//! holds the drive's store only to read it or to write,
-//! never while an adapter, flume, sluice or boom runs, and after its last
-//! write waits for every event of the host's copy to reach the cloud
+//! kind in the rule's repository, or, where the rule names none, to one in
+//! each repository that the item's versions are offered to
+//! (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases),
+//! but an update that its repository's number of a day, or its open line,
+//! holds until a person takes it
+//! (instant-updates-have-brakes-alerts-and-an-off-switch). On any other host
+//! it says what waits for the policy's host while the cloud does not show
+//! that one connected. It holds the drive's store only to read it or to
+//! write, never while an adapter, flume, sluice or boom runs, and after its
+//! last write waits for every event of the host's copy to reach the cloud
 //! (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{File, TryLockError};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use jiff::{Timestamp, Zoned};
 use serde_json::{json, Value};
 use weir_cadence::is_due;
-use weir_policy::Outcome as RuleOutcome;
 use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, Outcome};
 
@@ -49,50 +53,61 @@ use crate::intents;
 use crate::items;
 use crate::notes;
 use crate::offers;
+use crate::refusals::{self, Refusals};
 use crate::run;
-use crate::send::{self, Launch};
+use crate::send::{self, Launch, NoFolder, Place, Places};
 use crate::settings::{AdapterSetting, ItemsGo, Keeper, Settings};
+use crate::starts::{self, Held, Start};
 use crate::state;
 use crate::store::open::Stores;
-use crate::store::read::{self, Batch};
+use crate::store::read::{self, Batch, Read};
 use crate::store::synced::{PushRefused, Synced};
 use crate::store::write::{Act, Formed};
-use crate::take::{settings_of, Taker};
+use crate::take::Taker;
+use crate::updates::{self, Judged, Standing, Waiting};
 
 /// One tick, which asks Boom by the program `boom`, and what it did, as
 /// JSON. It is refused, with nothing done, where the drive's store
 /// is not read from its source.
 pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
+    let mut folders = Folders::new(&taker.inbox.state);
     let settings = taker.settings_from_source()?;
+    // What this tick brings is news to the drive's rules, so the host has
+    // begun before it.
+    let began = state::begin(&taker.inbox.state, clock::now())?;
     let ran = run_due(taker, host, &settings);
     let offers::Took { taken, refused } = offers::take_waiting(taker, None)?;
     let refused = refused.into_iter();
     errors.extend(refused.map(|(key, why)| format!("{key}'s offer: {why}")));
-    let landed = read_landings(taker, &mut errors)?;
+    let landed = read_landings(taker, &mut folders, &mut errors)?;
     let notes = notes::read_sends(taker, boom, &mut errors)?;
     let drive = &taker.inbox.drive;
     let held = taker.stores.hold(drive)?;
     held.settle();
     // The events are read before the sync, as [`batches`] asks.
-    let batches = held.acts().and_then(|acts| batches(&acts, &held.sync()?));
+    let batches = held
+        .acts()
+        .and_then(|acts| batches(&acts, &held.sync()?, Some(began)));
     held.shut();
     let batches = batches?;
     errors.extend(waits(&batches));
     let host = batches.policys_host();
-    let (mut intents, mut closed, mut sent) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut intents, mut closed) = (Vec::new(), Vec::new());
+    let (mut sent, mut waiting) = (Vec::new(), Vec::new());
     if host == PolicysHost::Is(taker.machine) {
         let settings = &batches.settings;
         intents = propose_held(taker.stores, drive, boom, &batches, &mut errors);
         closed = close_due(taker, settings, &mut errors)?;
         if settings.items_go == ItemsGo::Sends {
-            sent = send_closed(taker, settings, &mut errors)?;
+            (sent, waiting) = send_closed(taker, settings, &closed, &mut folders, &mut errors)?;
         }
     } else {
         let mut left = unproposed(drive, boom, &batches, &mut errors);
         left.extend(items_left(&batches));
         tell(taker.stores, drive, &host, left, &mut errors);
     }
+    let passed_over = folders.keep(&mut errors);
     let policy = match host {
         PolicysHost::Is(host) => json!({"host": host}),
         PolicysHost::None => json!({"host": null}),
@@ -109,6 +124,8 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
         "policy": policy,
         "closed": closed,
         "sent": sent,
+        "waiting": waiting,
+        "passed_over": passed_over,
         "intents": intents,
         "errors": errors,
     }))
@@ -164,9 +181,13 @@ impl Batches {
 /// sync is `sync`. The caller reads the events before the sync, so an event
 /// that the cloud takes between the two is held in both, or waits until the
 /// next tick.
-pub(crate) fn batches(acts: &[(u64, String, Value)], sync: &Synced) -> Result<Batches, String> {
+pub(crate) fn batches(
+    acts: &[(u64, String, Value)],
+    sync: &Synced,
+    began: Option<Timestamp>,
+) -> Result<Batches, String> {
     let read = read::lay(acts)?;
-    let settings = settings_of(&read)?;
+    let settings = starts::settings_here(&read, began)?;
     let (waiting, held) = standing(acts, read.batches, sync);
     Ok(Batches {
         settings,
@@ -315,8 +336,17 @@ fn items_left(batches: &Batches) -> Vec<String> {
         .map(|(item, _)| format!("the close of the item {item}"))
         .collect();
     if batches.settings.items_go == ItemsGo::Sends {
-        let sends = to_send(&batches.inbox, keeper).into_iter();
-        left.extend(sends.map(|due| format!("the send of the item {}", due.item)));
+        let number = batches.settings.updates_a_day;
+        let sends = updates::due(
+            &batches.inbox,
+            keeper,
+            number,
+            clock::now(),
+            &BTreeSet::new(),
+            &Refusals::default(),
+        )
+        .into_iter();
+        left.extend(sends.map(|item| format!("the send of the item {item}")));
     }
     left
 }
@@ -435,17 +465,18 @@ pub(crate) fn adapter_is_due(
     is_due(schedule, last, now)
 }
 
-/// One open send to a place: its item, its number on the item, its target
-/// and its time.
+/// One open send to a place: its item, its number as its event records it,
+/// its target and its time.
 pub(crate) struct OpenSend {
     pub(crate) item: String,
     send: i64,
-    target: String,
+    pub(crate) target: String,
     sent_at: String,
 }
 
 /// Each open send to a place, by item, number, target and time.
-pub(crate) fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
+pub(crate) fn open_sends(read: &Read) -> Vec<OpenSend> {
+    let inbox = &read.inbox;
     items::names(inbox)
         .into_iter()
         .filter_map(|name| inbox.item(&name).map(|at| (name, at)))
@@ -456,17 +487,19 @@ pub(crate) fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
                 .filter(|record| !record.is_send())
                 .map(|record| (record.target.clone(), record.sent_at.clone()))
                 .collect();
-            (1..)
-                .zip(at.sends.iter().filter(|record| record.is_send()))
-                .filter(|(_, record)| send::place_of(&record.target).is_some())
-                .filter(|(_, record)| {
+            at.sends
+                .iter()
+                .filter(|record| record.is_send() && send::place_of(&record.target).is_some())
+                .filter(|record| {
                     !settled.contains(&(record.target.clone(), record.sent_at.clone()))
                 })
-                .map(|(n, record)| OpenSend {
-                    item: name.clone(),
-                    send: n,
-                    target: record.target.clone(),
-                    sent_at: record.sent_at.clone(),
+                .filter_map(|record| {
+                    Some(OpenSend {
+                        send: *read.numbers.get(&name)?.get(&record.target)?,
+                        item: name.clone(),
+                        target: record.target.clone(),
+                        sent_at: record.sent_at.clone(),
+                    })
                 })
                 .collect::<Vec<_>>()
         })
@@ -475,24 +508,34 @@ pub(crate) fn open_sends(inbox: &InboxAt) -> Vec<OpenSend> {
 
 /// Reads sluice's record of each open send's branch, the store let go,
 /// and then writes each landing found, once, each one event: the landing
-/// closes the send, so no later tick reads its branch again. Each
+/// closes the send, so no later tick reads its branch again, and one that
+/// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
 /// of its open sends.
-fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, String> {
+fn read_landings(
+    taker: &Taker,
+    folders: &mut Folders,
+    errors: &mut Vec<String>,
+) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
-    let mut records: HashMap<String, Result<send::Landings, String>> = HashMap::new();
+    let mut records: HashMap<String, Result<Option<send::Landings>, String>> = HashMap::new();
     let mut found = Vec::new();
-    for open in open_sends(&read.inbox) {
+    for open in open_sends(&read) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
             continue;
         };
-        let records = records
-            .entry(repository.to_string())
-            .or_insert_with(|| send::Landings::read(repository));
+        let records =
+            records
+                .entry(repository.to_string())
+                .or_insert_with(|| match folders.of(repository) {
+                    Ok(dir) => send::Landings::read(dir).map(Some),
+                    Err(NoFolder::NoClone(_)) => Ok(None),
+                    Err(NoFolder::Unknown(why)) => Err(why),
+                });
         match records
             .as_ref()
             .map_err(Clone::clone)
-            .and_then(|r| r.of(name))
+            .and_then(|read| read.as_ref().map_or(Ok(None), |read| read.of(name)))
         {
             Ok(None) => {}
             Ok(Some(landing)) => found.push((open, landing)),
@@ -507,7 +550,7 @@ fn read_landings(taker: &Taker, errors: &mut Vec<String>) -> Result<Vec<Value>, 
     for (open, (onto, revision)) in found {
         let outcome = Outcome::Landing(format!("{onto} {revision}"));
         let act = Act::Land {
-            item: open.item.clone(),
+            window: open.item.clone(),
             send: open.send,
             branch: onto.clone(),
             revision: revision.clone(),
@@ -576,7 +619,7 @@ fn close_due(
     for (name, rule_name) in to_close(&inbox, keeper, &clock::zoned()) {
         let closed_at = clock::stamp();
         let act = Act::Close {
-            item: name.clone(),
+            window: name.clone(),
             rule: rule_name,
         };
         let written = held.write(taker.machine, &closed_at, |head| {
@@ -601,156 +644,364 @@ fn close_due(
     Ok(closed)
 }
 
-/// A closed item that its rule sends to a place.
-pub(crate) struct ToSend {
-    pub(crate) item: String,
-    rule: String,
-    kind: String,
-    repository: String,
-    brief: String,
-    priority: i64,
-}
-
-/// The number of a rule's one send of an item.
-const SEND: i64 = 1;
-
-/// Each closed item of a rule that names a kind, with a brief and no send
-/// yet. An item of a person's turn stays proposed, for a person to send, and
-/// an item of a rule whose kind names no repository is passed over, unsent
-/// (rule-sends, "An item of a rule whose kind names no repository is not
-/// sent").
-pub(crate) fn to_send(inbox: &InboxAt, keeper: &Keeper) -> Vec<ToSend> {
-    let mut waiting = Vec::new();
-    for name in items::names(inbox) {
-        let Some(at) = inbox.item(&name) else {
-            continue;
-        };
-        let (Some(rule_name), Some(_), Some(brief)) =
-            (&at.item.rule, &at.item.closed_at, &at.brief)
-        else {
-            continue;
-        };
-        if at.sends.iter().any(|record| record.is_send()) {
-            continue;
-        }
-        let Some(rule) = keeper.rule(rule_name) else {
-            continue;
-        };
-        let RuleOutcome::Launch {
-            kind,
-            repository: Some(repository),
-        } = &rule.outcome
-        else {
-            continue;
-        };
-        let Some(priority) = rule
-            .priority
-            .and_then(|level| keeper.priorities.get(&level))
-        else {
-            continue;
-        };
-        waiting.push(ToSend {
-            item: name,
-            rule: rule_name.clone(),
-            kind: kind.clone(),
-            repository: repository.clone(),
-            brief: brief.clone(),
-            priority: *priority,
-        });
-    }
-    waiting
-}
-
-/// Sends each item of [`to_send`] to a place of its rule's kind in the rule's
-/// repository: the launch first, the store let go while flume launches, then
-/// the send formed again at the head and recorded as one event, so no send is
-/// recorded before its place holds the brief.
+/// Starts each place that a closed item owes, as [`starts::all_owed`] gives
+/// them: the launch first, the store let go while flume launches, then the
+/// send formed again at the head and recorded as one event, so no send is
+/// recorded before its place holds the brief. Gives what was sent, and what
+/// waits of each repository.
+///
+/// A tick that was cut off between the two left a place that no send names.
+/// So flume is asked for its places before any launch, once, and
+/// [`record_found`] records each first. Such a place was made, so none is
+/// held for its repository's number of the day, and each update among them
+/// counts in it. Then [`updates::judge`] says of each start whether it goes:
+/// an update that waits is asked of flume by no launch, and the first of a
+/// repository with no open line opens it. A start takes its number only as
+/// it is launched. One that flume refuses is named in `errors` and holds up
+/// no other; its repository's line in the Inbox says why, and a later tick
+/// tries it again, at growing distances ([`crate::refusals`]). One whose repository has no clone
+/// here is passed over ([`Folders`]). While flume does not say which places
+/// it holds, nothing is launched, and while it does not say who asked for a place that is named
+/// for an item, nothing of that item is.
+///
+/// A text that an item states as an advisory and that is none is said by the
+/// tick that closed the item, one of `closed`, and so once.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
+    closed: &[String],
+    folders: &mut Folders,
     errors: &mut Vec<String>,
-) -> Result<Vec<Value>, String> {
+) -> Result<(Vec<Value>, Vec<Waiting>), String> {
     let Ok(keeper) = &settings.keeper else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     };
     let drive = &taker.inbox.drive;
-    let inbox = taker.stores.read(drive)?.inbox;
+    let number = settings.updates_a_day;
     let mut sent = Vec::new();
-    for ToSend {
-        item: name,
-        rule: rule_name,
-        kind,
-        repository,
-        brief,
-        priority,
-    } in to_send(&inbox, keeper)
-    {
-        let launch = Launch {
-            kind,
-            name: format!("{name}--{SEND}"),
-            repository,
-            brief,
-            params: items::params(&inbox, &name),
-            priority,
-            mark: format!(
-                "millpond {} {name} send {SEND} asked by rule:{rule_name}",
-                drive.as_str()
-            ),
-        };
-        let target = launch.target();
-        if let Some(why) = unrecorded(&target) {
-            errors.push(format!("{name}'s send by the rule {rule_name}: {why}"));
+    let read = taker.stores.read(drive)?;
+    let (found, unsent) = record_found(taker, keeper, &read, folders, &mut sent, errors);
+    let read = taker.stores.read(drive)?;
+    let mut standing = Standing::read(&read.inbox, clock::now());
+    for (item, repository) in unsent {
+        // Where the store holds a send there, that send is counted.
+        if !Held::of(&read, &item).is_sent_to(&repository) {
+            standing.count_update(&read.inbox, &item, &repository, clock::now());
+        }
+    }
+    let mut waiting: BTreeMap<PathBuf, Waiting> = BTreeMap::new();
+    let mut numbers: HashMap<String, Held> = HashMap::new();
+    let owed = starts::all_owed(&read.inbox, keeper);
+    let mut refusals = Refusals::read(&taker.inbox.state);
+    refusals.forget_settled(&owed);
+    // The repositories with a start that this tick could not ask flume for.
+    let mut unknown: BTreeSet<PathBuf> = BTreeSet::new();
+    for start in owed {
+        let item = &start.item;
+        if closed.contains(item) {
+            folders.say(updates::unknown_advisories(&start));
+        }
+        if let Some(why) = unrecorded(&target_of(&start, 1)) {
+            errors.push(format!("{item}'s send by the rule {}: {why}", start.rule));
+            unknown.insert(send::expand(&start.repository));
             continue;
         }
-        let answer = match launch.run() {
-            Ok(answer) => answer,
+        let wrong = |why: &str| format!("{item} in {}: {why}", start.repository);
+        let folder = match folders.of(&start.repository) {
+            Ok(folder) => folder,
             Err(why) => {
-                errors.push(why);
+                unknown.insert(send::expand(&start.repository));
+                if let NoFolder::Unknown(why) = why {
+                    errors.push(wrong(&why));
+                }
                 continue;
             }
         };
-        let sent_at = clock::stamp();
-        let act = Act::Send {
-            item: name.clone(),
-            send: SEND,
-            target: target.clone(),
+        let Some(places) = found.get(item) else {
+            unknown.insert(send::expand(&start.repository));
+            continue;
         };
-        let written = taker.stores.hold(&taker.inbox.drive).and_then(|held| {
-            let written = held.write(taker.machine, &sent_at, |head| {
-                let holds_a_send = head
-                    .inbox
-                    .item(&name)
-                    .is_some_and(|at| at.sends.iter().any(|record| record.is_send()));
-                if holds_a_send {
-                    return Err(format!("{name} holds a send already"));
+        // A place found there whose record was refused above is the start.
+        if places
+            .iter()
+            .any(|place| place.repository == start.repository)
+        {
+            continue;
+        }
+        let now = clock::now();
+        let said = match updates::judge(&standing, &read.inbox, &start, number, now) {
+            Judged::Start { said, .. } => said,
+            Judged::Later => {
+                held_back(&mut waiting, &start.repository).taken += 1;
+                continue;
+            }
+            Judged::Wait { line } => {
+                let held = held_back(&mut waiting, &start.repository);
+                held.updates += 1;
+                if held.updates > 1 {
+                    continue;
                 }
-                let write = head
-                    .inbox
-                    .send(&[name.as_str()], &target, &sent_at)
-                    .map_err(|refused| refused.to_string())?;
-                Ok((
-                    Some(Formed {
-                        act: act.clone(),
-                        write,
-                    }),
-                    (),
-                ))
-            });
-            held.shut();
-            written
+                let line = match line {
+                    Some(line) => Some(line),
+                    None => match updates::open_line(taker, &start, number, now) {
+                        Ok(line) => {
+                            standing.open(line.clone());
+                            Some(line.key)
+                        }
+                        Err(why) => {
+                            errors.push(format!("{}'s line: {why}", start.repository));
+                            None
+                        }
+                    },
+                };
+                held.line = line.map(|line| line.to_string());
+                continue;
+            }
+        };
+        if refusals.hold(&start, now) {
+            continue;
+        }
+        let held = numbers.entry(item.clone()).or_insert_with(|| {
+            let mut held = Held::of(&read, item);
+            held.see(places);
+            held
         });
-        match written {
-            Ok(()) => sent.push(json!({
-                "item": name,
-                "target": target,
-                "launch": launch.args(Path::new("<brief>"), Path::new("<params>")),
-                "params": launch.params,
-                "flume": serde_json::from_str::<Value>(&answer).unwrap_or(Value::String(answer)),
-            })),
-            Err(why) => errors.push(format!("{name}'s send: {why}")),
+        let n = held.take();
+        let launch = Launch {
+            kind: start.kind.clone(),
+            name: send::name(item, n),
+            repository: start.repository.clone(),
+            folder,
+            brief: start.brief.clone(),
+            params: start.params.clone(),
+            priority: start.priority,
+            mark: send::mark(drive, item, n, &start.rule, &start.repository),
+        };
+        let target = launch.target();
+        let answer = match launch.run() {
+            Ok(answer) => answer,
+            Err(why) => {
+                errors.push(wrong(&why));
+                let now = clock::now();
+                refusals.refused(&start, now);
+                if let Err(why) = refusals::open_line(taker, &start, &why, now) {
+                    errors.push(format!("{}'s line: {why}", start.repository));
+                }
+                continue;
+            }
+        };
+        refusals.took(&start);
+        // The place has started, so it counts in this tick even where the
+        // store refuses its send; the next tick finds the place.
+        standing.count_update(&read.inbox, item, &start.repository, clock::now());
+        match record_send(taker, item, &start.rule, n, &target) {
+            Ok(()) => {
+                let mut entry = json!({
+                    "item": item,
+                    "target": target,
+                    "launch": launch.args(Path::new("<brief>"), Path::new("<params>")),
+                    "params": launch.params,
+                    "flume": serde_json::from_str(&answer).unwrap_or(Value::String(answer)),
+                });
+                if let Some(said) = said {
+                    entry["said"] = Value::String(said);
+                }
+                sent.push(entry);
+            }
+            Err(why) => errors.push(wrong(&why)),
         }
     }
-    Ok(sent)
+    if let Err(why) = refusals.keep(&taker.inbox.state) {
+        errors.push(why);
+    }
+    let now = clock::now();
+    if let Err(why) = refusals::answer_lines(taker, &read.inbox, &refusals, &unknown, now) {
+        errors.push(format!("a line of refused work is not answered: {why}"));
+    }
+    Ok((sent, waiting.into_values().collect()))
+}
+
+/// What `waiting` holds of `repository`, whose start this tick holds back.
+fn held_back<'a>(waiting: &'a mut BTreeMap<PathBuf, Waiting>, repository: &str) -> &'a mut Waiting {
+    waiting
+        .entry(send::expand(repository))
+        .or_insert_with(|| Waiting {
+            repository: repository.to_string(),
+            line: None,
+            updates: 0,
+            taken: 0,
+        })
+}
+
+/// The target of `start`'s send, were `n` its number.
+fn target_of(start: &Start, n: i64) -> String {
+    send::target(&start.kind, &send::name(&start.item, n), &start.repository)
+}
+
+/// The places that flume holds of each item, by the item.
+type Found = HashMap<String, Vec<Place>>;
+
+/// Records the send of each place of an item with work to start that no send
+/// of `read` names, for the repository that the place runs in, and adds each
+/// to `sent`. It gives the places that flume holds of each such item, and
+/// the item and the repository of each place whose send the store refused.
+/// An item is left out where flume does not say which are its places, which
+/// `errors` names, or where this host has no clone of any repository that it
+/// is still to start in: until one stands millpond does not know a place
+/// that a stopped tick left, and `flume list` shows it.
+fn record_found(
+    taker: &Taker,
+    keeper: &Keeper,
+    read: &Read,
+    folders: &mut Folders,
+    sent: &mut Vec<Value>,
+    errors: &mut Vec<String>,
+) -> (Found, Vec<(String, String)>) {
+    let mut places: Option<Option<Places>> = None;
+    let (mut found, mut unsent) = (Found::new(), Vec::new());
+    for item in starts::closed(&read.inbox) {
+        let owed = starts::owed(&read.inbox, keeper, &item);
+        let Some(rule) = owed.first().map(|start| start.rule.clone()) else {
+            continue;
+        };
+        let mut can_start = owed
+            .iter()
+            .filter(|start| unrecorded(&target_of(start, 1)).is_none());
+        if !can_start.any(|start| folders.of(&start.repository).is_ok()) {
+            continue;
+        }
+        let places = places.get_or_insert_with(|| {
+            Places::read()
+                .map_err(|why| errors.push(format!("no place is started: {why}")))
+                .ok()
+        });
+        let Some(places) = places else {
+            continue;
+        };
+        let of_item = match places.of(&taker.inbox.drive, &item) {
+            Ok(of_item) => of_item,
+            Err(why) => {
+                errors.push(format!("{item}: {why}"));
+                continue;
+            }
+        };
+        for (n, place) in starts::unrecorded(read, &item, &of_item) {
+            let target = place.target();
+            match record_send(taker, &item, &rule, n, &target) {
+                Ok(()) => sent.push(json!({
+                    "item": item,
+                    "target": target,
+                    "found": place.place,
+                })),
+                Err(why) => {
+                    errors.push(format!("{item} in {}: {why}", place.repository));
+                    unsent.push((item.clone(), place.repository));
+                }
+            }
+        }
+        found.insert(item, of_item);
+    }
+    (found, unsent)
+}
+
+/// The folder of each repository that a tick asked for, or why there is
+/// none, each asked once. One that this host has no clone of is no error,
+/// since another host may have it: its work here is passed over, and the
+/// first tick that finds so says it, once until a clone has stood.
+struct Folders<'a> {
+    /// The folder of the drive's files on this host.
+    dir: &'a Path,
+    asked: HashMap<String, Result<PathBuf, NoFolder>>,
+    without: BTreeMap<String, Timestamp>,
+    said: Vec<String>,
+}
+
+impl<'a> Folders<'a> {
+    fn new(dir: &'a Path) -> Folders<'a> {
+        Folders {
+            dir,
+            asked: HashMap::new(),
+            without: state::without_clone(dir),
+            said: Vec::new(),
+        }
+    }
+
+    fn of(&mut self, repository: &str) -> Result<PathBuf, NoFolder> {
+        if let Some(asked) = self.asked.get(repository) {
+            return asked.clone();
+        }
+        let folder = send::folder(repository).and_then(|folder| {
+            if folder.is_dir() {
+                Ok(folder)
+            } else {
+                Err(NoFolder::NoClone(format!(
+                    "this host has no folder {}",
+                    folder.display()
+                )))
+            }
+        });
+        match &folder {
+            Ok(_) => {
+                self.without.remove(repository);
+            }
+            Err(NoFolder::NoClone(why)) => {
+                let before = self.without.insert(repository.to_string(), clock::now());
+                if before.is_none() {
+                    self.said
+                        .push(format!("work in {repository} is passed over: {why}"));
+                }
+            }
+            Err(NoFolder::Unknown(_)) => {}
+        }
+        self.asked.insert(repository.to_string(), folder.clone());
+        folder
+    }
+
+    /// Says each of `words` among what the tick passed over, once.
+    fn say(&mut self, words: Vec<String>) {
+        for word in words {
+            if !self.said.contains(&word) {
+                self.said.push(word);
+            }
+        }
+    }
+
+    /// Keeps which repositories have no clone here, and gives what no earlier
+    /// tick said of them.
+    fn keep(self, errors: &mut Vec<String>) -> Vec<String> {
+        if self.without != state::without_clone(self.dir) {
+            if let Err(why) = state::keep_without_clone(self.dir, &self.without) {
+                errors.push(why);
+            }
+        }
+        self.said
+    }
+}
+
+/// Records the send `n` of `item`, which `rule` asked for, to `target`, whose
+/// place flume made, as one event formed at the head, refused where the item
+/// holds that number or a send to that repository. The next tick settles a
+/// place whose record was refused, as [`starts::unrecorded`] says.
+fn record_send(taker: &Taker, item: &str, rule: &str, n: i64, target: &str) -> Result<(), String> {
+    let sent_at = clock::stamp();
+    let act = Act::Send {
+        window: item.to_string(),
+        send: n,
+        by: format!("rule:{rule}"),
+        target: target.to_string(),
+    };
+    let held = taker.stores.hold(&taker.inbox.drive)?;
+    let written = held.write(taker.machine, &sent_at, |head| {
+        Held::of(head, item).admits(n, send::repository_of(target))?;
+        let write = head
+            .inbox
+            .send(&[item], target, &sent_at)
+            .map_err(|refused| refused.to_string())?;
+        let act = act.clone();
+        Ok((Some(Formed { act, write }), ()))
+    });
+    held.shut();
+    written
 }
 
 /// Why a send to `target` is not launched, where weir reads a secret in the
@@ -794,9 +1045,9 @@ mod tests {
     use crate::store::open::{self, STORE};
     use crate::store::{write, Scratch};
 
-    /// The object's words where it refuses version 7, as the cloud words a
+    /// The object's words where it refuses a batch, as the cloud words a
     /// refusal: the event's name, then why.
-    const REFUSED: &str = "v7.BatchPassed is of no version that the cloud speaks for the store";
+    const REFUSED: &str = "v1.BatchPassed is of no version that the cloud speaks for the store";
 
     /// The new intent of the tests' batch.
     const INTENT: &str = "the-shop-has-one-page";
@@ -1018,11 +1269,11 @@ mod tests {
             )
             .await;
 
-            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store)).unwrap();
+            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store), None).unwrap();
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), Vec::<String>::new());
             assert_eq!(errors.len(), 1, "{errors:?}");
-            for word in ["2027-01-04-a", "`v7.BatchPassed`", REFUSED] {
+            for word in ["2027-01-04-a", "`v1.BatchPassed`", REFUSED] {
                 assert!(errors[0].contains(word), "{errors:?}");
             }
             assert!(!said.exists(), "boom was asked to propose");
@@ -1032,7 +1283,7 @@ mod tests {
                 .into_iter()
                 .map(|(_, name, _)| name)
                 .collect();
-            assert_eq!(names, ["v5.CaptureTaken", "v7.BatchPassed"]);
+            assert_eq!(names, ["v1.CaptureTaken", "v1.BatchPassed"]);
             store.shut().await.unwrap();
 
             door.open();
@@ -1041,7 +1292,7 @@ mod tests {
                 health.caught_up() && settled(health)
             })
             .await;
-            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store)).unwrap();
+            let stand = batches(&open::acts(&store).unwrap(), &Synced::of(&store), None).unwrap();
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), [INTENT]);
             assert_eq!(errors, Vec::<String>::new());
@@ -1064,7 +1315,7 @@ mod tests {
             "2026-12-15T09:10:00Z",
         );
         let (_, args) = host.pass(passed, "2027-01-04T09:30:00Z");
-        let Ok(Event::BatchPassed(passed)) = Event::read("v7.BatchPassed", args) else {
+        let Ok(Event::BatchPassed(passed)) = Event::read("v1.BatchPassed", args) else {
             panic!("the batch was not read");
         };
         let said = waits(&Batches {
@@ -1089,7 +1340,7 @@ mod tests {
             host.take_line(&line, None, "2026-12-15T09:10:00Z");
             let passed = fixture::pass("2027-01-04-a", &[("a#1", INTENT)], &[], &[INTENT]);
             let (_, args) = host.pass(passed, "2027-01-04T09:30:00Z");
-            let Ok(Event::BatchPassed(passed)) = Event::read("v7.BatchPassed", args) else {
+            let Ok(Event::BatchPassed(passed)) = Event::read("v1.BatchPassed", args) else {
                 panic!("the batch was not read");
             };
             let seq = n as u64 + 1;

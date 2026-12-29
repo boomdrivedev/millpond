@@ -9,20 +9,29 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
-use jiff::Zoned;
+use jiff::{SignedDuration, Zoned};
 use livestore_schema::Event as _;
 use serde_json::Value;
 use tokio::time::Instant;
 
-use crate::events::v6;
-use crate::settings::{ItemsGo, Settings};
+use crate::events::v1;
+use crate::refusals::Refusals;
+use crate::send;
+use crate::settings::ItemsGo;
+use crate::starts;
+use crate::state;
 use crate::store::read::Read;
 use crate::store::synced::Synced;
 use crate::tick::{self, PolicysHost};
+use crate::updates;
 
 /// How long Boom's sends go unread in a drive with a cloud, where no
 /// trigger of the cloud's tells of one.
 pub const SENDS_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// How long a repository that this host has no clone of is no reason for a
+/// tick, once one asked for it. Any tick asks again.
+const CLONE_EVERY: SignedDuration = SignedDuration::from_hours(1);
 
 /// One reason to start a tick.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +46,8 @@ pub enum Due {
     Landing(String),
     /// This rule's item, whose window has come.
     Close(String),
-    /// This closed item, which its rule sends.
+    /// This closed item, which its rule sends, or whose repository's line
+    /// opens with it (instant-updates-have-brakes-alerts-and-an-off-switch).
     Send(String),
     /// This batch, which the cloud holds and no tick has followed since this
     /// host became the policy's.
@@ -49,7 +59,7 @@ pub enum Due {
 /// The host that asks, and the time.
 pub struct Here<'a> {
     pub machine: &'a str,
-    /// The folder of the drive's adapters' files.
+    /// The folder of the drive's adapters' files, with those of its work.
     pub adapters: &'a Path,
     pub boom: bool,
     pub now: &'a Zoned,
@@ -104,12 +114,17 @@ pub fn look(
     here: &Here,
     answered: &Answered,
 ) -> Result<Look, String> {
-    let settings = Settings::read(read.settings.as_ref().map(|r| r.text.as_str()))?;
+    let settings = starts::settings_here(read, state::began(here.adapters))?;
+    let without: BTreeSet<String> = state::without_clone(here.adapters)
+        .into_iter()
+        .filter(|(_, asked)| here.now.timestamp().duration_since(*asked) < CLONE_EVERY)
+        .map(|(repository, _)| repository)
+        .collect();
     let mut due = Vec::new();
 
     let triggers = acts
         .iter()
-        .filter(|(_, name, _)| name == v6::TriggerReceived::NAME)
+        .filter(|(_, name, _)| name == v1::TriggerReceived::NAME)
         .count();
     if triggers != answered.triggers {
         due.push(Due::Trigger);
@@ -127,8 +142,9 @@ pub fn look(
             .map(|offer| Due::Offer(offer.key.clone())),
     );
     due.extend(
-        tick::open_sends(&read.inbox)
+        tick::open_sends(read)
             .into_iter()
+            .filter(|open| !without.contains(send::repository_of(&open.target)))
             .map(|open| Due::Landing(open.item)),
     );
     let (waiting, held) = tick::standing(acts, read.batches.clone(), sync);
@@ -137,8 +153,11 @@ pub fn look(
         let closes = tick::to_close(&read.inbox, keeper, here.now);
         due.extend(closes.into_iter().map(|(item, _)| Due::Close(item)));
         if settings.items_go == ItemsGo::Sends {
-            let sends = tick::to_send(&read.inbox, keeper);
-            due.extend(sends.into_iter().map(|send| Due::Send(send.item)));
+            let number = settings.updates_a_day;
+            let refusals = Refusals::read(here.adapters);
+            let now = here.now.timestamp();
+            let sends = updates::due(&read.inbox, keeper, number, now, &without, &refusals);
+            due.extend(sends.into_iter().map(Due::Send));
         }
     }
     let batches: BTreeSet<String> = held
@@ -249,6 +268,50 @@ mod tests {
         vec![take, batch]
     }
 
+    /// An open send to a repository that this host has no clone of is due once
+    /// an hour, not at each look (millpond-host, "A repository with no clone
+    /// here").
+    #[test]
+    fn a_landing_with_no_clone_here_is_due_once_an_hour() {
+        let mut deneb = Host::new("deneb");
+        let events = [deneb.take("sluice", "0.97.0", Some(FAMILY), AT)];
+        let item = deneb.head();
+        let item = crate::items::names(&item).remove(0);
+        let mut events = events.to_vec();
+        events.push(deneb.close(&item, "family", AT));
+        let target = format!("place:update:{item}--1:acme/web");
+        events.push(deneb.send(&item, 1, &target, AT));
+        let acts: Vec<(u64, String, Value)> = (1..)
+            .zip(&events)
+            .map(|(seq, (name, args))| (seq, name.clone(), args.clone()))
+            .collect();
+        let read = read::lay(&acts).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let due = |minutes: i64| {
+            let now = AT.parse::<Timestamp>().unwrap() + SignedDuration::from_mins(minutes);
+            let here = Here {
+                machine: "vega",
+                adapters: folder.path(),
+                boom: false,
+                now: &now.to_zoned(TimeZone::UTC),
+            };
+            look(
+                &acts,
+                &read,
+                &Synced::NO_BACKEND,
+                &here,
+                &Answered::default(),
+            )
+            .unwrap()
+            .due
+        };
+        assert_eq!(due(0), [Due::Landing(item.clone())]);
+        let asked = [("acme/web".to_string(), AT.parse().unwrap())];
+        state::keep_without_clone(folder.path(), &asked.into()).unwrap();
+        assert_eq!(due(59), []);
+        assert_eq!(due(60), [Due::Landing(item)]);
+    }
+
     #[test]
     fn nothing_is_due_at_rest() {
         let look = looked(&[], &Synced::NO_BACKEND, false, &Answered::default());
@@ -326,7 +389,7 @@ mod tests {
     #[test]
     fn a_trigger_is_due_until_a_tick_follows_it() {
         // The read passes a trigger over, so its fields count for nothing.
-        let events = [(v6::TriggerReceived::NAME.to_string(), json!({}))];
+        let events = [(v1::TriggerReceived::NAME.to_string(), json!({}))];
         let mut answered = Answered::default();
         let look = looked(&events, &cloud(0), false, &answered);
         assert_eq!(look.due, [Due::Trigger]);

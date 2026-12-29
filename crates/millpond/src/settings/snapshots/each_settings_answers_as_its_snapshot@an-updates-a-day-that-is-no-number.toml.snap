@@ -1,0 +1,6 @@
+---
+source: crates/millpond/src/settings/mod.rs
+expression: answer
+input_file: crates/millpond/src/settings/wrong/an-updates-a-day-that-is-no-number.toml
+---
+refused, and nothing is recorded: the settings: `updates_a_day` is not a count of updates

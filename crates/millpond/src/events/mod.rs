@@ -1,51 +1,31 @@
-// Written by `weir schema gen` from versions 1, 2, 3, 4, 5, 6 and 7 of the store's schema. Do not edit it by hand.
+// Written by `weir schema gen` from version 1 of the store's schema. Do not edit it by hand.
 #![allow(dead_code, missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 pub mod v1;
-pub mod v2;
-pub mod v3;
-pub mod v4;
-pub mod v5;
-pub mod v6;
-pub mod v7;
 /// The number of each version of the schema, in order.
-pub const VERSIONS: &[u32] = &[1, 2, 3, 4, 5, 6, 7];
+pub const VERSIONS: &[u32] = &[1];
 /// The name `v<N>.<Name>` of each event or body, by version and
 /// then by name.
 pub const NAMES: &[&str] = &[
+    "v1.BatchAnswered",
+    "v1.BatchApplied",
+    "v1.BatchPassed",
+    "v1.BatchProposed",
+    "v1.BatchWritten",
+    "v1.CaptureOffered",
+    "v1.CaptureRead",
     "v1.CaptureTaken",
     "v1.CapturesImported",
-    "v1.ItemClosed",
-    "v1.ItemSent",
+    "v1.CursorMoved",
     "v1.SendLanded",
+    "v1.SendRead",
     "v1.SettingsSet",
-    "v2.SendRead",
-    "v3.CaptureRead",
-    "v3.CursorMoved",
-    "v4.ItemHanded",
-    "v5.CaptureOffered",
-    "v5.CaptureTaken",
-    "v6.BatchAnswered",
-    "v6.BatchApplied",
-    "v6.BatchProposed",
-    "v6.BatchWritten",
-    "v6.CaptureTaken",
-    "v6.SendLanded",
-    "v6.TriggerReceived",
-    "v6.WindowClosed",
-    "v6.WindowHanded",
-    "v6.WindowSent",
-    "v7.BatchPassed",
+    "v1.TriggerReceived",
+    "v1.WindowClosed",
+    "v1.WindowHanded",
+    "v1.WindowSent",
 ];
 /// The text of each version's files.
-const SCHEMA: &[::weir_instance::Version<'static>] = &[
-    v1::SCHEMA,
-    v2::SCHEMA,
-    v3::SCHEMA,
-    v4::SCHEMA,
-    v5::SCHEMA,
-    v6::SCHEMA,
-    v7::SCHEMA,
-];
+const SCHEMA: &[::weir_instance::Version<'static>] = &[v1::SCHEMA];
 /// Holds `args` to the file of `name`, `v<N>.<Name>`, as weir's one
 /// check does: every limit and format of the file, with the
 /// version's own shared definitions, fetching nothing.
@@ -67,34 +47,63 @@ pub fn checker(
 /// version and then by name: a reader that does not know one of
 /// these events may pass over it. Every other event is critical,
 /// and a reader that does not know it stops at it.
-pub const SKIPPABLE: &[&str] = &["v6.TriggerReceived"];
+pub const SKIPPABLE: &[&str] = &["v1.TriggerReceived"];
 /// Each event of each version: `<Name>` in the lowest version that
 /// holds `<Name>`, and `V<N><Name>` in each later version `<N>`.
 #[derive(Clone, Debug)]
 pub enum Event {
+    BatchAnswered(v1::BatchAnswered),
+    BatchApplied(v1::BatchApplied),
+    BatchPassed(v1::BatchPassed),
+    BatchProposed(v1::BatchProposed),
+    BatchWritten(v1::BatchWritten),
+    CaptureOffered(v1::CaptureOffered),
+    CaptureRead(v1::CaptureRead),
     CaptureTaken(v1::CaptureTaken),
     CapturesImported(v1::CapturesImported),
-    ItemClosed(v1::ItemClosed),
-    ItemSent(v1::ItemSent),
+    CursorMoved(v1::CursorMoved),
     SendLanded(v1::SendLanded),
+    SendRead(v1::SendRead),
     SettingsSet(v1::SettingsSet),
-    SendRead(v2::SendRead),
-    CaptureRead(v3::CaptureRead),
-    CursorMoved(v3::CursorMoved),
-    ItemHanded(v4::ItemHanded),
-    CaptureOffered(v5::CaptureOffered),
-    V5CaptureTaken(v5::CaptureTaken),
-    BatchAnswered(v6::BatchAnswered),
-    BatchApplied(v6::BatchApplied),
-    BatchProposed(v6::BatchProposed),
-    BatchWritten(v6::BatchWritten),
-    V6CaptureTaken(v6::CaptureTaken),
-    V6SendLanded(v6::SendLanded),
-    TriggerReceived(v6::TriggerReceived),
-    WindowClosed(v6::WindowClosed),
-    WindowHanded(v6::WindowHanded),
-    WindowSent(v6::WindowSent),
-    BatchPassed(v7::BatchPassed),
+    TriggerReceived(v1::TriggerReceived),
+    WindowClosed(v1::WindowClosed),
+    WindowHanded(v1::WindowHanded),
+    WindowSent(v1::WindowSent),
+}
+impl ::std::convert::From<v1::BatchAnswered> for Event {
+    fn from(event: v1::BatchAnswered) -> Self {
+        Event::BatchAnswered(event)
+    }
+}
+impl ::std::convert::From<v1::BatchApplied> for Event {
+    fn from(event: v1::BatchApplied) -> Self {
+        Event::BatchApplied(event)
+    }
+}
+impl ::std::convert::From<v1::BatchPassed> for Event {
+    fn from(event: v1::BatchPassed) -> Self {
+        Event::BatchPassed(event)
+    }
+}
+impl ::std::convert::From<v1::BatchProposed> for Event {
+    fn from(event: v1::BatchProposed) -> Self {
+        Event::BatchProposed(event)
+    }
+}
+impl ::std::convert::From<v1::BatchWritten> for Event {
+    fn from(event: v1::BatchWritten) -> Self {
+        Event::BatchWritten(event)
+    }
+}
+impl ::std::convert::From<v1::CaptureOffered> for Event {
+    fn from(event: v1::CaptureOffered) -> Self {
+        Event::CaptureOffered(event)
+    }
+}
+impl ::std::convert::From<v1::CaptureRead> for Event {
+    fn from(event: v1::CaptureRead) -> Self {
+        Event::CaptureRead(event)
+    }
 }
 impl ::std::convert::From<v1::CaptureTaken> for Event {
     fn from(event: v1::CaptureTaken) -> Self {
@@ -106,14 +115,9 @@ impl ::std::convert::From<v1::CapturesImported> for Event {
         Event::CapturesImported(event)
     }
 }
-impl ::std::convert::From<v1::ItemClosed> for Event {
-    fn from(event: v1::ItemClosed) -> Self {
-        Event::ItemClosed(event)
-    }
-}
-impl ::std::convert::From<v1::ItemSent> for Event {
-    fn from(event: v1::ItemSent) -> Self {
-        Event::ItemSent(event)
+impl ::std::convert::From<v1::CursorMoved> for Event {
+    fn from(event: v1::CursorMoved) -> Self {
+        Event::CursorMoved(event)
     }
 }
 impl ::std::convert::From<v1::SendLanded> for Event {
@@ -121,94 +125,34 @@ impl ::std::convert::From<v1::SendLanded> for Event {
         Event::SendLanded(event)
     }
 }
+impl ::std::convert::From<v1::SendRead> for Event {
+    fn from(event: v1::SendRead) -> Self {
+        Event::SendRead(event)
+    }
+}
 impl ::std::convert::From<v1::SettingsSet> for Event {
     fn from(event: v1::SettingsSet) -> Self {
         Event::SettingsSet(event)
     }
 }
-impl ::std::convert::From<v2::SendRead> for Event {
-    fn from(event: v2::SendRead) -> Self {
-        Event::SendRead(event)
-    }
-}
-impl ::std::convert::From<v3::CaptureRead> for Event {
-    fn from(event: v3::CaptureRead) -> Self {
-        Event::CaptureRead(event)
-    }
-}
-impl ::std::convert::From<v3::CursorMoved> for Event {
-    fn from(event: v3::CursorMoved) -> Self {
-        Event::CursorMoved(event)
-    }
-}
-impl ::std::convert::From<v4::ItemHanded> for Event {
-    fn from(event: v4::ItemHanded) -> Self {
-        Event::ItemHanded(event)
-    }
-}
-impl ::std::convert::From<v5::CaptureOffered> for Event {
-    fn from(event: v5::CaptureOffered) -> Self {
-        Event::CaptureOffered(event)
-    }
-}
-impl ::std::convert::From<v5::CaptureTaken> for Event {
-    fn from(event: v5::CaptureTaken) -> Self {
-        Event::V5CaptureTaken(event)
-    }
-}
-impl ::std::convert::From<v6::BatchAnswered> for Event {
-    fn from(event: v6::BatchAnswered) -> Self {
-        Event::BatchAnswered(event)
-    }
-}
-impl ::std::convert::From<v6::BatchApplied> for Event {
-    fn from(event: v6::BatchApplied) -> Self {
-        Event::BatchApplied(event)
-    }
-}
-impl ::std::convert::From<v6::BatchProposed> for Event {
-    fn from(event: v6::BatchProposed) -> Self {
-        Event::BatchProposed(event)
-    }
-}
-impl ::std::convert::From<v6::BatchWritten> for Event {
-    fn from(event: v6::BatchWritten) -> Self {
-        Event::BatchWritten(event)
-    }
-}
-impl ::std::convert::From<v6::CaptureTaken> for Event {
-    fn from(event: v6::CaptureTaken) -> Self {
-        Event::V6CaptureTaken(event)
-    }
-}
-impl ::std::convert::From<v6::SendLanded> for Event {
-    fn from(event: v6::SendLanded) -> Self {
-        Event::V6SendLanded(event)
-    }
-}
-impl ::std::convert::From<v6::TriggerReceived> for Event {
-    fn from(event: v6::TriggerReceived) -> Self {
+impl ::std::convert::From<v1::TriggerReceived> for Event {
+    fn from(event: v1::TriggerReceived) -> Self {
         Event::TriggerReceived(event)
     }
 }
-impl ::std::convert::From<v6::WindowClosed> for Event {
-    fn from(event: v6::WindowClosed) -> Self {
+impl ::std::convert::From<v1::WindowClosed> for Event {
+    fn from(event: v1::WindowClosed) -> Self {
         Event::WindowClosed(event)
     }
 }
-impl ::std::convert::From<v6::WindowHanded> for Event {
-    fn from(event: v6::WindowHanded) -> Self {
+impl ::std::convert::From<v1::WindowHanded> for Event {
+    fn from(event: v1::WindowHanded) -> Self {
         Event::WindowHanded(event)
     }
 }
-impl ::std::convert::From<v6::WindowSent> for Event {
-    fn from(event: v6::WindowSent) -> Self {
+impl ::std::convert::From<v1::WindowSent> for Event {
+    fn from(event: v1::WindowSent) -> Self {
         Event::WindowSent(event)
-    }
-}
-impl ::std::convert::From<v7::BatchPassed> for Event {
-    fn from(event: v7::BatchPassed) -> Self {
-        Event::BatchPassed(event)
     }
 }
 impl Event {
@@ -218,86 +162,68 @@ impl Event {
     /// The event's name, `v<N>.<Name>`.
     pub fn name(&self) -> &'static str {
         match self {
+            Event::BatchAnswered(_) => "v1.BatchAnswered",
+            Event::BatchApplied(_) => "v1.BatchApplied",
+            Event::BatchPassed(_) => "v1.BatchPassed",
+            Event::BatchProposed(_) => "v1.BatchProposed",
+            Event::BatchWritten(_) => "v1.BatchWritten",
+            Event::CaptureOffered(_) => "v1.CaptureOffered",
+            Event::CaptureRead(_) => "v1.CaptureRead",
             Event::CaptureTaken(_) => "v1.CaptureTaken",
             Event::CapturesImported(_) => "v1.CapturesImported",
-            Event::ItemClosed(_) => "v1.ItemClosed",
-            Event::ItemSent(_) => "v1.ItemSent",
+            Event::CursorMoved(_) => "v1.CursorMoved",
             Event::SendLanded(_) => "v1.SendLanded",
+            Event::SendRead(_) => "v1.SendRead",
             Event::SettingsSet(_) => "v1.SettingsSet",
-            Event::SendRead(_) => "v2.SendRead",
-            Event::CaptureRead(_) => "v3.CaptureRead",
-            Event::CursorMoved(_) => "v3.CursorMoved",
-            Event::ItemHanded(_) => "v4.ItemHanded",
-            Event::CaptureOffered(_) => "v5.CaptureOffered",
-            Event::V5CaptureTaken(_) => "v5.CaptureTaken",
-            Event::BatchAnswered(_) => "v6.BatchAnswered",
-            Event::BatchApplied(_) => "v6.BatchApplied",
-            Event::BatchProposed(_) => "v6.BatchProposed",
-            Event::BatchWritten(_) => "v6.BatchWritten",
-            Event::V6CaptureTaken(_) => "v6.CaptureTaken",
-            Event::V6SendLanded(_) => "v6.SendLanded",
-            Event::TriggerReceived(_) => "v6.TriggerReceived",
-            Event::WindowClosed(_) => "v6.WindowClosed",
-            Event::WindowHanded(_) => "v6.WindowHanded",
-            Event::WindowSent(_) => "v6.WindowSent",
-            Event::BatchPassed(_) => "v7.BatchPassed",
+            Event::TriggerReceived(_) => "v1.TriggerReceived",
+            Event::WindowClosed(_) => "v1.WindowClosed",
+            Event::WindowHanded(_) => "v1.WindowHanded",
+            Event::WindowSent(_) => "v1.WindowSent",
         }
     }
     /// The number of the event's version.
     pub fn version(&self) -> u32 {
         match self {
+            Event::BatchAnswered(_) => 1,
+            Event::BatchApplied(_) => 1,
+            Event::BatchPassed(_) => 1,
+            Event::BatchProposed(_) => 1,
+            Event::BatchWritten(_) => 1,
+            Event::CaptureOffered(_) => 1,
+            Event::CaptureRead(_) => 1,
             Event::CaptureTaken(_) => 1,
             Event::CapturesImported(_) => 1,
-            Event::ItemClosed(_) => 1,
-            Event::ItemSent(_) => 1,
+            Event::CursorMoved(_) => 1,
             Event::SendLanded(_) => 1,
+            Event::SendRead(_) => 1,
             Event::SettingsSet(_) => 1,
-            Event::SendRead(_) => 2,
-            Event::CaptureRead(_) => 3,
-            Event::CursorMoved(_) => 3,
-            Event::ItemHanded(_) => 4,
-            Event::CaptureOffered(_) => 5,
-            Event::V5CaptureTaken(_) => 5,
-            Event::BatchAnswered(_) => 6,
-            Event::BatchApplied(_) => 6,
-            Event::BatchProposed(_) => 6,
-            Event::BatchWritten(_) => 6,
-            Event::V6CaptureTaken(_) => 6,
-            Event::V6SendLanded(_) => 6,
-            Event::TriggerReceived(_) => 6,
-            Event::WindowClosed(_) => 6,
-            Event::WindowHanded(_) => 6,
-            Event::WindowSent(_) => 6,
-            Event::BatchPassed(_) => 7,
+            Event::TriggerReceived(_) => 1,
+            Event::WindowClosed(_) => 1,
+            Event::WindowHanded(_) => 1,
+            Event::WindowSent(_) => 1,
         }
     }
     /// The event's arguments, the JSON its type writes: null where
     /// its type could not write it, which its check refuses.
     pub fn args(&self) -> ::serde_json::Value {
         let written = match self {
-            Event::CaptureTaken(event) => ::serde_json::to_value(event),
-            Event::CapturesImported(event) => ::serde_json::to_value(event),
-            Event::ItemClosed(event) => ::serde_json::to_value(event),
-            Event::ItemSent(event) => ::serde_json::to_value(event),
-            Event::SendLanded(event) => ::serde_json::to_value(event),
-            Event::SettingsSet(event) => ::serde_json::to_value(event),
-            Event::SendRead(event) => ::serde_json::to_value(event),
-            Event::CaptureRead(event) => ::serde_json::to_value(event),
-            Event::CursorMoved(event) => ::serde_json::to_value(event),
-            Event::ItemHanded(event) => ::serde_json::to_value(event),
-            Event::CaptureOffered(event) => ::serde_json::to_value(event),
-            Event::V5CaptureTaken(event) => ::serde_json::to_value(event),
             Event::BatchAnswered(event) => ::serde_json::to_value(event),
             Event::BatchApplied(event) => ::serde_json::to_value(event),
+            Event::BatchPassed(event) => ::serde_json::to_value(event),
             Event::BatchProposed(event) => ::serde_json::to_value(event),
             Event::BatchWritten(event) => ::serde_json::to_value(event),
-            Event::V6CaptureTaken(event) => ::serde_json::to_value(event),
-            Event::V6SendLanded(event) => ::serde_json::to_value(event),
+            Event::CaptureOffered(event) => ::serde_json::to_value(event),
+            Event::CaptureRead(event) => ::serde_json::to_value(event),
+            Event::CaptureTaken(event) => ::serde_json::to_value(event),
+            Event::CapturesImported(event) => ::serde_json::to_value(event),
+            Event::CursorMoved(event) => ::serde_json::to_value(event),
+            Event::SendLanded(event) => ::serde_json::to_value(event),
+            Event::SendRead(event) => ::serde_json::to_value(event),
+            Event::SettingsSet(event) => ::serde_json::to_value(event),
             Event::TriggerReceived(event) => ::serde_json::to_value(event),
             Event::WindowClosed(event) => ::serde_json::to_value(event),
             Event::WindowHanded(event) => ::serde_json::to_value(event),
             Event::WindowSent(event) => ::serde_json::to_value(event),
-            Event::BatchPassed(event) => ::serde_json::to_value(event),
         };
         written.unwrap_or(::serde_json::Value::Null)
     }
@@ -370,6 +296,41 @@ impl Event {
             name: name.to_string(),
         };
         match name {
+            "v1.BatchAnswered" => {
+                ::serde_json::from_value(args)
+                    .map(Event::BatchAnswered)
+                    .map_err(|_| unread())
+            }
+            "v1.BatchApplied" => {
+                ::serde_json::from_value(args)
+                    .map(Event::BatchApplied)
+                    .map_err(|_| unread())
+            }
+            "v1.BatchPassed" => {
+                ::serde_json::from_value(args)
+                    .map(Event::BatchPassed)
+                    .map_err(|_| unread())
+            }
+            "v1.BatchProposed" => {
+                ::serde_json::from_value(args)
+                    .map(Event::BatchProposed)
+                    .map_err(|_| unread())
+            }
+            "v1.BatchWritten" => {
+                ::serde_json::from_value(args)
+                    .map(Event::BatchWritten)
+                    .map_err(|_| unread())
+            }
+            "v1.CaptureOffered" => {
+                ::serde_json::from_value(args)
+                    .map(Event::CaptureOffered)
+                    .map_err(|_| unread())
+            }
+            "v1.CaptureRead" => {
+                ::serde_json::from_value(args)
+                    .map(Event::CaptureRead)
+                    .map_err(|_| unread())
+            }
             "v1.CaptureTaken" => {
                 ::serde_json::from_value(args)
                     .map(Event::CaptureTaken)
@@ -380,105 +341,42 @@ impl Event {
                     .map(Event::CapturesImported)
                     .map_err(|_| unread())
             }
-            "v1.ItemClosed" => {
+            "v1.CursorMoved" => {
                 ::serde_json::from_value(args)
-                    .map(Event::ItemClosed)
+                    .map(Event::CursorMoved)
                     .map_err(|_| unread())
-            }
-            "v1.ItemSent" => {
-                ::serde_json::from_value(args).map(Event::ItemSent).map_err(|_| unread())
             }
             "v1.SendLanded" => {
                 ::serde_json::from_value(args)
                     .map(Event::SendLanded)
                     .map_err(|_| unread())
             }
+            "v1.SendRead" => {
+                ::serde_json::from_value(args).map(Event::SendRead).map_err(|_| unread())
+            }
             "v1.SettingsSet" => {
                 ::serde_json::from_value(args)
                     .map(Event::SettingsSet)
                     .map_err(|_| unread())
             }
-            "v2.SendRead" => {
-                ::serde_json::from_value(args).map(Event::SendRead).map_err(|_| unread())
-            }
-            "v3.CaptureRead" => {
-                ::serde_json::from_value(args)
-                    .map(Event::CaptureRead)
-                    .map_err(|_| unread())
-            }
-            "v3.CursorMoved" => {
-                ::serde_json::from_value(args)
-                    .map(Event::CursorMoved)
-                    .map_err(|_| unread())
-            }
-            "v4.ItemHanded" => {
-                ::serde_json::from_value(args)
-                    .map(Event::ItemHanded)
-                    .map_err(|_| unread())
-            }
-            "v5.CaptureOffered" => {
-                ::serde_json::from_value(args)
-                    .map(Event::CaptureOffered)
-                    .map_err(|_| unread())
-            }
-            "v5.CaptureTaken" => {
-                ::serde_json::from_value(args)
-                    .map(Event::V5CaptureTaken)
-                    .map_err(|_| unread())
-            }
-            "v6.BatchAnswered" => {
-                ::serde_json::from_value(args)
-                    .map(Event::BatchAnswered)
-                    .map_err(|_| unread())
-            }
-            "v6.BatchApplied" => {
-                ::serde_json::from_value(args)
-                    .map(Event::BatchApplied)
-                    .map_err(|_| unread())
-            }
-            "v6.BatchProposed" => {
-                ::serde_json::from_value(args)
-                    .map(Event::BatchProposed)
-                    .map_err(|_| unread())
-            }
-            "v6.BatchWritten" => {
-                ::serde_json::from_value(args)
-                    .map(Event::BatchWritten)
-                    .map_err(|_| unread())
-            }
-            "v6.CaptureTaken" => {
-                ::serde_json::from_value(args)
-                    .map(Event::V6CaptureTaken)
-                    .map_err(|_| unread())
-            }
-            "v6.SendLanded" => {
-                ::serde_json::from_value(args)
-                    .map(Event::V6SendLanded)
-                    .map_err(|_| unread())
-            }
-            "v6.TriggerReceived" => {
+            "v1.TriggerReceived" => {
                 ::serde_json::from_value(args)
                     .map(Event::TriggerReceived)
                     .map_err(|_| unread())
             }
-            "v6.WindowClosed" => {
+            "v1.WindowClosed" => {
                 ::serde_json::from_value(args)
                     .map(Event::WindowClosed)
                     .map_err(|_| unread())
             }
-            "v6.WindowHanded" => {
+            "v1.WindowHanded" => {
                 ::serde_json::from_value(args)
                     .map(Event::WindowHanded)
                     .map_err(|_| unread())
             }
-            "v6.WindowSent" => {
+            "v1.WindowSent" => {
                 ::serde_json::from_value(args)
                     .map(Event::WindowSent)
-                    .map_err(|_| unread())
-            }
-            "v7.BatchPassed" => {
-                ::serde_json::from_value(args)
-                    .map(Event::BatchPassed)
                     .map_err(|_| unread())
             }
             _ => {
@@ -515,42 +413,13 @@ impl Event {
     /// LiveStore's input of the event, which passed its check.
     fn unchecked(&self) -> ::livestore_schema::EventInput {
         match self {
-            Event::CaptureTaken(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::CapturesImported(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::ItemClosed(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::ItemSent(event) => ::livestore_schema::EventInput::from(event.clone()),
-            Event::SendLanded(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::SettingsSet(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::SendRead(event) => ::livestore_schema::EventInput::from(event.clone()),
-            Event::CaptureRead(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::CursorMoved(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::ItemHanded(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::CaptureOffered(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::V5CaptureTaken(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
             Event::BatchAnswered(event) => {
                 ::livestore_schema::EventInput::from(event.clone())
             }
             Event::BatchApplied(event) => {
+                ::livestore_schema::EventInput::from(event.clone())
+            }
+            Event::BatchPassed(event) => {
                 ::livestore_schema::EventInput::from(event.clone())
             }
             Event::BatchProposed(event) => {
@@ -559,10 +428,26 @@ impl Event {
             Event::BatchWritten(event) => {
                 ::livestore_schema::EventInput::from(event.clone())
             }
-            Event::V6CaptureTaken(event) => {
+            Event::CaptureOffered(event) => {
                 ::livestore_schema::EventInput::from(event.clone())
             }
-            Event::V6SendLanded(event) => {
+            Event::CaptureRead(event) => {
+                ::livestore_schema::EventInput::from(event.clone())
+            }
+            Event::CaptureTaken(event) => {
+                ::livestore_schema::EventInput::from(event.clone())
+            }
+            Event::CapturesImported(event) => {
+                ::livestore_schema::EventInput::from(event.clone())
+            }
+            Event::CursorMoved(event) => {
+                ::livestore_schema::EventInput::from(event.clone())
+            }
+            Event::SendLanded(event) => {
+                ::livestore_schema::EventInput::from(event.clone())
+            }
+            Event::SendRead(event) => ::livestore_schema::EventInput::from(event.clone()),
+            Event::SettingsSet(event) => {
                 ::livestore_schema::EventInput::from(event.clone())
             }
             Event::TriggerReceived(event) => {
@@ -575,9 +460,6 @@ impl Event {
                 ::livestore_schema::EventInput::from(event.clone())
             }
             Event::WindowSent(event) => {
-                ::livestore_schema::EventInput::from(event.clone())
-            }
-            Event::BatchPassed(event) => {
                 ::livestore_schema::EventInput::from(event.clone())
             }
         }

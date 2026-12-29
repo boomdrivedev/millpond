@@ -85,7 +85,7 @@ or boom (`every-source-reaches-the-inbox-as-a-capture`).
 #### Scenario: A tick takes a marked offer with no policy
 
 - **WHEN** the store holds the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, marked, and no other event, and `millpond tick --drive local` runs with a fake flume
-- **THEN** the store's events are that `v5.CaptureOffered`, then one `v5.CaptureTaken` of `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`, the tick's answer closes and sends no item, and the fake flume was not run
+- **THEN** the store's events are that `v1.CaptureOffered`, then one `v1.CaptureTaken` of `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`, the tick's answer closes and sends no item, and the fake flume was not run
 
 #### Scenario: Items asked
 

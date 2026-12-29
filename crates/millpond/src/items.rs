@@ -15,27 +15,34 @@ use std::collections::BTreeMap;
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
+use weir_capture::SignalId;
 use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, MadeBy, Outcome};
 
 use crate::offers::FACT;
+use crate::settings::Settings;
+use crate::starts;
+use crate::state;
 use crate::store::kept::Kept;
 use crate::store::open::Stores;
+use crate::store::read::Read;
 
 /// `millpond items`: the items of the drive `kept` as [`answer`] gives
 /// them, its store read once and never waited on, and none where this host
 /// keeps no store of it yet.
 pub fn items(stores: &Stores, kept: &Kept) -> Result<Value, String> {
     let read = stores.read_kept(kept)?;
-    Ok(answer(&kept.drive, &read.inbox))
+    let began = state::began(&stores.adapters(&kept.drive));
+    Ok(answer(&kept.drive, &read, began))
 }
 
-/// The drive `drive`, its inbox's [`listing`] and its [`new_intents`].
-pub fn answer(drive: &DriveId, inbox: &InboxAt) -> Value {
+/// The drive `drive`, the [`listing`] of the inbox that `read` holds and
+/// its [`new_intents`], on a host that began to start its work at `began`.
+pub fn answer(drive: &DriveId, read: &Read, began: Option<Timestamp>) -> Value {
     json!({
         "drive": drive.as_str(),
-        "items": listing(inbox),
-        "new_intents": new_intents(inbox),
+        "items": listing(read, began),
+        "new_intents": new_intents(&read.inbox),
     })
 }
 
@@ -100,29 +107,47 @@ pub fn names(inbox: &InboxAt) -> Vec<String> {
         .collect()
 }
 
-/// The stated facts of each of the item's signals' captures, one entry
-/// per signal in the order of their event times: the parameters a rule's
-/// send hands its place, for the kind's stages to read.
-pub fn params(inbox: &InboxAt, item: &str) -> Value {
-    let mut entries: Vec<(Option<Timestamp>, String, Value)> = inbox
+/// The item's signals in the order of their captures' event times, compared
+/// as instants, then of their names, which is the order that weir's close
+/// writes their excerpts in.
+pub fn by_time(inbox: &InboxAt, item: &str) -> Vec<SignalId> {
+    let mut signals: Vec<(Option<Timestamp>, &SignalId)> = inbox
         .item_signals(item)
         .into_iter()
-        .filter_map(|id| {
-            let capture = inbox.capture(&id.key)?;
-            Some((
-                capture.event_at.parse().ok(),
-                id.to_string(),
-                capture.facts.to_json(),
-            ))
-        })
+        .filter_map(|id| Some((inbox.capture(&id.key)?.event_at.parse().ok(), id)))
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    Value::Array(entries.into_iter().map(|(_, _, facts)| facts).collect())
+    signals.sort();
+    signals.into_iter().map(|(_, id)| id.clone()).collect()
+}
+
+/// The stated facts of each of `signals`' captures, one entry per signal in
+/// the order given: the parameters that a rule's send hands its place, for
+/// the kind's stages to read.
+pub fn params(inbox: &InboxAt, signals: &[SignalId]) -> Value {
+    Value::Array(
+        signals
+            .iter()
+            .filter_map(|id| Some(inbox.capture(&id.key)?.facts.to_json()))
+            .collect(),
+    )
+}
+
+/// The excerpts of `signals` in the order given, each after a blank line from
+/// the one before, as weir's close joins those of an item: the brief that a
+/// rule's send hands its place.
+pub fn excerpts(inbox: &InboxAt, signals: &[SignalId]) -> String {
+    signals
+        .iter()
+        .filter_map(|id| Some(inbox.signal(id)?.excerpt.as_str()))
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// The item `name` as a listing gives it: its rule and priority, whether
-/// closed, its signals, weight, brief and sends with what became of each.
-pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
+/// closed, its signals, weight, brief and sends with what became of each,
+/// and, for a closed item of a rule that names a kind, what is still to come
+/// under `settings`, as [`starts::to_come`] gives it.
+fn item_json(inbox: &InboxAt, settings: Option<&Settings>, name: &str) -> Option<Value> {
     let at = inbox.item(name)?;
     let signals: Vec<String> = inbox
         .item_signals(name)
@@ -160,7 +185,7 @@ pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
             })
         })
         .collect();
-    Some(json!({
+    let mut listed = json!({
         "item": name,
         "rule": at.item.rule,
         "priority": at.item.priority.map(|p| p.as_str()),
@@ -172,13 +197,21 @@ pub fn item_json(inbox: &InboxAt, name: &str) -> Option<Value> {
         "weight": weight,
         "brief": at.brief,
         "sends": sends,
-    }))
+    });
+    if let Some(to_come) = settings.and_then(|settings| starts::to_come(inbox, settings, name)) {
+        listed["offered_to"] = json!(to_come.offered_to);
+        listed["owed"] = json!(to_come.owed);
+    }
+    Some(listed)
 }
 
 /// Every item with signals, or made from a conclusion, as a listing gives
 /// it; an item left with no signals is left out, and no other item may
-/// take its name.
-pub fn listing(inbox: &InboxAt) -> Value {
+/// take its name. Settings that are refused start nothing, so they leave out
+/// what is still to come.
+fn listing(read: &Read, began: Option<Timestamp>) -> Value {
+    let inbox = &read.inbox;
+    let settings = starts::settings_here(read, began).ok();
     Value::Array(
         names(inbox)
             .iter()
@@ -188,7 +221,7 @@ pub fn listing(inbox: &InboxAt) -> Value {
                         .item(name)
                         .is_some_and(|at| matches!(at.item.made_by, MadeBy::Conclusion(_)))
             })
-            .filter_map(|name| item_json(inbox, name))
+            .filter_map(|name| item_json(inbox, settings.as_ref(), name))
             .collect(),
     )
 }
@@ -345,7 +378,7 @@ window = "*/10 * * * *"
                 }],
             }])
         );
-        assert_eq!(scratch.events(), ["v5.CaptureTaken"]);
+        assert_eq!(scratch.events(), ["v1.CaptureTaken"]);
     }
 
     /// Two marked captures are listed by their event times, the oldest
@@ -464,7 +497,7 @@ window = "*/10 * * * *"
         assert_eq!(listed, [ITEM]);
         assert_eq!(
             scratch.events(),
-            ["v5.CaptureTaken"],
+            ["v1.CaptureTaken"],
             "items committed an event"
         );
     }

@@ -3,7 +3,7 @@
 //! pack run against the binary through the pack's seam,
 //! `millpond land --drive local --limit <bytes>` and the step's flags, in
 //! a state folder of its own, its starting captures committed first
-//! through the crate's store, each one `v5.CaptureTaken` with no join, no
+//! through the crate's store, each one `v1.CaptureTaken` with no join, no
 //! wait and no answer; its printed report, and the inbox read from the
 //! store, compared by weir-pack.
 
@@ -13,7 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use millpond::events::{v5, Event};
+use millpond::events::{v1, Event};
 use millpond::store::drive::local;
 use millpond::store::open::{Accounts, Stores};
 use time::OffsetDateTime;
@@ -38,7 +38,7 @@ fn stores(scratch: &Path, runtime: &tokio::runtime::Runtime) -> Stores {
 }
 
 /// Commits the case's starting captures to the drive `local`'s store, each
-/// capture and its signals one `v5.CaptureTaken` of the host that took it,
+/// capture and its signals one `v1.CaptureTaken` of the host that took it,
 /// with no join, no wait and no answer.
 fn seed(stores: &Stores, start: &BTreeMap<String, Vec<u8>>) {
     if start.is_empty() {
@@ -56,20 +56,20 @@ fn seed(stores: &Stores, start: &BTreeMap<String, Vec<u8>>) {
             .iter()
             .filter_map(|place| {
                 let text = files.get(&place.path())?;
-                Some(v5::RecordsItem {
+                Some(v1::RecordsItem {
                     place: place.path(),
                     text: text.clone(),
                 })
             })
             .collect();
-        let event = Event::V5CaptureTaken(v5::CaptureTaken {
+        let event = Event::CaptureTaken(v1::CaptureTaken {
             adapter: None,
             answers: None,
-            at: v5::At(capture.taken_at.clone()),
-            host: v5::Host(capture.machine.clone()),
+            at: v1::At(capture.taken_at.clone()),
+            host: v1::Host(capture.machine.clone()),
             join: None,
-            key: v5::Key(key.to_string()),
-            records: v5::Records(records),
+            key: v1::Key(key.to_string()),
+            records: v1::Records(records),
             wait: None,
         });
         held.commit(event).unwrap();

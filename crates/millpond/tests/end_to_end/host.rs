@@ -69,7 +69,7 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
 /// How many captures the drive `local` holds.
 fn taken(world: &World) -> usize {
     let events = world.events();
-    let takes = events.iter().filter(|name| *name == "v5.CaptureTaken");
+    let takes = events.iter().filter(|name| *name == "v1.CaptureTaken");
     takes.count()
 }
 

@@ -6,7 +6,6 @@ projects:
   millpond: 'crates/millpond'
   site: 'site'
   models: 'models'
-  plugin: 'plugins/boomdrive'
   root: '.'
 
 # --affected compares against the merge-base with main.

@@ -16,8 +16,9 @@ position in the same commit
 Each tick, on any host, SHALL ask `boom --drive <drive> sends --after
 <position> --json`, `boom` the program `MILLPOND_BOOM` names, else the
 one on `PATH`, the drive the tick's and the position millpond's for it,
-0 where it has none. It SHALL hold no store while boom answers
-(`a-reader-keeps-its-own-position`; 104).
+0 where it has none. The position SHALL be the greatest entry of a send
+read, and no `head` of boom's answer SHALL move it. The tick SHALL hold no
+store while boom answers (`a-reader-keeps-its-own-position`; 104).
 
 #### Scenario: A first tick asks from the start
 
@@ -28,6 +29,11 @@ one on `PATH`, the drive the tick's and the position millpond's for it,
 
 - **WHEN** the drive's store holds a `SendRead` of the entry 41, and a tick runs
 - **THEN** the fake boom is asked `sends --after 41`
+
+#### Scenario: A head before the position
+
+- **WHEN** the position is 42, boom answers the `head` 41 and no send, and at the next tick the `head` 43 and the send of the entry 43
+- **THEN** the first tick writes nothing and gives the position 42, both ticks ask `sends --after 42`, and the send of the entry 43 is read once, a note of it that the inbox holds not taken again
 
 ### Requirement: A note no elaboration made is taken as a capture
 
@@ -74,7 +80,7 @@ the send's `SendRead` SHALL name it as left
 
 ### Requirement: Each send is one commit with its position
 
-Where millpond speaks version 2 of its store, each send SHALL be read,
+Where millpond lists `v1.SendRead` as spoken, each send SHALL be read,
 the oldest first, as one commit of the drive's store, all or nothing: a
 `CaptureTaken` for each note it takes, then one `SendRead` naming the
 send's entry, its person, the host, the time, the keys taken and the
@@ -113,16 +119,16 @@ Neither SHALL write anything or move the position.
 - **WHEN** the fake boom refuses `--after 90` as after the log's last entry, and a tick runs
 - **THEN** the tick's errors give boom's words, and the store holds no new event
 
-### Requirement: A send waits while millpond does not speak version 2
+### Requirement: A send waits while millpond does not speak a send's read
 
-Where the events that millpond lists as spoken do not name `v2.SendRead`,
+Where the events that millpond lists as spoken do not name `v1.SendRead`,
 weir SHALL refuse each send's commit at it. The tick's errors SHALL name the
 send and weir's words, which name the store and the event; nothing of the
 send SHALL be committed or stay banked, and the position SHALL stay, so the
 next tick asks after it again
 (`each-tool-offers-only-schema-versions-the-cloud-speaks`).
 
-#### Scenario: A send while millpond does not speak version 2
+#### Scenario: A send while millpond does not speak a send's read
 
-- **WHEN** millpond lists no event of version 2 as spoken, and a tick is answered the send of the entry 42 holding a note whose `elaboration` is null
-- **THEN** the tick's errors name the send of the entry 42, `millpond_local` and `v2.SendRead`; its `notes` give no send read and the position 0; the store holds no event, no `v5.CaptureTaken` of the note among them; the host's bank holds nothing under the note's key; and the next tick asks `sends --after 0`
+- **WHEN** millpond does not list `v1.SendRead` as spoken, and a tick is answered the send of the entry 42 holding a note whose `elaboration` is null
+- **THEN** the tick's errors name the send of the entry 42, `millpond_local` and `v1.SendRead`; its `notes` give no send read and the position 0; the store holds no event, no `v1.CaptureTaken` of the note among them; the host's bank holds nothing under the note's key; and the next tick asks `sends --after 0`

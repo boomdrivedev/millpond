@@ -10,7 +10,7 @@
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
-use crate::events::v7;
+use crate::events::v1;
 use crate::store::read::Batch;
 
 /// The most parts that a question of curation's holds.
@@ -91,19 +91,19 @@ pub(crate) fn out_of_form(questions: &Value) -> Vec<String> {
             for (at, entry) in entries.iter().enumerate() {
                 let place = format!("{place}.{list}[{at}]");
                 if list == "options" {
-                    read::<v7::CurationOption>(entry, &place, fields, &mut wrong);
+                    read::<v1::CurationOption>(entry, &place, fields, &mut wrong);
                 } else {
-                    read::<v7::Suggestion>(entry, &place, fields, &mut wrong);
+                    read::<v1::Suggestion>(entry, &place, fields, &mut wrong);
                 }
             }
         }
         if let Some(only_if) = part.get("only_if") {
             let place = format!("{place}.only_if");
-            read::<v7::OnlyIf>(only_if, &place, ONLY_IF, &mut wrong);
+            read::<v1::OnlyIf>(only_if, &place, ONLY_IF, &mut wrong);
         }
         // What is wrong inside the part is told by its own place alone.
         if wrong.len() == before {
-            read::<v7::CurationQuestion>(part, &place, PART, &mut wrong);
+            read::<v1::CurationQuestion>(part, &place, PART, &mut wrong);
         }
     }
     wrong
@@ -141,7 +141,7 @@ fn unknown(value: &Value, place: &str, fields: &[&str], wrong: &mut Vec<String>)
 
 /// What the form refuses of `parts`, which read: each is one text, which
 /// names its part and the word that is wrong.
-pub(crate) fn wrong(parts: &[v7::CurationQuestion]) -> Vec<String> {
+pub(crate) fn wrong(parts: &[v1::CurationQuestion]) -> Vec<String> {
     let mut wrong = Vec::new();
     if parts.len() > MOST_PARTS {
         wrong.push(format!("its `questions` holds more than {MOST_PARTS}"));
@@ -157,7 +157,7 @@ pub(crate) fn wrong(parts: &[v7::CurationQuestion]) -> Vec<String> {
 }
 
 /// Each text of `part` that is empty, and each id that is none.
-fn wrong_words(part: &v7::CurationQuestion, place: &str, wrong: &mut Vec<String>) {
+fn wrong_words(part: &v1::CurationQuestion, place: &str, wrong: &mut Vec<String>) {
     let mut texts = vec![("text".to_string(), &part.text)];
     let mut ids = Vec::new();
     texts.extend(part.draft.iter().map(|draft| ("draft".into(), &draft.0)));
@@ -198,7 +198,7 @@ fn is_id(text: &str) -> bool {
 
 /// How `part` is answered, in the word that it gives, and `words` where it
 /// gives none.
-fn answer_of(part: &v7::CurationQuestion) -> &str {
+fn answer_of(part: &v1::CurationQuestion) -> &str {
     part.answer.as_ref().map_or(WORDS, |answer| &answer.0)
 }
 
@@ -211,7 +211,7 @@ fn listed<T>(known: &[(&str, T)]) -> String {
 /// A word of `answer` or `takes` that is not known, a field that does not
 /// belong to the answer, a choice with nothing to pick, and bounds that no
 /// answer can keep.
-fn wrong_answer(part: &v7::CurationQuestion, place: &str, wrong: &mut Vec<String>) {
+fn wrong_answer(part: &v1::CurationQuestion, place: &str, wrong: &mut Vec<String>) {
     if let Some(takes) = &part.takes {
         if !TAKES.iter().any(|(word, _)| word == takes) {
             let known = listed(TAKES);
@@ -260,7 +260,7 @@ fn wrong_answer(part: &v7::CurationQuestion, place: &str, wrong: &mut Vec<String
 /// options, one that is no count, that asks for more than there are or that
 /// lets nobody pick one.
 fn wrong_bounds(
-    part: &v7::CurationQuestion,
+    part: &v1::CurationQuestion,
     place: &str,
     counts_options: bool,
     wrong: &mut Vec<String>,
@@ -305,7 +305,7 @@ fn wrong_bounds(
 
 /// Each part with no id where another has one, and each id that two parts,
 /// or two options of a part, have.
-fn wrong_ids(parts: &[v7::CurationQuestion], wrong: &mut Vec<String>) {
+fn wrong_ids(parts: &[v1::CurationQuestion], wrong: &mut Vec<String>) {
     let ids: Vec<Option<&str>> = parts
         .iter()
         .map(|part| part.id.as_ref().map(|id| id.0.as_str()))
@@ -343,7 +343,7 @@ fn wrong_ids(parts: &[v7::CurationQuestion], wrong: &mut Vec<String>) {
 }
 
 /// The place in `parts` of the part that `part` waits on.
-fn waits_on(parts: &[v7::CurationQuestion], part: &v7::CurationQuestion) -> Option<usize> {
+fn waits_on(parts: &[v1::CurationQuestion], part: &v1::CurationQuestion) -> Option<usize> {
     let question = &part.only_if.as_ref()?.question.0;
     parts
         .iter()
@@ -352,7 +352,7 @@ fn waits_on(parts: &[v7::CurationQuestion], part: &v7::CurationQuestion) -> Opti
 
 /// Each `only_if` that names no part or no option of it, or that leads back
 /// to its own part, which nobody would then be asked.
-fn wrong_waits(parts: &[v7::CurationQuestion], wrong: &mut Vec<String>) {
+fn wrong_waits(parts: &[v1::CurationQuestion], wrong: &mut Vec<String>) {
     for (at, part) in parts.iter().enumerate() {
         let Some(only_if) = &part.only_if else {
             continue;
@@ -390,8 +390,8 @@ fn wrong_waits(parts: &[v7::CurationQuestion], wrong: &mut Vec<String>) {
 /// question the lines of [`said`].
 pub(crate) fn asked(
     batch: &str,
-    elaborations: &[v7::Elaboration],
-    chores: &[v7::Chore],
+    elaborations: &[v1::Elaboration],
+    chores: &[v1::Chore],
 ) -> Vec<Value> {
     let of_elaborations = elaborations.iter().enumerate().map(|(at, elaboration)| {
         let intents = elaboration.intents.iter().map(|name| name.0.as_str());
@@ -429,11 +429,11 @@ pub(crate) fn asked_by(batches: &[Batch]) -> Vec<Value> {
 /// when it is asked, how a person answers it, and each option, suggestion
 /// and draft. A word of `answer` or `takes` that this build does not know
 /// takes words, its options stand to be read, and no part is left out.
-pub(crate) fn said(parts: &[v7::CurationQuestion]) -> Vec<Vec<String>> {
+pub(crate) fn said(parts: &[v1::CurationQuestion]) -> Vec<Vec<String>> {
     parts.iter().map(|part| said_of(parts, part)).collect()
 }
 
-fn said_of(parts: &[v7::CurationQuestion], part: &v7::CurationQuestion) -> Vec<String> {
+fn said_of(parts: &[v1::CurationQuestion], part: &v1::CurationQuestion) -> Vec<String> {
     let mut lines = vec![part.text.clone()];
     lines.extend(waits_for(parts, part));
     let answer = answer_of(part);
@@ -487,7 +487,7 @@ fn said_of(parts: &[v7::CurationQuestion], part: &v7::CurationQuestion) -> Vec<S
 
 /// When `part` is asked, where it waits on an option of another part that a
 /// person can pick.
-fn waits_for(parts: &[v7::CurationQuestion], part: &v7::CurationQuestion) -> Option<String> {
+fn waits_for(parts: &[v1::CurationQuestion], part: &v1::CurationQuestion) -> Option<String> {
     let on = &parts[waits_on(parts, part)?];
     if ![ONE, SEVERAL].contains(&answer_of(on)) {
         return None;
@@ -515,7 +515,7 @@ fn between(least: Option<f64>, most: Option<f64>) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn parts(questions: &Value) -> Vec<v7::CurationQuestion> {
+    fn parts(questions: &Value) -> Vec<v1::CurationQuestion> {
         serde_json::from_value(questions.clone()).unwrap()
     }
 
@@ -580,7 +580,7 @@ mod tests {
     /// curation's is taken.
     #[test]
     fn each_example_of_the_form_is_taken() {
-        let shared: Value = serde_json::from_str(v7::SCHEMA.shared.unwrap()).unwrap();
+        let shared: Value = serde_json::from_str(v1::SCHEMA.shared.unwrap()).unwrap();
         let examples = shared["$defs"]["curation_question"]["examples"].as_array();
         let examples = examples.unwrap();
         assert!(!examples.is_empty());

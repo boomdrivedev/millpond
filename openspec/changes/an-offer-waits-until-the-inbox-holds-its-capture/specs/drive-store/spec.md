@@ -10,29 +10,29 @@
 The read SHALL take each offer from the store's `offers` table, in the
 order of its row's sequence, with its delivery, member, surface,
 client, words, mark and time. It SHALL lay no record of a
-`v5.CaptureOffered` and pass none over. An offer SHALL wait while its
+`v1.CaptureOffered` and pass none over. An offer SHALL wait while its
 row names no capture of its key; of two offers of one key, only the
 row's SHALL wait
 (`words-the-control-plane-takes-are-offered-to-the-inbox`; 9, 10).
 
 #### Scenario: An offer that no take answers
 
-- **WHEN** the store holds the palette's `v5.CaptureOffered` of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and no other event, and `millpond status` is asked
+- **WHEN** the store holds the palette's `v1.CaptureOffered` of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` and no other event, and `millpond status` is asked
 - **THEN** status gives the offer of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` as waiting, and lists no event as passed over
 
 #### Scenario: An offer that a take answers
 
-- **WHEN** the store holds that offer, then a `v5.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
+- **WHEN** the store holds that offer, then a `v1.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
 - **THEN** status gives no offer as waiting, and lists no event as passed over
 
 #### Scenario: A take on each of two hosts
 
-- **WHEN** the store holds that offer, then a `v5.CaptureTaken` of its key from `deneb`, then one from `vega`
+- **WHEN** the store holds that offer, then a `v1.CaptureTaken` of its key from `deneb`, then one from `vega`
 - **THEN** the inbox holds `deneb`'s capture alone, no offer waits, and status lists `vega`'s event as passed over, its key held
 
 #### Scenario: Two offers of one delivery wait as one
 
-- **WHEN** the store holds two `v5.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, then the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, and `millpond status` is asked
+- **WHEN** the store holds two `v1.CaptureOffered` of the delivery `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` from the palette, then the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, and `millpond status` is asked
 - **THEN** status's `offers` gives `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, with the first offer's time, then `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`
 
 #### Scenario: An offer whose key an import holds
@@ -42,7 +42,7 @@ row's SHALL wait
 
 #### Scenario: An import that the read passes over
 
-- **WHEN** the store holds `deneb`'s `v5.CaptureTaken` of `release/github/boomdrivedev/sluice/0.97.0`, then the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, then `vega`'s `v1.CapturesImported` of `release/github/boomdrivedev/sluice/0.97.0` and `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
+- **WHEN** the store holds `deneb`'s `v1.CaptureTaken` of `release/github/boomdrivedev/sluice/0.97.0`, then the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, then `vega`'s `v1.CapturesImported` of `release/github/boomdrivedev/sluice/0.97.0` and `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
 - **THEN** status lists `vega`'s import as passed over, its key `release/github/boomdrivedev/sluice/0.97.0` held, and gives the offer of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` as waiting
 
 ### Requirement: The write that holds a capture of an offer's key answers its row
@@ -58,17 +58,17 @@ none of the three
 
 #### Scenario: A take answers the row
 
-- **WHEN** the store holds the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, then a `v5.CaptureTaken` of `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` by `deneb` at `2026-12-15T09:10:00Z`
+- **WHEN** the store holds the offer of `dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` from `mcp`, then a `v1.CaptureTaken` of `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13` by `deneb` at `2026-12-15T09:10:00Z`
 - **THEN** its row's `taken_as` is `mcp/dlv-8b2e4d6f0a1c3e5b7d9f2a4c6e8b0d13`, its `taken_by` is `deneb`, and its `taken_at` is `2026-12-15T09:10:00Z`
 
 #### Scenario: A take on each of two hosts
 
-- **WHEN** the store holds that offer, then `deneb`'s take of its key, then a `v5.CaptureTaken` of the same key by `vega`
+- **WHEN** the store holds that offer, then `deneb`'s take of its key, then a `v1.CaptureTaken` of the same key by `vega`
 - **THEN** its row names `deneb`'s take, and `vega`'s changes nothing of it
 
 #### Scenario: A take before its offer
 
-- **WHEN** the store holds a `v5.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `deneb`, then the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
+- **WHEN** the store holds a `v1.CaptureTaken` of `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85` by `deneb`, then the palette's offer of `dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`
 - **THEN** the offer's row names `deneb`'s take, and status gives no offer as waiting
 
 #### Scenario: An import answers the row

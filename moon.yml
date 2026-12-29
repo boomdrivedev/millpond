@@ -29,7 +29,6 @@ tasks:
       - '!/.moon/cache/**/*'
       - '!/result'
       - '!/result/**/*'
-      - '!/plugins/boomdrive/node_modules/**/*'
       - '!/site/node_modules/**/*'
       - '!/site/dist/**/*'
       - '!/site/.astro/**/*'

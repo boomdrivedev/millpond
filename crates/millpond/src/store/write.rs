@@ -11,14 +11,15 @@
 
 use std::time::Duration;
 
-use livestore_schema::EventInput;
+use livestore_schema::{Event as _, EventInput};
 use tokio::time::Instant;
 use weir_resident::health::SyncHealth;
 use weir_resident::store::OpenStore;
 use weir_signals::{InboxAt, NewMove, NotTaken, Place, Refused, SignalId, Write};
 
+use super::open::acts;
 use super::read::{self, appends, Read};
-use crate::events::{v1, v2, v5, v7, Event};
+use crate::events::{v1, Event};
 
 /// How long a command waits for the host's copy to have no event waiting
 /// on the cloud before it shuts the store.
@@ -27,13 +28,13 @@ pub const PUSH_WAIT: Duration = Duration::from_secs(30);
 /// How long the wait for the push sleeps between its looks at the sync.
 const LOOK: Duration = Duration::from_millis(250);
 
-/// The move by which a capture's rule joined a signal to the rule's item:
+/// The move by which a capture's rule joined a signal to the rule's window:
 /// the capture's own, `<key>#1`, or, for a capture that answers a wait, the
 /// signal that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Join {
     pub signal: String,
-    pub item: String,
+    pub window: String,
     pub rule: String,
 }
 
@@ -47,8 +48,7 @@ pub struct Wait {
     pub until: String,
 }
 
-/// One place's records, in weir's text, as an event carries them: each
-/// event puts them in its own version's records type.
+/// One place's records, in weir's text, as an event carries them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub place: String,
@@ -65,12 +65,12 @@ const CURATION: &str = "curation";
 pub struct Pass {
     pub batch: String,
     pub run: String,
-    pub joins: Vec<v7::Move>,
-    pub attaches: Vec<v7::Move>,
-    pub chores: Vec<v7::Chore>,
-    pub others: Vec<v7::Other>,
-    pub intents: Vec<v7::NewIntent>,
-    pub elaborations: Vec<v7::Elaboration>,
+    pub joins: Vec<v1::Move>,
+    pub attaches: Vec<v1::Move>,
+    pub chores: Vec<v1::Chore>,
+    pub others: Vec<v1::Other>,
+    pub intents: Vec<v1::NewIntent>,
+    pub elaborations: Vec<v1::Elaboration>,
     pub in_progress: Vec<String>,
 }
 
@@ -123,9 +123,9 @@ impl Pass {
         }
         for other in &self.others {
             let (word, claim) = match other.move_ {
-                v7::OtherMove::Drop => ("drop", None),
-                v7::OtherMove::Answered => ("answered", other.claim.as_deref()),
-                v7::OtherMove::Challenge => ("challenge", other.claim.as_deref()),
+                v1::OtherMove::Drop => ("drop", None),
+                v1::OtherMove::Answered => ("answered", other.claim.as_deref()),
+                v1::OtherMove::Challenge => ("challenge", other.claim.as_deref()),
             };
             let target = match word {
                 "drop" => other.why.as_str(),
@@ -138,15 +138,15 @@ impl Pass {
 
     /// Each signal of the batch once, in the order of its lists, with the
     /// rule of the inbox's settings that it matched: none for each.
-    fn rules(&self) -> Vec<v7::Matched> {
+    fn rules(&self) -> Vec<v1::Matched> {
         let joined = self.joins.iter().chain(&self.attaches);
         joined
             .map(|moved| moved.signal.as_str())
             .chain(self.chores.iter().map(|chore| chore.signal.as_str()))
             .chain(self.others.iter().map(|other| other.signal.as_str()))
-            .map(|signal| v7::Matched {
+            .map(|signal| v1::Matched {
                 rule: None,
-                signal: v7::Signal(signal.to_string()),
+                signal: v1::Signal(signal.to_string()),
             })
             .collect()
     }
@@ -184,17 +184,19 @@ pub enum Act {
     },
     /// Captures imported by weir's import.
     Import { keys: Vec<String> },
-    /// A rule's item closed at its window.
-    Close { item: String, rule: String },
-    /// An item's send, by its number, to its target.
+    /// A rule's window closed, by the name that weir's item of it has.
+    Close { window: String, rule: String },
+    /// A window's send, by its number, to its target, at the ask of `by`,
+    /// `rule:<rule>` for a rule's own send.
     Send {
-        item: String,
+        window: String,
         send: i64,
+        by: String,
         target: String,
     },
     /// A send's landing, onto `branch` as `revision`.
     Land {
-        item: String,
+        window: String,
         send: i64,
         branch: String,
         revision: String,
@@ -248,117 +250,94 @@ pub fn records(head: &InboxAt, write: &Write) -> Result<Vec<Record>, String> {
 }
 
 /// The event that records `act`, made by `host` at `at`, carrying
-/// `records`, each in its version's records type: a take is a
-/// `v5.CaptureTaken`, whose capture's record is `weir-capture/2` and whose
-/// `answers` is null, since millpond takes no capture that answers a wait,
-/// and millpond writes no `v1.CaptureTaken`
-/// (a-rules-soak-waits-as-a-row-in-millpond).
+/// `records`. A take's `answers` is null, since millpond takes no capture
+/// that answers a wait (a-rules-soak-waits-as-a-row-in-millpond).
 pub fn event(act: Act, host: &str, at: &str, records: Vec<Record>) -> Event {
-    let v1 = |records: Vec<Record>| {
-        (
-            v1::Host(host.to_string()),
-            v1::At(at.to_string()),
-            v1::Records(
-                records
-                    .into_iter()
-                    .map(|Record { place, text }| v1::RecordsItem { place, text })
-                    .collect(),
-            ),
-        )
-    };
+    let host = v1::Host(host.to_string());
+    let at = v1::At(at.to_string());
+    let records = v1::Records(
+        records
+            .into_iter()
+            .map(|Record { place, text }| v1::RecordsItem { place, text })
+            .collect(),
+    );
     match act {
         Act::Take {
             key,
             adapter,
             join,
             wait,
-        } => Event::V5CaptureTaken(v5::CaptureTaken {
+        } => Event::CaptureTaken(v1::CaptureTaken {
             adapter,
             answers: None,
-            at: v5::At(at.to_string()),
-            host: v5::Host(host.to_string()),
-            join: join.map(|join| v5::CaptureTakenJoin {
-                item: v5::Item(join.item),
-                rule: v5::Rule(join.rule),
+            at,
+            host,
+            join: join.map(|join| v1::CaptureTakenJoin {
+                rule: v1::Rule(join.rule),
                 signal: join.signal,
+                window: v1::Window(join.window),
             }),
-            key: v5::Key(key),
-            records: v5::Records(
-                records
-                    .into_iter()
-                    .map(|Record { place, text }| v5::RecordsItem { place, text })
-                    .collect(),
-            ),
-            wait: wait.map(|wait| v5::CaptureTakenWait {
-                rule: v5::Rule(wait.rule),
+            key: v1::Key(key),
+            records,
+            wait: wait.map(|wait| v1::CaptureTakenWait {
+                rule: v1::Rule(wait.rule),
                 signal: wait.signal,
                 until: wait.until,
             }),
         }),
-        Act::Import { keys } => {
-            let (host, at, records) = v1(records);
-            Event::CapturesImported(v1::CapturesImported {
-                at,
-                host,
-                keys: keys.into_iter().map(v1::Key).collect(),
-                records,
-            })
-        }
-        Act::Close { item, rule } => {
-            let (host, at, records) = v1(records);
-            Event::ItemClosed(v1::ItemClosed {
-                at,
-                host,
-                item: v1::Item(item),
-                records,
-                rule: v1::Rule(rule),
-            })
-        }
-        Act::Send { item, send, target } => {
-            let (host, at, records) = v1(records);
-            Event::ItemSent(v1::ItemSent {
-                at,
-                host,
-                item: v1::Item(item),
-                records,
-                send: v1::Send(send),
-                target,
-            })
-        }
+        Act::Import { keys } => Event::CapturesImported(v1::CapturesImported {
+            at,
+            host,
+            keys: keys.into_iter().map(v1::Key).collect(),
+            records,
+        }),
+        Act::Close { window, rule } => Event::WindowClosed(v1::WindowClosed {
+            at,
+            host,
+            records,
+            rule: v1::Rule(rule),
+            window: v1::Window(window),
+        }),
+        Act::Send {
+            window,
+            send,
+            by,
+            target,
+        } => Event::WindowSent(v1::WindowSent {
+            at,
+            by,
+            host,
+            records,
+            send: v1::Send(send),
+            target,
+            window: v1::Window(window),
+        }),
         Act::Land {
-            item,
+            window,
             send,
             branch,
             revision,
-        } => {
-            let (host, at, records) = v1(records);
-            Event::SendLanded(v1::SendLanded {
-                at,
-                branch,
-                host,
-                item: v1::Item(item),
-                records,
-                revision,
-                send: v1::Send(send),
-            })
-        }
-        Act::Pass(pass) => Event::BatchPassed(v7::BatchPassed {
-            at: v7::At(at.to_string()),
+        } => Event::SendLanded(v1::SendLanded {
+            at,
+            branch,
+            host,
+            records,
+            revision,
+            send: v1::Send(send),
+            window: v1::Window(window),
+        }),
+        Act::Pass(pass) => Event::BatchPassed(v1::BatchPassed {
+            at,
             rules: pass.rules(),
             attaches: pass.attaches,
-            batch: v7::Batch(pass.batch),
+            batch: v1::Batch(pass.batch),
             chores: pass.chores,
             elaborations: pass.elaborations,
-            host: v7::Host(host.to_string()),
+            host,
             intents: pass.intents,
             joins: pass.joins,
             others: pass.others,
-            records: v7::Records(
-                records
-                    .into_iter()
-                    .map(|Record { place, text }| v7::RecordsItem { place, text })
-                    .collect(),
-            ),
+            records,
             run: pass.run,
             withdraws: Vec::new(),
         }),
@@ -380,11 +359,11 @@ impl SendRead {
     /// The event that records the read, made by `host` at `at`. It
     /// carries no records: a send read lays nothing of the inbox.
     pub fn event(self, host: &str, at: &str) -> Event {
-        Event::SendRead(v2::SendRead {
-            at: v2::At(at.to_string()),
+        Event::SendRead(v1::SendRead {
+            at: v1::At(at.to_string()),
             entry: self.entry,
-            host: v2::Host(host.to_string()),
-            keys: self.keys.into_iter().map(v2::Key).collect(),
+            host: v1::Host(host.to_string()),
+            keys: self.keys.into_iter().map(v1::Key).collect(),
             left: self.left,
             person: self.person,
         })
@@ -422,7 +401,9 @@ pub fn inputs(events: &[Event]) -> Result<Vec<EventInput>, String> {
 /// Writes `store`: `form` gives the write and its act from the inbox read
 /// at the head of the host's copy, or none for nothing to write, with its
 /// answer; the write is checked at the head, committed as one event of its
-/// act made by `host` at `at`, and waited on as [`settle`] waits.
+/// act made by `host` at `at`, and waited on as [`settle`] waits. A landing
+/// that the read would pass over is refused with why and committed nowhere,
+/// since its send would stay open and each tick would write it again.
 pub async fn write<T>(
     store: &OpenStore,
     host: &str,
@@ -431,6 +412,7 @@ pub async fn write<T>(
 ) -> Result<T, String> {
     let (written, answer) = formed(&read::read(store)?, host, at, form)?;
     if let Some(written) = written {
+        lands(&written, || acts(store))?;
         commit(store, written).await?;
         settle(store).await;
     }
@@ -456,6 +438,27 @@ pub fn formed<T>(
     let Formed { act, write } = formed;
     let records = records(&head.inbox, &write)?;
     Ok((Some(event(act, host, at, records)), answer))
+}
+
+/// Refuses `event` where it is a landing that the read would pass over
+/// after the events that `acts` gives, the store's at the head that formed
+/// it. Any other event is taken as it is.
+pub fn lands(
+    event: &Event,
+    acts: impl FnOnce() -> Result<Vec<(u64, String, serde_json::Value)>, String>,
+) -> Result<(), String> {
+    if event.name() != v1::SendLanded::NAME {
+        return Ok(());
+    }
+    let mut acts = acts()?;
+    let seq = acts.last().map_or(0, |(seq, _, _)| *seq) + 1;
+    acts.push((seq, event.name().to_string(), event.args()));
+    match read::lay(&acts)?.passed_over.pop() {
+        Some(last) if last.seq == seq => {
+            Err(format!("the landing would be passed over: {}", last.why))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Waits, where `store` has a backend, until no event of the host's copy
@@ -505,8 +508,8 @@ mod tests {
         }
     }
 
-    /// The drive `local`'s store of the kit's state folder, speaking each
-    /// version of the schema, so a test commits a send's read.
+    /// The drive `local`'s store of the kit's state folder, speaking every
+    /// event, so a test commits a send's read.
     async fn opened(kit: &Kit) -> OpenStore {
         open::open(
             kit.state(),
@@ -545,7 +548,7 @@ mod tests {
             let taken = fixture::taken("sluice", "0.97.0", None);
             fixture::take(&store, "deneb", &taken).await;
             let (name, records) = last_records(&store);
-            assert_eq!(name, "v5.CaptureTaken");
+            assert_eq!(name, "v1.CaptureTaken");
             let places: Vec<&str> = records.iter().map(|(place, _)| place.as_str()).collect();
             assert_eq!(
                 places,
@@ -577,8 +580,9 @@ mod tests {
                         .send(&[ITEM], target, at)
                         .map_err(|refused| refused.to_string())?;
                     let act = Act::Send {
-                        item: ITEM.into(),
+                        window: ITEM.into(),
                         send: n,
+                        by: "rule:family".into(),
                         target: target.into(),
                     };
                     Ok((Some(Formed { act, write }), ()))
@@ -587,14 +591,17 @@ mod tests {
                 .unwrap();
             }
             let (name, records) = last_records(&store);
-            assert_eq!(name, "v1.ItemSent");
+            assert_eq!(name, "v1.WindowSent");
             assert_eq!(records.len(), 1, "{records:?}");
+            let (_, _, args) = acts(&store).unwrap().pop().unwrap();
+            assert_eq!(args["window"], ITEM);
+            assert_eq!(args["by"], "rule:family");
             let (place, text) = &records[0];
             assert_eq!(place, &format!("inbox/items/{ITEM}/sends.rec"));
             assert!(text.contains("place:update:second"), "{text}");
             assert!(!text.contains("place:update:first"), "{text}");
-            // The item holds the first send, so the read passes over the
-            // second, which the write committed all the same.
+            // The item holds the first send to `~/a`, so the read passes over
+            // the second, which the write committed all the same.
             let head = read::read(&store).unwrap();
             let sends = &head.inbox.item(ITEM).unwrap().sends;
             assert_eq!(sends.len(), 1, "{sends:?}");
@@ -604,7 +611,39 @@ mod tests {
                 .iter()
                 .map(|over| (over.event.as_str(), over.why.as_str()))
                 .collect();
-            assert_eq!(over, [("v1.ItemSent", "the item holds a send")]);
+            assert_eq!(over, [("v1.WindowSent", "the item holds a send to ~/a")]);
+        });
+    }
+
+    /// A landing that the read would pass over, whatever the reason, is
+    /// refused with why, and the store holds no event of it: here one whose
+    /// records settle no send.
+    #[test]
+    fn a_landing_that_the_read_would_pass_over_is_not_written() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit).await;
+            fixture::closed_item(&store).await;
+            let at = "2026-11-19T10:11:00Z";
+            let held = acts(&store).unwrap().len();
+            let refused = write::write(&store, "deneb", at, |head| {
+                let write = head
+                    .inbox
+                    .send(&[ITEM], "place:update:first:~/a", at)
+                    .map_err(|refused| refused.to_string())?;
+                let act = Act::Land {
+                    window: ITEM.into(),
+                    send: 1,
+                    branch: "main".into(),
+                    revision: "abc1234".into(),
+                };
+                Ok((Some(Formed { act, write }), ()))
+            })
+            .await;
+            assert_eq!(
+                refused,
+                Err("the landing would be passed over: its records settle no send".into())
+            );
+            assert_eq!(acts(&store).unwrap().len(), held);
         });
     }
 
@@ -642,7 +681,7 @@ mod tests {
 
             assert_eq!(acts(&store).unwrap().len(), 4);
             let (name, records) = last_records(&store);
-            assert_eq!(name, "v7.BatchPassed");
+            assert_eq!(name, "v1.BatchPassed");
             let [(item, _), (batch, whole), (moves, added)] = records.as_slice() else {
                 panic!("three places: {records:?}");
             };
@@ -691,14 +730,14 @@ mod tests {
     fn a_passed_batch_names_each_signal_once_with_no_rule() {
         let intent = "the-shop-has-one-page";
         let mut pass = fixture::pass("2027-01-04-a", &[("a#1", intent)], &["c#1"], &[intent]);
-        pass.attaches = vec![v7::Move {
-            intent: v7::Intent("the-shop-opens-at-nine".into()),
+        pass.attaches = vec![v1::Move {
+            intent: v1::Intent("the-shop-opens-at-nine".into()),
             signal: "b#1".into(),
         }];
-        pass.others = vec![v7::Other {
+        pass.others = vec![v1::Other {
             claim: None,
-            move_: v7::OtherMove::Drop,
-            signal: v7::Signal("d#1".into()),
+            move_: v1::OtherMove::Drop,
+            signal: v1::Signal("d#1".into()),
             why: "It asks nothing.".into(),
         }];
         let act = Act::Pass(Box::new(pass));
@@ -739,7 +778,7 @@ mod tests {
                 .into_iter()
                 .map(|(_, name, _)| name)
                 .collect();
-            assert_eq!(names, ["v5.CaptureTaken", "v2.SendRead"]);
+            assert_eq!(names, ["v1.CaptureTaken", "v1.SendRead"]);
             let (_, _, args) = acts(&store).unwrap().pop().unwrap();
             assert_eq!(args["entry"], 42);
             assert_eq!(args["keys"], serde_json::json!([KEY]));
@@ -758,7 +797,7 @@ mod tests {
             let why = commit_all(&store, vec![taken, refused.event("deneb", at)])
                 .await
                 .expect_err("the pair was committed");
-            assert!(why.contains("v2.SendRead"), "{why}");
+            assert!(why.contains("v1.SendRead"), "{why}");
             assert_eq!(acts(&store).unwrap().len(), 2);
         });
     }

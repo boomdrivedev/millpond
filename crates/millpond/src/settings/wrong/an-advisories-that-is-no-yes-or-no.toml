@@ -1,0 +1,4 @@
+[adapters.headwater]
+host = "deneb"
+schedule = "0 * * * *"
+advisories = "yes"

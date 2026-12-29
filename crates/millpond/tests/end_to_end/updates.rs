@@ -5,6 +5,13 @@
 //! starts
 //! (instant-updates-have-brakes-alerts-and-an-off-switch).
 
+use std::process::Command;
+
+use millpond::host::{HostConfig, Inbox, CONFIG};
+use millpond::run;
+use millpond::store::drive::local;
+use millpond::store::open::Stores;
+use millpond::take::Taker;
 use serde_json::{json, Value};
 
 use crate::common::{World, HOST};
@@ -103,12 +110,56 @@ fn trusting(number: u64) -> World {
     world
 }
 
-/// Has `headwater` offer the [`release`] of these, and runs it.
-fn offers(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
+/// Has `headwater` offer the [`release`] of these at its next run.
+fn offered(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
     let line = release(package, version, advisory, now);
     std::fs::write(world.path("adapters/offered"), format!("{line}\n")).unwrap();
-    let report = world.json(&["run", "headwater"], now, "");
+}
+
+/// Has `headwater` offer the [`release`] of these, and runs it as the host's
+/// own settings do. The binary takes those only from the home folder of the
+/// account that runs it, which no test writes, so
+/// [`headwater_runs_by_the_hosts_own_settings`] runs it in a process of its
+/// own, at the world's clock.
+fn offers(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
+    offered(world, package, version, advisory, now);
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args([
+        "--ignored",
+        "--exact",
+        "updates::headwater_runs_by_the_hosts_own_settings",
+    ]);
+    let output = world.placed(command, now, &[]).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+}
+
+/// The run that [`offers`] starts, in the world that its environment names.
+#[test]
+#[ignore = "offers starts it in a world"]
+fn headwater_runs_by_the_hosts_own_settings() {
+    let path = std::path::PathBuf::from(std::env::var_os(CONFIG).unwrap());
+    let text = std::fs::read_to_string(&path).unwrap();
+    let host = HostConfig {
+        own: true,
+        ..HostConfig::read(&text, &path).unwrap()
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let stores = Stores::new(runtime.handle().clone());
+    let inbox = Inbox::of(local());
+    let taker = Taker {
+        inbox: &inbox,
+        stores: &stores,
+        machine: HOST,
+        limit: None,
+    };
+    let settings = taker.settings().unwrap();
+    let ran = run::configured(&taker, &host, &settings, "headwater").unwrap();
+    assert_eq!(ran.without_trust, None);
+    let report: Value = serde_json::from_str(&ran.report.to_json()).unwrap();
     assert_eq!(report["taken"].as_array().unwrap().len(), 1, "{report}");
+    assert!(stores.end().is_ok());
 }
 
 /// A tick at `now` that ends with no error.
@@ -349,6 +400,52 @@ fn a_commands_word_for_an_advisory_waits() {
     offers(&world, "npm/zod", "4.2.0", advisory, "2026-12-19T10:04:00Z");
     let fix = tick(&world, "2026-12-19T10:04:30Z");
     assert_eq!(sent(&fix), ["web-bumps-20261219T100400Z"], "{fix}");
+}
+
+/// A run by settings that `MILLPOND_CONFIG` names, which claim the trusted
+/// host's name and declare a program as the trusted adapter, takes its
+/// captures and says once that it ran without trust. Its word for an advisory
+/// goes by the number, by `millpond run` and by a tick (update-limit, "A run by
+/// a file that a variable names").
+#[test]
+fn a_run_by_a_file_that_a_variable_names_has_no_trust() {
+    let world = trusting(0);
+    let advisory = Some("GHSA-35jh-r3h4-6jhm");
+    offered(
+        &world,
+        "npm/react",
+        "19.2.4",
+        advisory,
+        "2026-12-19T10:00:00Z",
+    );
+    let first = tick(&world, "2026-12-19T10:00:30Z");
+    assert_eq!(sent(&first), [""; 0], "{first}");
+    let why = first["ran"][0]["without_trust"].as_str().unwrap();
+    assert!(why.contains("which alone give trust"), "{first}");
+
+    offered(&world, "npm/zod", "4.2.0", advisory, "2026-12-19T10:01:00Z");
+    let run = world.millpond(&["run", "headwater"], "2026-12-19T10:01:00Z", "");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{said}");
+    assert_eq!(said.matches("ran without trust").count(), 1, "{said}");
+    let second = tick(&world, "2026-12-19T10:01:30Z");
+    assert_eq!(sent(&second), [""; 0], "{second}");
+    let by: Vec<Value> = world
+        .acts()
+        .into_iter()
+        .filter(|(_, args)| {
+            let key = args["key"].as_str();
+            key.is_some_and(|key| key.starts_with("release/"))
+        })
+        .map(|(_, args)| args["adapter"].clone())
+        .collect();
+    assert_eq!(
+        by,
+        [
+            json!("headwater/without-trust"),
+            json!("headwater/without-trust")
+        ]
+    );
 }
 
 /// Takes what waits of `repository` at `now` on the host `vega`, whose

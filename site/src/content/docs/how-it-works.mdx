@@ -584,6 +584,10 @@ The work of acme-patches-20261224T101000Z in acme/api does not start: flume refu
 millpond tries again by itself, at growing distances up to an hour. Once no work in acme/api stands refused, this line is answered.
 ```
 
+A repository that refuses and accepts in turn gets no new line each time.
+Within a day of its last line, another opens only once a start has stood
+refused for about an hour.
+
 A repository with no copy on this computer is passed over. The tick says so
 once, and that is no error:
 
@@ -698,6 +702,24 @@ its table names. What `millpond land` takes, what a member writes and what
 any other adapter brings go by the day's number, whatever they say of an
 advisory. `millpond land --run` refuses a declaration with a trusted
 adapter's name.
+
+The computer's own settings have to vouch for the run too. Those are
+`~/.config/millpond/config.toml` in your account's home folder. They name the
+computer, and the file that declares the adapter:
+
+```toml
+host = "deneb"
+declarations = ["/etc/millpond/headwater.toml"]
+```
+
+Write that path in full, and the program's path in the declaration too. A
+file that `MILLPOND_CONFIG` names, or a folder that `XDG_CONFIG_HOME` or
+`HOME` moves, gives no trust. A run by it still takes what the adapter
+brings, for a test or a trial. millpond says once for each run that it ran
+without trust, and why.
+
+This stops a mistake and a borrowed name. It does not stop a program that runs
+as you and changes these files, the drive's settings or millpond's store.
 
 The release states the advisory by its name in one of these forms:
 

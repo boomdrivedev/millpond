@@ -345,8 +345,19 @@ esac
     /// output piped.
     pub fn command(&self, args: &[&str], now: &str, envs: &[(&str, Option<&str>)]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_millpond"));
+        command.args(args);
+        self.placed(command, now, envs)
+    }
+
+    /// `command` with this world's folders, fakes and clock as its
+    /// environment, its input and its output piped.
+    pub fn placed(
+        &self,
+        mut command: Command,
+        now: &str,
+        envs: &[(&str, Option<&str>)],
+    ) -> Command {
         command
-            .args(args)
             .env("MILLPOND_CONFIG", self.path("host.toml"))
             .env("MILLPOND_NOW", now)
             .env("MILLPOND_FLUME", self.path("fake/flume"))

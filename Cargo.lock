@@ -1781,6 +1781,7 @@ dependencies = [
  "livestore",
  "livestore-schema",
  "livestore-sync",
+ "nix 0.31.4",
  "proptest",
  "serde",
  "serde_json",

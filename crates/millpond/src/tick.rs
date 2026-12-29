@@ -437,10 +437,16 @@ fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> 
                 return None;
             }
             Some(match run::configured(taker, host, settings, name) {
-                Ok(report) => json!({
-                    "adapter": name,
-                    "report": serde_json::from_str::<Value>(&report.to_json()).ok(),
-                }),
+                Ok(ran) => {
+                    let mut entry = json!({
+                        "adapter": name,
+                        "report": serde_json::from_str::<Value>(&ran.report.to_json()).ok(),
+                    });
+                    if let Some(why) = ran.without_trust {
+                        entry["without_trust"] = Value::String(why);
+                    }
+                    entry
+                }
                 Err(why) => json!({"adapter": name, "error": why}),
             })
         })
@@ -784,7 +790,9 @@ fn send_closed(
                 errors.push(wrong(&why));
                 let now = clock::now();
                 refusals.refused(&start, now);
-                if let Err(why) = refusals::open_line(taker, &start, &why, now) {
+                if let Err(why) =
+                    refusals::open_line(taker, &start, &why, refusals.lasts(&start), now)
+                {
                     errors.push(format!("{}'s line: {why}", start.repository));
                 }
                 continue;

@@ -26,6 +26,9 @@ pub fn told(answer: &Value) -> Told {
         if taken > 0 {
             did.push(format!("`{name}` took {}", count(taken, "capture")));
         }
+        if let Some(why) = ran["without_trust"].as_str() {
+            did.push(format!("`{name}` ran without trust: {why}"));
+        }
         adapters.push((name, run_failures(ran)));
     }
     for (field, what) in [("offers", "offer"), ("landed", "landing")] {

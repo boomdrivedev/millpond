@@ -11,7 +11,9 @@
 //! `updates/refused/<time>/<item>` and `updates/resumed/<time>/<item>`, the
 //! answer by its line's time and item. A line is open while the inbox holds
 //! no capture under its answer's key. A repository has one line, whatever the
-//! number of its starts that flume refused.
+//! number of its starts that flume refused. A repository that flume refuses and
+//! takes in turn has one line in a day: after a line of the day before, a new
+//! one opens only once a start has stood refused for about an hour.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -34,6 +36,10 @@ const FIRST: SignedDuration = SignedDuration::from_mins(1);
 /// The longest that a refusal holds a start.
 const LONGEST: SignedDuration = SignedDuration::from_hours(1);
 
+/// How long after a repository's last line a refusal that does not last opens
+/// no other.
+const QUIET: SignedDuration = SignedDuration::from_hours(24);
+
 /// How much of flume's words a line shows.
 const SHOWN: usize = 500;
 
@@ -51,6 +57,12 @@ impl Refusal {
         // Six doublings of a minute pass an hour.
         let doublings = self.times.saturating_sub(1).min(6);
         (FIRST * 2_i32.pow(doublings)).min(LONGEST)
+    }
+
+    /// Whether the start has stood refused so often that its distance is the
+    /// longest, which is a little over an hour after its first refusal.
+    fn lasts(&self) -> bool {
+        self.holds_for() == LONGEST
     }
 }
 
@@ -91,6 +103,12 @@ impl Refusals {
         refusal.at = now;
     }
 
+    /// Whether `start` has stood refused for about an hour.
+    pub fn lasts(&self, start: &Start) -> bool {
+        let key = (start.item.clone(), start.repository.clone());
+        self.0.get(&key).is_some_and(Refusal::lasts)
+    }
+
     /// Forgets `start`, which flume took.
     pub fn took(&mut self, start: &Start) {
         self.0
@@ -127,11 +145,12 @@ fn is_owed(owed: &[Start], item: &str, repository: &str) -> bool {
         .any(|start| start.item == item && start.repository == repository)
 }
 
-/// An open line: its key, and its repository as it names it.
+/// A line: its key, its repository as it names it, and when it opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Line {
     key: Key,
     repository: String,
+    at: Option<Timestamp>,
 }
 
 /// The first segments of a line's key.
@@ -145,18 +164,23 @@ fn answer_of(line: &Key) -> Result<Key, String> {
     Key::parse(&format!("{OWN}/resumed/{rest}")).map_err(|error| error.to_string())
 }
 
-/// Each open line of `inbox`. A line that is not millpond's own says nothing,
-/// whatever its key.
-fn open_lines(inbox: &InboxAt) -> Vec<Line> {
+/// Whether `line` is one that no answer of `inbox` answers.
+fn is_open(inbox: &InboxAt, line: &Line) -> bool {
+    answer_of(&line.key).is_ok_and(|answer| !inbox.holds(&answer))
+}
+
+/// Each line of `inbox`, open or answered. A line that is not millpond's own
+/// says nothing, whatever its key.
+fn lines(inbox: &InboxAt) -> Vec<Line> {
     inbox
         .keys()
         .filter(|key| key.as_str().starts_with(&refused()))
-        .filter(|key| answer_of(key).is_ok_and(|answer| !inbox.holds(&answer)))
         .filter_map(|key| {
             let capture = inbox.capture(key).filter(|capture| is_millponds(capture))?;
             Some(Line {
                 key: key.clone(),
                 repository: stated(capture, REPOSITORY).into_iter().next()?,
+                at: capture.event_at.parse().ok(),
             })
         })
         .collect()
@@ -177,16 +201,36 @@ fn words_of(why: &str) -> String {
     shown(&cut)
 }
 
+/// Whether a refusal in a repository at `now` opens a line, where `lines` are
+/// the repository's, each with whether it is open: never beside an open one,
+/// and within [`QUIET`] of the last one's opening only where the refusal
+/// `lasts`.
+fn opens(lines: &[(bool, Option<Timestamp>)], lasts: bool, now: Timestamp) -> bool {
+    let recent = |at: &Option<Timestamp>| at.is_some_and(|at| now.duration_since(at) < QUIET);
+    !lines
+        .iter()
+        .any(|(open, at)| *open || (!lasts && recent(at)))
+}
+
 /// Opens the line of `start`'s repository, whose launch flume refused for
-/// `why` at `now`, unless the store holds an open one.
-pub fn open_line(taker: &Taker, start: &Start, why: &str, now: Timestamp) -> Result<(), String> {
+/// `why` at `now`, where [`opens`] says so; `lasts` says whether the start has
+/// stood refused for about an hour.
+pub fn open_line(
+    taker: &Taker,
+    start: &Start,
+    why: &str,
+    lasts: bool,
+    now: Timestamp,
+) -> Result<(), String> {
     let held = taker.stores.hold(&taker.inbox.drive)?;
     let inbox = held.read()?.inbox;
     let folder = expand(&start.repository);
-    if open_lines(&inbox)
+    let here: Vec<(bool, Option<Timestamp>)> = lines(&inbox)
         .iter()
-        .any(|line| expand(&line.repository) == folder)
-    {
+        .filter(|line| expand(&line.repository) == folder)
+        .map(|line| (is_open(&inbox, line), line.at))
+        .collect();
+    if !opens(&here, lasts, now) {
         held.shut();
         return Ok(());
     }
@@ -240,8 +284,9 @@ pub fn answer_lines(
     now: Timestamp,
 ) -> Result<(), String> {
     let refused = refusals.folders();
-    let over: Vec<Line> = open_lines(inbox)
+    let over: Vec<Line> = lines(inbox)
         .into_iter()
+        .filter(|line| is_open(inbox, line))
         .filter(|line| {
             let folder = expand(&line.repository);
             !refused.contains(&folder) && !unknown.contains(&folder)
@@ -321,6 +366,39 @@ mod tests {
         assert!(!refusals.hold(&refused, at("2026-12-24T09:00:00Z")));
         refusals.took(&refused);
         assert_eq!(refusals, Refusals::default());
+    }
+
+    /// A start lasts from its seventh refusal, a little over an hour after the
+    /// first, and one that flume took begins again.
+    #[test]
+    fn a_refusal_lasts_after_an_hour() {
+        let refused = start("a", "acme/web");
+        let mut refusals = Refusals::default();
+        for times in 1..=8 {
+            refusals.refused(&refused, at("2026-12-24T10:00:00Z"));
+            assert_eq!(refusals.lasts(&refused), times >= 7, "{times}");
+        }
+        refusals.took(&refused);
+        assert!(!refusals.lasts(&refused));
+    }
+
+    /// A repository has one line at a time, and within a day of its last line
+    /// only a refusal that lasts opens another (rule-sends, "A repository that
+    /// refuses and accepts in turn").
+    #[test]
+    fn a_repository_that_refuses_in_turn_has_one_line_in_a_day() {
+        let now = at("2026-12-24T10:00:00Z");
+        let (hour, day) = (at("2026-12-24T09:00:00Z"), at("2026-12-23T10:00:00Z"));
+        assert!(opens(&[], false, now));
+        assert!(!opens(&[(true, Some(day))], true, now));
+        assert!(!opens(&[(false, Some(hour))], false, now));
+        assert!(opens(&[(false, Some(hour))], true, now));
+        assert!(opens(&[(false, Some(day))], false, now));
+        assert!(!opens(
+            &[(false, Some(day)), (false, Some(hour))],
+            false,
+            now
+        ));
     }
 
     /// What a host keeps reads back, and a start that is owed no more is

@@ -1320,6 +1320,7 @@ priority = "normal"
             ("deneb", "headwater", true),
             ("deneb", "feeds", false),
             ("deneb", "elsewhere", false),
+            ("deneb", "headwater/without-trust", false),
             ("vega", "headwater", false),
         ] {
             let mut host = Host::new(host);

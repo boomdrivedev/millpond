@@ -96,7 +96,7 @@ pub struct News {
     /// Each signal that its rule joined while it named one repository, with
     /// that repository: once the rule names none, the signal still starts work
     /// there alone.
-    named: BTreeMap<String, String>,
+    named: BTreeMap<String, Named>,
     /// Each item that a person's act named, which starts whatever its age.
     taken: BTreeSet<String>,
     /// Each signal that a rule joined while the settings did not trust what
@@ -105,18 +105,44 @@ pub struct News {
     untrusted: BTreeSet<String>,
 }
 
+/// The one repository that a rule named.
+#[derive(Clone, Debug, PartialEq)]
+struct Named {
+    /// As the rule wrote it.
+    repository: String,
+    /// Its `<owner>/<name>` where the rule wrote a folder and names none now,
+    /// since versions are offered to a repository by its address.
+    address: Option<String>,
+}
+
 impl News {
     /// What is news in `read` for the rules of `keeper` on a host that began
     /// to start the drive's work at `began`, or has not begun. Where an item
     /// of a rule has a send or opened a line, the rule was in effect at that
     /// item's news, so another computer, or this one with its state lost,
     /// goes on from there. What the rule joined while it named one repository
-    /// says nothing of the others.
-    fn of(read: &Read, keeper: &Keeper, began: Option<Timestamp>) -> News {
+    /// says nothing of the others. `address_of` gives the address of the
+    /// repository in a folder, and is asked once of each folder.
+    fn of(
+        read: &Read,
+        keeper: &Keeper,
+        began: Option<Timestamp>,
+        address_of: impl Fn(&str) -> Option<String>,
+    ) -> News {
         let inbox = &read.inbox;
         let mut then: BTreeMap<usize, Option<Then>> = BTreeMap::new();
         let (mut old, mut untrusted) = (BTreeSet::new(), BTreeSet::new());
+        let mut from = BTreeMap::new();
+        for rule in keeper.policy.rules() {
+            if let Outcome::Launch {
+                repository: None, ..
+            } = &rule.outcome
+            {
+                from.insert(rule.name.clone(), began.unwrap_or(Timestamp::MAX));
+            }
+        }
         let mut named = BTreeMap::new();
+        let mut addresses: BTreeMap<String, Option<String>> = BTreeMap::new();
         for (signal, (rule, stood)) in &read.joined {
             let then = then
                 .entry(*stood)
@@ -126,7 +152,22 @@ impl News {
                     old.insert(signal.clone());
                 }
                 Some(Some(Some(repository))) => {
-                    named.insert(signal.clone(), repository.clone());
+                    let address = if from.contains_key(rule) {
+                        addresses
+                            .entry(repository.clone())
+                            .or_insert_with(|| address_of(repository))
+                            .clone()
+                    } else {
+                        None
+                    };
+                    let repository = repository.clone();
+                    named.insert(
+                        signal.clone(),
+                        Named {
+                            repository,
+                            address,
+                        },
+                    );
                 }
                 Some(Some(None)) | None => {}
             }
@@ -139,15 +180,6 @@ impl News {
                 .is_some_and(|(then, capture)| then.trusted.brought(capture));
             if !is_trusted {
                 untrusted.insert(signal.clone());
-            }
-        }
-        let mut from = BTreeMap::new();
-        for rule in keeper.policy.rules() {
-            if let Outcome::Launch {
-                repository: None, ..
-            } = &rule.outcome
-            {
-                from.insert(rule.name.clone(), began.unwrap_or(Timestamp::MAX));
             }
         }
         let opened = updates::openers(inbox);
@@ -191,9 +223,11 @@ impl News {
     /// `repository`: where the rule named one repository as it joined the
     /// signal, there alone.
     fn goes_to(&self, signal: &SignalId, repository: &str) -> bool {
-        self.named
-            .get(&signal.to_string())
-            .is_none_or(|named| send::expand(named) == send::expand(repository))
+        self.named.get(&signal.to_string()).is_none_or(|named| {
+            let address = named.address.as_deref();
+            send::expand(&named.repository) == send::expand(repository)
+                || address.is_some_and(|address| address.eq_ignore_ascii_case(repository))
+        })
     }
 }
 
@@ -233,9 +267,19 @@ impl Then {
 /// start the drive's work at `began` ([`crate::state::began`]): its rules
 /// start work for news alone.
 pub fn settings_here(read: &Read, began: Option<Timestamp>) -> Result<Settings, String> {
+    settings_by(read, began, send::address_of)
+}
+
+/// The settings as [`settings_here`] gives them, where `address_of` gives the
+/// address of the repository in a folder.
+fn settings_by(
+    read: &Read,
+    began: Option<Timestamp>,
+    address_of: impl Fn(&str) -> Option<String>,
+) -> Result<Settings, String> {
     let mut settings = settings_of(read)?;
     if let Ok(keeper) = &mut settings.keeper {
-        keeper.news = News::of(read, keeper, began);
+        keeper.news = News::of(read, keeper, began, address_of);
     }
     Ok(settings)
 }
@@ -620,7 +664,19 @@ window = "*/10 * * * *"
     /// Each start of `host`'s items under its newest settings, by its item and
     /// its repository, where the host began to start work at `began`.
     fn starts_here(host: &Host, began: &str) -> Vec<(String, String)> {
-        let settings = settings_here(&host.read(), Some(began.parse().unwrap())).unwrap();
+        starts_by(host, began, None)
+    }
+
+    /// The starts as [`starts_here`] gives them, where git gives the folder of
+    /// [`NAMED`] the address `address`.
+    fn starts_by(host: &Host, began: &str, address: Option<&str>) -> Vec<(String, String)> {
+        let address_of = |repository: &str| {
+            address
+                .filter(|_| repository == "~/Code/web")
+                .map(str::to_string)
+        };
+        let began = Some(began.parse().unwrap());
+        let settings = settings_by(&host.read(), began, address_of).unwrap();
         all_owed(&host.head(), &settings.keeper.unwrap())
             .into_iter()
             .map(|start| (start.item, start.repository))
@@ -665,6 +721,25 @@ window = "*/10 * * * *"
             let new = ["acme/web", "acme/api"].map(|to| (next.clone(), to.to_string()));
             assert_eq!(starts_here(&host, BEGAN), [old, new.to_vec()].concat());
         }
+    }
+
+    /// A rule that named a folder and then names none starts what still
+    /// waited in the repository of that folder, which the versions name by its
+    /// address, and in no other (rule-sends, "A folder's rule that then names
+    /// none").
+    #[test]
+    fn a_folders_rule_that_then_names_none_starts_what_waited_there() {
+        const BEGAN: &str = "2026-12-24T09:00:00Z";
+        let mut host = Host::new("deneb");
+        host.sees(&set(NAMED));
+        let waited = gathered(&mut host, NAMED, "zod", 11);
+        host.sees(&set(EACH));
+        for address in ["acme/web", "Acme/Web"] {
+            let there = vec![(waited.clone(), "acme/web".to_string())];
+            assert_eq!(starts_by(&host, BEGAN, Some(address)), there);
+        }
+        assert_eq!(starts_by(&host, BEGAN, Some("acme/docs")), []);
+        assert_eq!(starts_by(&host, BEGAN, None), []);
     }
 
     /// A send that the rule made while it named one repository doesn't say

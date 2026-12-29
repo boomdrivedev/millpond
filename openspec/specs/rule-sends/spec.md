@@ -192,12 +192,23 @@ of refused work SHALL take one capture of the source `millpond`, keyed
 `updates/refused/<time>/<item>`, or `-2`, then `-3` after it where that key is
 held. It SHALL be titled `Work in <repository> does not start` and SHALL give
 flume's words, on one line and cut at 500 characters. Later refusals in the
-repository SHALL make no capture.
+repository SHALL make no capture while that line is open.
 
 #### Scenario: Each repository has one line
 
 - **WHEN** flume refuses the launches of one item in `acme/api` and `acme/docs` at three ticks
 - **THEN** the Inbox holds one line for each of the two, with flume's words
+
+### Requirement: A repository that refuses and accepts in turn gets one line in a day
+
+Within 24 hours of the opening of the repository's last line of refused work, a
+refusal SHALL open another only from the seventh refusal of one start on, a
+little over an hour after its first.
+
+#### Scenario: A repository that refuses and accepts in turn
+
+- **WHEN** flume refuses a start in `acme/api` at 10:10 and takes it at 10:11, and does the same with a next item at 11:10 and 11:11
+- **THEN** the Inbox holds one line of `acme/api`, answered, and the tick at 11:10 names the refusal in its errors
 
 ### Requirement: The line of refused work is answered once none stands refused
 
@@ -389,3 +400,14 @@ the others.
 
 - **WHEN** a rule names `acme/web`, one item that is offered to `acme/web` and `acme/api` is sent there and another still waits, and the settings then leave the repository out of that rule
 - **THEN** the first starts nowhere, the second starts in `acme/web` alone, and the next version starts in both
+
+### Requirement: A folder that a rule named is the repository of its origin
+
+Where a rule that named a folder names none, a version that it joined before
+SHALL start in the repository that git's `origin` in that folder names, as in
+the folder itself.
+
+#### Scenario: A folder's rule that then names none
+
+- **WHEN** a rule names `~/Code/web`, whose git `origin` is `git@github.com:acme/web.git`, an item that is offered to `acme/web` and `acme/api` still waits, and the settings then leave the folder out of that rule
+- **THEN** the item starts in `acme/web` alone

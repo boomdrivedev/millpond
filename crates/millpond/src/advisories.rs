@@ -77,7 +77,8 @@ pub struct Trusted(pub BTreeMap<String, String>);
 
 impl Trusted {
     /// Whether a run of a trusted adapter, on the host that the settings name
-    /// for it, brought `capture`. What a command, a member or an import
+    /// for it, brought `capture`. A run that the host's own settings did not
+    /// vouch for has another name ([`crate::run::WITHOUT_TRUST`]). What a command, a member or an import
     /// handed in came by no run, whatever its source says.
     pub fn brought(&self, capture: &Capture) -> bool {
         match &capture.came_in {

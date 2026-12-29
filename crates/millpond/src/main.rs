@@ -278,7 +278,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             let report = if let Some(path) = declaration {
                 let declared = run::declared(&path, None)?
                     .ok_or_else(|| format!("{} declares no adapter", path.display()))?;
-                run::by_hand(&taker, &host, &taker.settings()?, &declared)?
+                run::by_hand(&taker, &host, &taker.settings()?, &declared)?.report
             } else if import {
                 taker.import(&stdin_lines()?)?
             } else {
@@ -297,8 +297,11 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                 limit: which.limit,
             };
             let settings = taker.settings_from_source()?;
-            let report = run::configured(&taker, &host, &settings, &adapter)?;
-            Ok(serde_json::from_str(&report.to_json()).map_err(|e| e.to_string())?)
+            let ran = run::configured(&taker, &host, &settings, &adapter)?;
+            if let Some(why) = &ran.without_trust {
+                eprintln!("millpond: `{adapter}` ran without trust: {why}");
+            }
+            Ok(serde_json::from_str(&ran.report.to_json()).map_err(|e| e.to_string())?)
         }
         Command::Tick { which } => {
             let (inbox, host, machine) = reach(&which)?;

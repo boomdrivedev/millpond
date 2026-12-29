@@ -67,6 +67,9 @@ tokio-util = { version = "0.7", features = ["rt"] }
 # weir's own fake cloud is served with.
 futures = "0.3"
 tokio-tungstenite = "0.30"
+# The home folder of the account that runs millpond, from the computer's
+# list of users and from no variable, at the version weir-resident takes.
+nix = { version = "0.31", default-features = false, features = ["user"] }
 clap = { version = "4", features = ["derive"] }
 # Each input's table of wrong cases compares each answer as a snapshot
 # (wrong-input-is-one-table-of-cases-for-each-input), reading the cases

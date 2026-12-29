@@ -280,6 +280,44 @@ fn is_address(repository: &str) -> bool {
     }
 }
 
+/// The address of the repository that a rule names by the folder
+/// `repository`, by the `origin` that git gives there, or none where git
+/// gives none that names an owner and a repository.
+pub fn address_of(repository: &str) -> Option<String> {
+    if is_address(repository) {
+        return None;
+    }
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(expand(repository))
+        .args(["config", "--get", "remote.origin.url"])
+        .env_remove("GIT_DIR")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    address_in(String::from_utf8_lossy(&output.stdout).trim())
+}
+
+/// The `<owner>/<name>` that the address `url` of a git remote ends with,
+/// `https://github.com/acme/web.git` or `git@github.com:acme/web`. A path on
+/// this host names no owner.
+fn address_in(url: &str) -> Option<String> {
+    let path = match url.split_once("://") {
+        Some(("file", _)) => return None,
+        Some((_, rest)) => rest.split_once('/')?.1,
+        None => {
+            let (host, path) = url.split_once(':')?;
+            (!host.contains('/')).then_some(path)?
+        }
+    };
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    is_address(path).then(|| path.to_string())
+}
+
 /// Why a repository has no folder on this host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoFolder {
@@ -488,6 +526,27 @@ mod tests {
             "acme-patches-T--1",
         ] {
             assert_eq!(named_for(other, item), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_remotes_address_names_the_owner_and_the_repository() {
+        for url in [
+            "https://github.com/acme/web.git",
+            "https://github.com/acme/web/",
+            "ssh://git@github.com:22/acme/web.git",
+            "git@github.com:acme/web.git",
+        ] {
+            assert_eq!(address_in(url).as_deref(), Some("acme/web"), "{url}");
+        }
+        for url in [
+            "",
+            "/srv/acme/web.git",
+            "file:///acme/web",
+            "../acme/web",
+            "git@host:web",
+        ] {
+            assert_eq!(address_in(url), None, "{url}");
         }
     }
 

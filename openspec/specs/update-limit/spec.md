@@ -282,6 +282,32 @@ settings do not name or do not trust, whatever computer wrote it.
 - **WHEN** a run of `headwater` brings a version that states `["CVE-2021-23337"]`, and the settings then trust `headwater`
 - **THEN** that update goes by the day's number, and the next version that a run of `headwater` brings with an advisory does not wait
 
+### Requirement: The host's own settings name the program and the host
+
+A run SHALL count as a trusted adapter's only where the host's own settings
+(`host-configuration`) name the host in `host` and list the adapter's
+declaration by an absolute path, and that declaration names its program by an
+absolute path.
+
+#### Scenario: A program found by a search
+
+- **WHEN** the host's own settings name `deneb`, and the declaration of `headwater` that they list gives the command `["headwater"]`
+- **THEN** a run of it on `deneb` counts as none of the trusted adapter's, and says that the program's path is not absolute
+
+### Requirement: A run without trust takes its captures and says so
+
+A run of an adapter that the drive's settings trust and that the host's own
+settings do not vouch for SHALL take its captures as any run, each recorded as
+brought by `<adapter>/without-trust`, and their word for an advisory SHALL count
+as none. `millpond run` SHALL say why in one line on standard error, and a tick
+in `without_trust` of the adapter's entry in `ran`. The settings that trust the
+adapter SHALL be read as the run's lines are taken.
+
+#### Scenario: A run by a file that a variable names
+
+- **WHEN** the number is reached, `MILLPOND_CONFIG` names a file that gives the trusted host's name and a declaration of `headwater`, and `millpond run headwater` brings a version that states `["GHSA-35jh-r3h4-6jhm"]`
+- **THEN** the run takes it and says once that it ran without trust, the capture's adapter is `headwater/without-trust`, and its update waits
+
 ### Requirement: No command takes a trusted adapter's name
 
 `millpond land --run` SHALL refuse a declaration that has the name of an adapter

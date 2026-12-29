@@ -113,6 +113,11 @@ it, and no bolt's gate SHALL
 - **WHEN** the pinned copy's `marks.json` marks each version of millpond's store stable
 - **THEN** `moon run millpond:schema-stable` passes
 
+#### Scenario: No outside account holds data yet
+
+- **WHEN** no account outside the makers' own holds data in Boomdrive
+- **THEN** the gate of `main` holds `millpond:schema-stable` as a comment that says so and what brings it back, and `main` may pin a beta set (`until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`)
+
 ### Requirement: Each write is one event formed at the head of the host's copy
 
 Each write SHALL be formed by weir's operation from the inbox read at

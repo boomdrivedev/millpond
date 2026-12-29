@@ -333,9 +333,18 @@ it laid, holds that send landed.
 
 An item that holds a send SHALL be sent on only while its rule names no
 repository and each repository that it was sent to is one that its
-versions are offered to.
+versions are offered to. A version that a rule joined while the rule named one
+repository SHALL start no work in another once the rule names none: where it
+still has to start, it starts in that repository alone, and only if it is
+offered there. A send of that time SHALL not say that the rule was in effect in
+the others.
 
 #### Scenario: A rule that drops its repository
 
 - **WHEN** an item was sent to `~/Code/web` by its rule, and the settings then leave the repository out of that rule
 - **THEN** no tick sends the item again
+
+#### Scenario: A rule that then names none
+
+- **WHEN** a rule names `acme/web`, one item that is offered to `acme/web` and `acme/api` is sent there and another still waits, and the settings then leave the repository out of that rule
+- **THEN** the first starts nowhere, the second starts in `acme/web` alone, and the next version starts in both

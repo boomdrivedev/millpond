@@ -591,7 +591,9 @@ no other there.
 
 Work starts for versions that arrive after millpond began to start work on
 that computer, and after the rule had a `kind`. What lay in the inbox before
-stays there and starts nothing. `millpond items` lists each closed item, so
+stays there and starts nothing. When you take the `repository` out of a rule,
+the versions that it gathered before go to that one repository alone, and
+each later version goes to every repository that uses it. `millpond items` lists each closed item, so
 you can read what a tick is about to start:
 
 ```json

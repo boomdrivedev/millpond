@@ -93,6 +93,10 @@ pub struct News {
     from: BTreeMap<String, Timestamp>,
     /// Each signal that its rule joined while it named no place kind.
     old: BTreeSet<String>,
+    /// Each signal that its rule joined while it named one repository, with
+    /// that repository: once the rule names none, the signal still starts work
+    /// there alone.
+    named: BTreeMap<String, String>,
     /// Each item that a person's act named, which starts whatever its age.
     taken: BTreeSet<String>,
     /// Each signal that a rule joined while the settings did not trust what
@@ -106,9 +110,37 @@ impl News {
     /// to start the drive's work at `began`, or has not begun. Where an item
     /// of a rule has a send or opened a line, the rule was in effect at that
     /// item's news, so another computer, or this one with its state lost,
-    /// goes on from there.
+    /// goes on from there. What the rule joined while it named one repository
+    /// says nothing of the others.
     fn of(read: &Read, keeper: &Keeper, began: Option<Timestamp>) -> News {
         let inbox = &read.inbox;
+        let mut then: BTreeMap<usize, Option<Then>> = BTreeMap::new();
+        let (mut old, mut untrusted) = (BTreeSet::new(), BTreeSet::new());
+        let mut named = BTreeMap::new();
+        for (signal, (rule, stood)) in &read.joined {
+            let then = then
+                .entry(*stood)
+                .or_insert_with(|| Then::read(&read.recorded[*stood]));
+            match then.as_ref().map(|then| then.launching.get(rule)) {
+                Some(None) => {
+                    old.insert(signal.clone());
+                }
+                Some(Some(Some(repository))) => {
+                    named.insert(signal.clone(), repository.clone());
+                }
+                Some(Some(None)) | None => {}
+            }
+            let capture = signal
+                .rsplit_once('#')
+                .and_then(|(key, _)| inbox.capture(&Key::parse(key).ok()?));
+            let is_trusted = then
+                .as_ref()
+                .zip(capture)
+                .is_some_and(|(then, capture)| then.trusted.brought(capture));
+            if !is_trusted {
+                untrusted.insert(signal.clone());
+            }
+        }
         let mut from = BTreeMap::new();
         for rule in keeper.policy.rules() {
             if let Outcome::Launch {
@@ -128,37 +160,16 @@ impl News {
             };
             if at.is_sent() || opened.contains(&item) {
                 let newest = inbox.item_signals(&item).into_iter();
+                let newest = newest.filter(|id| !named.contains_key(&id.to_string()));
                 if let Some(newest) = newest.filter_map(|id| taken_at(inbox, id)).max() {
                     *from = newest.min(*from);
                 }
             }
         }
-        let mut then: BTreeMap<usize, Option<Then>> = BTreeMap::new();
-        let (mut old, mut untrusted) = (BTreeSet::new(), BTreeSet::new());
-        for (signal, (rule, stood)) in &read.joined {
-            let then = then
-                .entry(*stood)
-                .or_insert_with(|| Then::read(&read.recorded[*stood]));
-            if then
-                .as_ref()
-                .is_some_and(|then| !then.launching.contains(rule))
-            {
-                old.insert(signal.clone());
-            }
-            let capture = signal
-                .rsplit_once('#')
-                .and_then(|(key, _)| inbox.capture(&Key::parse(key).ok()?));
-            let is_trusted = then
-                .as_ref()
-                .zip(capture)
-                .is_some_and(|(then, capture)| then.trusted.brought(capture));
-            if !is_trusted {
-                untrusted.insert(signal.clone());
-            }
-        }
         News {
             from,
             old,
+            named,
             taken: updates::named(inbox),
             untrusted,
         }
@@ -175,6 +186,15 @@ impl News {
                         .is_none_or(|from| taken_at(inbox, id).is_some_and(|at| at >= *from))
             })
     }
+
+    /// Whether `signal`, of a rule that names no repository, starts work in
+    /// `repository`: where the rule named one repository as it joined the
+    /// signal, there alone.
+    fn goes_to(&self, signal: &SignalId, repository: &str) -> bool {
+        self.named
+            .get(&signal.to_string())
+            .is_none_or(|named| send::expand(named) == send::expand(repository))
+    }
 }
 
 /// When the capture of the signal `id` was taken.
@@ -184,8 +204,9 @@ fn taken_at(inbox: &InboxAt, id: &SignalId) -> Option<Timestamp> {
 
 /// What settings said while they stood.
 struct Then {
-    /// The rules that named a place kind.
-    launching: BTreeSet<String>,
+    /// The rules that named a place kind, each with the repository that it
+    /// named, or none.
+    launching: BTreeMap<String, Option<String>>,
     trusted: Trusted,
 }
 
@@ -196,8 +217,12 @@ impl Then {
         let rules = keeper.policy.rules().iter();
         Some(Then {
             launching: rules
-                .filter(|rule| matches!(rule.outcome, Outcome::Launch { .. }))
-                .map(|rule| rule.name.clone())
+                .filter_map(|rule| match &rule.outcome {
+                    Outcome::Launch { repository, .. } => {
+                        Some((rule.name.clone(), repository.clone()))
+                    }
+                    _ => None,
+                })
                 .collect(),
             trusted: keeper.trusted,
         })
@@ -326,7 +351,9 @@ pub fn unrecorded(read: &Read, item: &str, found: &[Place]) -> Vec<(i64, Place)>
 /// can change after the item's first send: another host's take can come to
 /// stand before the close, or before the take of the same key. So no start
 /// has a number here. An item that was sent to a repository not among them
-/// was sent under an earlier form of its rule, and starts nothing more.
+/// was sent under an earlier form of its rule, and starts nothing more. A
+/// version that the rule joined while it named one repository starts in that one
+/// alone, where it is offered there.
 pub fn owed(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Vec<Start> {
     starts(inbox, keeper, item).unwrap_or_default()
 }
@@ -401,9 +428,14 @@ fn starts(inbox: &InboxAt, keeper: &Keeper, item: &str) -> Option<Vec<Start>> {
     Some(
         to.iter()
             .filter(|(repository, _)| !sent.contains(&repository.as_str()))
-            .map(|(repository, signals)| {
-                let brief = items::excerpts(inbox, signals);
-                start(repository.clone(), signals.clone(), brief)
+            .filter_map(|(repository, signals)| {
+                let signals: Vec<SignalId> = signals
+                    .iter()
+                    .filter(|signal| keeper.news.goes_to(signal, repository))
+                    .cloned()
+                    .collect();
+                let brief = items::excerpts(inbox, &signals);
+                (!signals.is_empty()).then(|| start(repository.clone(), signals, brief))
             })
             .collect(),
     )
@@ -576,6 +608,78 @@ window = "*/10 * * * *"
         let mut host = closed(NAMED, &[lodash(&["acme/web", "acme/api"])]);
         sent(&mut host, 1, "~/Code/web");
         assert!(owes(&host, EACH).is_empty());
+    }
+
+    /// The settings of the rule whose outcome is `outcome`, set as an event.
+    fn set(outcome: &str) -> (String, Value) {
+        let text = settings(outcome);
+        let args = json!({"text": text, "host": "deneb", "at": "2026-12-24T09:00:00Z"});
+        ("v1.SettingsSet".to_string(), args)
+    }
+
+    /// Each start of `host`'s items under its newest settings, by its item and
+    /// its repository, where the host began to start work at `began`.
+    fn starts_here(host: &Host, began: &str) -> Vec<(String, String)> {
+        let settings = settings_here(&host.read(), Some(began.parse().unwrap())).unwrap();
+        all_owed(&host.head(), &settings.keeper.unwrap())
+            .into_iter()
+            .map(|start| (start.item, start.repository))
+            .collect()
+    }
+
+    /// The item of `package`, offered to `acme/web` and `acme/api`, taken at
+    /// three minutes past `hour` on 2026-12-24 and closed at ten past, under
+    /// the rule whose outcome is `outcome`.
+    fn gathered(host: &mut Host, outcome: &str, package: &str, hour: u8) -> String {
+        let offered = ["acme/web", "acme/api"];
+        let line = line(package, "1.0.0", "2026-12-24T09:00:00Z", &offered);
+        let at = format!("2026-12-24T{hour}:03:00Z");
+        host.take_line(&line, Some(&settings(outcome)), &at);
+        let item = format!("acme-patches-20261224T{hour}1000Z");
+        host.close(&item, "acme-patches", &format!("2026-12-24T{hour}:10:30Z"));
+        item
+    }
+
+    /// A rule that named one repository and then names none starts no old
+    /// item in the others, sent or not: one that still waited starts in its own
+    /// repository alone, where its versions are offered there, and the next
+    /// version starts in each (rule-sends, "A rule that then names none").
+    #[test]
+    fn a_rule_that_then_names_none_starts_nothing_old_in_the_others() {
+        const ONE: &str = "kind = \"update\"\nrepository = \"acme/web\"";
+        const BEGAN: &str = "2026-12-24T09:00:00Z";
+        for (named, still) in [(ONE, true), (NAMED, false)] {
+            let mut host = Host::new("deneb");
+            host.sees(&set(named));
+            let was_sent = gathered(&mut host, named, "lodash", 10);
+            let target = send::target("update", &format!("{was_sent}--1"), "acme/web");
+            host.send(&was_sent, 1, &target, "2026-12-24T10:11:00Z");
+            let waited = gathered(&mut host, named, "zod", 11);
+            host.sees(&set(EACH));
+            let old: Vec<(String, String)> = still
+                .then(|| (waited, "acme/web".to_string()))
+                .into_iter()
+                .collect();
+            assert_eq!(starts_here(&host, BEGAN), old);
+            let next = gathered(&mut host, EACH, "astro", 12);
+            let new = ["acme/web", "acme/api"].map(|to| (next.clone(), to.to_string()));
+            assert_eq!(starts_here(&host, BEGAN), [old, new.to_vec()].concat());
+        }
+    }
+
+    /// A send that the rule made while it named one repository doesn't say
+    /// that the rule started work in each one then: an item that an earlier
+    /// millpond left before this host began stays there.
+    #[test]
+    fn a_send_of_the_named_rule_wakes_no_item_from_before() {
+        let mut host = Host::new("deneb");
+        host.sees(&set(NAMED));
+        let sent = gathered(&mut host, NAMED, "lodash", 10);
+        let target = send::target("update", &format!("{sent}--1"), "~/Code/web");
+        host.send(&sent, 1, &target, "2026-12-24T10:11:00Z");
+        host.sees(&set(EACH));
+        gathered(&mut host, EACH, "zod", 11);
+        assert_eq!(starts_here(&host, "2026-12-24T12:00:00Z"), []);
     }
 
     #[test]

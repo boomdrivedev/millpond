@@ -337,7 +337,7 @@ fn zod_alone_starts(world: &World) {
     let taken = world.json(&["land"], "2026-12-24T10:14:00Z", &zod);
     assert_eq!(taken["taken"].as_array().unwrap().len(), 1, "{taken}");
     let next = tick(world, "2026-12-24T10:20:30Z");
-    let place = "place:update:acme-patches-20261224T101400Z--1:acme/web";
+    let place = "place:update:acme-patches-20261224T102000Z--1:acme/web";
     assert_eq!(sent(&next), [place], "{next}");
 }
 
@@ -868,6 +868,25 @@ fn one_repository_at_its_number_holds_no_other() {
     assert_eq!(sent(&next), [target(1, "acme/api"), target(2, "acme/docs")]);
     assert_eq!(next["waiting"][0]["repository"], "acme/web", "{next}");
     assert_eq!(next["waiting"].as_array().unwrap().len(), 1, "{next}");
+}
+
+/// The rule named `acme/web`, and then names none: the version that was sent
+/// there starts in no other repository, and the next one starts in each
+/// (rule-sends, "A rule that then names none").
+#[test]
+fn a_rule_that_then_names_none_starts_nothing_old() {
+    let world = World::new(&settings(Some("acme/web")));
+    for clone in THREE {
+        world.clone_of(clone);
+    }
+    land(&world, &[lodash(&THREE)]);
+    assert_eq!(sent(&tick(&world, FIRST_TICK)), [target(1, "acme/web")]);
+    world.set_settings(&settings(None));
+    let second = tick(&world, SECOND_TICK);
+    assert_eq!(second["errors"], json!([]), "{second}");
+    assert_eq!(second["sent"], json!([]), "{second}");
+    assert_eq!(to_come(&world), (json!(THREE), json!([])));
+    zod_alone_starts(&world);
 }
 
 /// The `offered_to` and the `owed` that `millpond items` gives the item.

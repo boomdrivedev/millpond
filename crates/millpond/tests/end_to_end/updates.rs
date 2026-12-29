@@ -189,7 +189,7 @@ fn a_refused_launch_counts_for_nothing() {
         "fake/flume",
         &flume.replacen(
             "#!/bin/sh\n",
-            "#!/bin/sh\nif mkdir \"$FAKE_OUT.refused\" 2>/dev/null; then echo 'no room' >&2; exit 1; fi\n",
+            "#!/bin/sh\nif [ \"$1\" = launch ] && mkdir \"$FAKE_OUT.refused\" 2>/dev/null; then echo 'no room' >&2; exit 1; fi\n",
             1,
         ),
     );
@@ -459,7 +459,7 @@ fn the_days_turn_by_utc_counts_from_none() {
 }
 
 /// A tick that ends between flume's launch and the commit of its send: the
-/// next tick asks flume for the same place again before any update that
+/// next tick finds that place and records it before it judges any update that
 /// closed later, whatever its name, so no second place takes its turn
 /// (update-limit, "A stop between the launch and its send").
 #[test]
@@ -475,8 +475,8 @@ fn a_launch_whose_send_was_not_recorded_goes_first() {
     let next = tick(&world, "2026-12-19T10:01:30Z");
     assert_eq!(sent(&next), ["zod-bumps-20261219T100000Z"]);
     assert_eq!(next["waiting"][0]["updates"], 1, "{next}");
-    let calls = world.out("flume/calls").unwrap();
-    assert!(!calls.contains("astro-bumps"), "{calls}");
+    assert!(next["sent"][0]["found"].is_string(), "{next}");
+    assert_eq!(launches(&world), 1);
 }
 
 /// A launch whose send the store refuses has started a place, so it counts

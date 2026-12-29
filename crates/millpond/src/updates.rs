@@ -6,7 +6,8 @@
 //! An update is an item that a rule sends to a place in a repository and
 //! that holds a signal of a release's capture. A repository's starts of a
 //! day are the sends of its updates on that day by UTC, less each that an
-//! act names. Both are read from the drive's store each time and kept
+//! act names. An item that goes to several repositories is an update of each,
+//! judged and counted there by itself. Both are read from the drive's store each time and kept
 //! nowhere else, so a restart changes nothing and each host that keeps the
 //! drive counts the same.
 //!
@@ -25,7 +26,7 @@ use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{json, Value};
 use weir_capture::{CameIn, Capture, Key, SignalId, Wrote};
-use weir_policy::{Outcome, Value as FactValue};
+use weir_policy::Value as FactValue;
 use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, NewMove, Word};
 
@@ -33,6 +34,7 @@ use crate::clock;
 use crate::items;
 use crate::send::{expand, place_of};
 use crate::settings::{Keeper, Settings};
+use crate::starts::{self, Start};
 use crate::store::kept::Kept;
 use crate::store::open::Stores;
 use crate::store::read::Read;
@@ -81,11 +83,12 @@ pub(crate) fn is_millponds(capture: &Capture) -> bool {
     capture.source == MILLPOND && capture.came_in == CameIn::Intake
 }
 
-/// The captures of the item `item`'s signals, each a release's, in the
-/// signals' order.
-fn releases<'a>(inbox: &'a InboxAt, item: &str) -> Vec<&'a Capture> {
-    inbox
-        .item_signals(item)
+/// The captures of `signals`, each a release's, in the signals' order.
+fn releases<'a, 's>(
+    inbox: &'a InboxAt,
+    signals: impl IntoIterator<Item = &'s SignalId>,
+) -> Vec<&'a Capture> {
+    signals
         .into_iter()
         .filter_map(|signal| inbox.capture(&signal.key))
         .filter(|capture| capture.source == RELEASE)
@@ -116,90 +119,28 @@ pub struct Version {
     pub version: Option<String>,
 }
 
-/// A closed item that a rule would send: with a brief and no send, of a
-/// rule that names a place kind and a repository and whose level has a
-/// number.
-#[derive(Clone, Debug)]
-pub struct ToSend<'a> {
-    pub item: String,
-    pub rule: &'a str,
-    pub kind: &'a str,
-    /// The repository as the rule names it.
-    pub repository: &'a str,
-    pub brief: &'a str,
-    pub priority: i64,
-    /// The releases that it holds: none for an item that is no update.
-    releases: Vec<&'a Capture>,
-}
-
-impl ToSend<'_> {
-    /// Each advisory that the item's releases name, each once.
-    fn advisories(&self) -> Vec<String> {
-        let mut named: Vec<String> = Vec::new();
-        for capture in &self.releases {
-            for advisory in stated(capture, ADVISORIES) {
-                if !NO_ADVISORY.contains(&advisory.as_str()) && !named.contains(&advisory) {
-                    named.push(advisory);
-                }
+/// Each advisory that `releases` name, each once.
+fn advisories(releases: &[&Capture]) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for capture in releases {
+        for advisory in stated(capture, ADVISORIES) {
+            if !NO_ADVISORY.contains(&advisory.as_str()) && !named.contains(&advisory) {
+                named.push(advisory);
             }
         }
-        named
     }
-
-    /// The versions that the item brings.
-    pub fn versions(&self) -> Vec<Version> {
-        self.releases
-            .iter()
-            .map(|capture| Version {
-                identity: stated(capture, "identity").into_iter().next(),
-                version: stated(capture, "version").into_iter().next(),
-            })
-            .collect()
-    }
+    named
 }
 
-/// Each closed item that a rule of `keeper` would send, the first closed
-/// first and then by name: what the tick sends, but for each update that
-/// [`judge`] says waits. A tick that stopped between a launch and its send
-/// left an item that closed before any later one, so the next tick asks
-/// for that place again before another takes its turn of the day. An item of a
-/// person's turn waits for that person's send, and an item of a rule whose
-/// kind names no repository is passed over (rule-sends, "An item of a rule
-/// whose kind names no repository is not sent").
-pub fn to_send<'a>(inbox: &'a InboxAt, keeper: &'a Keeper) -> Vec<ToSend<'a>> {
-    let mut sends: Vec<(Option<Timestamp>, ToSend)> = items::names(inbox)
+/// The versions that `start` brings to its repository.
+fn versions(inbox: &InboxAt, start: &Start) -> Vec<Version> {
+    releases(inbox, &start.signals)
         .into_iter()
-        .filter_map(|item| {
-            let at = inbox.item(&item)?;
-            let closed_at = at.item.closed_at.as_ref()?.parse().ok();
-            let brief = at.brief.as_deref()?;
-            if at.is_sent() {
-                return None;
-            }
-            let rule = keeper.rule(at.item.rule.as_deref()?)?;
-            let Outcome::Launch {
-                kind,
-                repository: Some(repository),
-            } = &rule.outcome
-            else {
-                return None;
-            };
-            let priority = *keeper.priorities.get(&rule.priority?)?;
-            let releases = releases(inbox, &item);
-            let send = ToSend {
-                item,
-                rule: &rule.name,
-                kind,
-                repository,
-                brief,
-                priority,
-                releases,
-            };
-            Some((closed_at, send))
+        .map(|capture| Version {
+            identity: stated(capture, "identity").into_iter().next(),
+            version: stated(capture, "version").into_iter().next(),
         })
-        .collect();
-    sends.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.item.cmp(&b.1.item)));
-    sends.into_iter().map(|(_, send)| send).collect()
+        .collect()
 }
 
 /// A line of updates that wait: its key, its repository as it names it,
@@ -270,23 +211,31 @@ impl Standing {
             let Some(at) = inbox.item(&item) else {
                 continue;
             };
-            let Some(send) = at.sends.iter().find(|record| record.is_send()) else {
+            if at.item.rule.is_none() {
                 continue;
-            };
-            let (Some((_, _, repository)), Ok(sent_at)) =
-                (place_of(&send.target), send.sent_at.parse::<Timestamp>())
-            else {
-                continue;
-            };
-            if at.item.rule.is_some()
-                && day(sent_at) >= today
-                && !standing.is_taken(&expand(repository), &item)
-                && !releases(inbox, &item).is_empty()
-            {
-                standing.count(repository, sent_at);
+            }
+            for send in at.sends.iter().filter(|record| record.is_send()) {
+                let (Some((_, _, repository)), Ok(sent_at)) =
+                    (place_of(&send.target), send.sent_at.parse::<Timestamp>())
+                else {
+                    continue;
+                };
+                if day(sent_at) >= today {
+                    standing.count_update(inbox, &item, repository, sent_at);
+                }
             }
         }
         standing
+    }
+
+    /// Counts a start of `item` in `repository` at `at`, where it holds a
+    /// release and no act of that repository named it.
+    pub fn count_update(&mut self, inbox: &InboxAt, item: &str, repository: &str, at: Timestamp) {
+        if !self.is_taken(&expand(repository), item)
+            && !releases(inbox, inbox.item_signals(item)).is_empty()
+        {
+            self.count(repository, at);
+        }
     }
 
     /// Counts one start of an update of `repository` at `at`.
@@ -325,7 +274,7 @@ impl Standing {
     }
 }
 
-/// What [`judge`] answers of a closed item.
+/// What [`judge`] answers of one start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Judged {
     /// It starts: whether its send counts on its day, and why it did not
@@ -336,9 +285,9 @@ pub enum Judged {
     Wait { line: Option<Key> },
 }
 
-/// Whether the closed item `send` starts at `now`, where a repository
-/// takes `number` updates in a day by itself, the first of these that
-/// holds:
+/// Whether `start` starts at `now`, where a repository takes `number` updates
+/// in a day by itself, the first of these that holds. `inbox` is the one that
+/// owes it:
 ///
 /// 1. it is no update: it starts, uncounted;
 /// 2. an act of its repository named it: it starts, uncounted;
@@ -348,21 +297,28 @@ pub enum Judged {
 ///    day, so no day begins with a burst;
 /// 5. the starts of the day are at the number: it waits, and a line opens;
 /// 6. else it starts, counted.
-pub fn judge(standing: &Standing, send: &ToSend, number: u64, now: Timestamp) -> Judged {
-    let start = |counted| Judged::Start {
+pub fn judge(
+    standing: &Standing,
+    inbox: &InboxAt,
+    start: &Start,
+    number: u64,
+    now: Timestamp,
+) -> Judged {
+    let starts = |counted| Judged::Start {
         counted,
         said: None,
     };
-    let folder = expand(send.repository);
-    if send.releases.is_empty() || standing.is_taken(&folder, &send.item) {
-        return start(false);
+    let folder = expand(&start.repository);
+    let releases = releases(inbox, &start.signals);
+    if releases.is_empty() || standing.is_taken(&folder, &start.item) {
+        return starts(false);
     }
     let line = standing.line(&folder);
     let reached = standing.starts(&folder, now) >= number;
     if !reached && line.is_none() {
-        return start(true);
+        return starts(true);
     }
-    let advisories = send.advisories();
+    let advisories = advisories(&releases);
     if advisories.is_empty() {
         return Judged::Wait {
             line: line.map(|line| line.key.clone()),
@@ -383,25 +339,27 @@ pub fn judge(standing: &Standing, send: &ToSend, number: u64, now: Timestamp) ->
 }
 
 /// Each item that gives the next tick something to do at `now`, in the order
-/// of [`to_send`]: each that starts, and each that opens its repository's
-/// line. An update that waits on an open line gives a tick nothing to do
+/// of [`starts::all_owed`]: each with a start that goes, or that opens its
+/// repository's line. An update that waits on an open line gives a tick nothing to do
 /// until a person takes the line, so it is none of them.
 pub fn due(inbox: &InboxAt, keeper: &Keeper, number: u64, now: Timestamp) -> Vec<String> {
-    let sends = to_send(inbox, keeper);
-    if sends.is_empty() {
+    let owed = starts::all_owed(inbox, keeper);
+    if owed.is_empty() {
         return Vec::new();
     }
     let standing = Standing::read(inbox, now);
-    sends
+    let mut due: Vec<String> = owed
         .into_iter()
-        .filter(|send| {
+        .filter(|start| {
             !matches!(
-                judge(&standing, send, number, now),
+                judge(&standing, inbox, start, number, now),
                 Judged::Wait { line: Some(_) }
             )
         })
-        .map(|send| send.item)
-        .collect()
+        .map(|start| start.item)
+        .collect();
+    due.dedup();
+    due
 }
 
 /// `count` updates, in words.
@@ -475,25 +433,32 @@ fn words(drive: &str, repository: &str, number: u64, now: Timestamp) -> String {
     )
 }
 
-/// The line that the update `send` opens at `now` on this host, one capture
+/// The line that the update `start` opens at `now` on this host, one capture
 /// of the drive's store, or its repository's open line where the store has
-/// one by now, which another host wrote.
+/// one by now, which another host wrote. One item can open a line in each of
+/// several repositories in one second, so each takes the first free key.
 pub fn open_line(
     taker: &Taker,
-    send: &ToSend,
+    start: &Start,
     number: u64,
     now: Timestamp,
 ) -> Result<Line, String> {
     let held = taker.stores.hold(&taker.inbox.drive)?;
-    let standing = Standing::read(&held.read()?.inbox, now);
-    if let Some(line) = standing.line(&expand(send.repository)) {
+    let inbox = held.read()?.inbox;
+    let repository = start.repository.as_str();
+    if let Some(line) = Standing::read(&inbox, now).line(&expand(repository)) {
         return Ok(line.clone());
     }
-    let repository = send.repository;
     let time = now.strftime("%Y%m%dT%H%M%SZ");
+    let named = format!("{}{time}/{}", waits(), start.item);
+    let mut key = Key::parse(&named).map_err(|error| error.to_string())?;
+    let mut n = 1;
+    while inbox.holds(&key) {
+        n += 1;
+        key = Key::parse(&format!("{named}-{n}")).map_err(|error| error.to_string())?;
+    }
     let line = Line {
-        key: Key::parse(&format!("{}{time}/{}", waits(), send.item))
-            .map_err(|error| error.to_string())?,
+        key,
         repository: repository.to_string(),
         since: clock::stamp_of(now),
     };
@@ -528,10 +493,10 @@ pub struct Listed {
 }
 
 impl Listed {
-    fn of(send: &ToSend) -> Listed {
+    fn of(inbox: &InboxAt, start: &Start) -> Listed {
         Listed {
-            item: send.item.clone(),
-            versions: send.versions(),
+            item: start.item.clone(),
+            versions: versions(inbox, start),
         }
     }
 }
@@ -591,15 +556,16 @@ pub fn answer(drive: &DriveId, read: &Read, now: Timestamp) -> Result<Value, Str
     match &settings.keeper {
         Err(why) => refused = Some(why),
         Ok(keeper) => {
-            for send in to_send(&read.inbox, keeper) {
-                let folder = expand(send.repository);
-                if standing.is_taken(&folder, &send.item) {
-                    entry(folder, send.repository, &|to| {
-                        to.taken.push(Listed::of(&send))
+            let inbox = &read.inbox;
+            for start in starts::all_owed(inbox, keeper) {
+                let folder = expand(&start.repository);
+                if standing.is_taken(&folder, &start.item) {
+                    entry(folder, &start.repository, &|to| {
+                        to.taken.push(Listed::of(inbox, &start))
                     });
-                } else if let Judged::Wait { .. } = judge(&standing, &send, number, now) {
-                    entry(folder, send.repository, &|to| {
-                        to.waiting.push(Listed::of(&send))
+                } else if let Judged::Wait { .. } = judge(&standing, inbox, &start, number, now) {
+                    entry(folder, &start.repository, &|to| {
+                        to.waiting.push(Listed::of(inbox, &start))
                     });
                 }
             }
@@ -618,14 +584,14 @@ pub fn answer(drive: &DriveId, read: &Read, now: Timestamp) -> Result<Value, Str
 
 /// What an act that takes `waiting` of `repository` says: how many updates
 /// waited, and each version that they bring.
-fn words_taken(repository: &str, waiting: &[ToSend]) -> String {
+fn words_taken(inbox: &InboxAt, repository: &str, waiting: &[Start]) -> String {
     let repository = shown(repository);
     if waiting.is_empty() {
         return format!("Taken: no update of {repository} waited.");
     }
     let versions: Vec<String> = waiting
         .iter()
-        .flat_map(|send| &send.releases)
+        .flat_map(|start| releases(inbox, &start.signals))
         .map(|capture| {
             let named: Vec<String> = ["identity", "version"]
                 .iter()
@@ -665,17 +631,17 @@ pub fn take(taker: &Taker, repository: &str) -> Result<Value, String> {
         .line(&folder)
         .ok_or_else(|| format!("no update of `{repository}` waits"))?;
     let act = act_of(&line.key)?;
-    let waiting: Vec<ToSend> = to_send(&read.inbox, keeper)
+    let waiting: Vec<Start> = starts::all_owed(&read.inbox, keeper)
         .into_iter()
-        .filter(|send| expand(send.repository) == folder)
-        .filter(|send| {
+        .filter(|start| expand(&start.repository) == folder)
+        .filter(|start| {
             matches!(
-                judge(&standing, send, settings.updates_a_day, now),
+                judge(&standing, &read.inbox, start, settings.updates_a_day, now),
                 Judged::Wait { .. }
             )
         })
         .collect();
-    let starts: Vec<&str> = waiting.iter().map(|send| send.item.as_str()).collect();
+    let starts: Vec<&str> = waiting.iter().map(|start| start.item.as_str()).collect();
     let repository = line.repository.as_str();
     let name = shown(repository);
     let mut facts = json!({REPOSITORY: repository});
@@ -688,7 +654,7 @@ pub fn take(taker: &Taker, repository: &str) -> Result<Value, String> {
         "event_at": clock::stamp_of(now),
         "title": format!("Updates of {name} taken"),
         "excerpt": {
-            "text": words_taken(repository, &waiting),
+            "text": words_taken(&read.inbox, repository, &waiting),
             "kind": "commitment",
             "asserted_by": taker.machine,
             "assertion": format!("The updates of {name} that waited were taken on {}.", taker.machine),
@@ -856,12 +822,18 @@ priority = "normal"
     /// What [`judge`] answers of `item` at `now` in `inbox`, at `number`.
     fn judged(inbox: &InboxAt, item: &str, number: u64, now: &str) -> Judged {
         let keeper = keeper();
-        let sends = to_send(inbox, &keeper);
-        let send = sends
+        let owed = starts::all_owed(inbox, &keeper);
+        let start = owed
             .iter()
-            .find(|send| send.item == item)
+            .find(|start| start.item == item)
             .unwrap_or_else(|| panic!("{item} is no item to send"));
-        judge(&Standing::read(inbox, at(now)), send, number, at(now))
+        judge(
+            &Standing::read(inbox, at(now)),
+            inbox,
+            start,
+            number,
+            at(now),
+        )
     }
 
     const COUNTED: Judged = Judged::Start {
@@ -1474,13 +1446,13 @@ priority = "normal"
         assert_eq!(judged(&deneb.head(), &item, 0, when), UNCOUNTED);
         let inbox = deneb.head();
         let keeper = moved_to("~/Code/api");
-        let sends = to_send(&inbox, &keeper);
+        let owed = starts::all_owed(&inbox, &keeper);
         let standing = Standing::read(&inbox, at(when));
         assert_eq!(
-            judge(&standing, &sends[0], 0, at(when)),
+            judge(&standing, &inbox, &owed[0], 0, at(when)),
             Judged::Wait { line: None }
         );
-        assert_eq!(judge(&standing, &sends[0], 1, at(when)), COUNTED);
+        assert_eq!(judge(&standing, &inbox, &owed[0], 1, at(when)), COUNTED);
         sent(&mut deneb, &item, "~/Code/api", when);
         assert_eq!(starts(&deneb, "~/Code/api", when), 1);
     }
@@ -1502,7 +1474,10 @@ priority = "normal"
         let item = "web-bumps-20261219T100000Z";
         deneb.close(item, "web-bumps", "2026-12-19T10:00:10Z");
         let inbox = deneb.head();
-        assert_eq!(to_send(&inbox, &keeper())[0].versions().len(), 2);
+        assert_eq!(
+            versions(&inbox, &starts::all_owed(&inbox, &keeper())[0]).len(),
+            2
+        );
         assert_eq!(
             judged(&inbox, item, 0, when),
             Judged::Start {
@@ -1542,6 +1517,91 @@ priority = "normal"
             judged(&deneb.head(), &item, 0, when),
             Judged::Wait { line: None }
         );
+    }
+
+    /// The rule `every-bump`, which names no repository.
+    const EACH: &str = r#"[policy]
+host = "deneb"
+
+[priorities]
+normal = 20
+
+[[rules]]
+name = "every-bump"
+match = { source = "release" }
+kind = "update"
+priority = "normal"
+"#;
+
+    /// The item of one version offered to `acme/web` and `acme/api`, closed
+    /// at 10:00 on 2026-12-19 on `deneb`, under [`EACH`].
+    fn offered_to_two(deneb: &mut Host) -> &'static str {
+        const ITEM: &str = "every-bump-20261219T100000Z";
+        let mut line: Value = serde_json::from_str(&release("web-1", "1.0.0", None)).unwrap();
+        line["capture"]["facts"]["offered_to"] = json!(["acme/web", "acme/api"]);
+        deneb.take_line(&line.to_string(), Some(EACH), "2026-12-19T10:00:00Z");
+        deneb.close(ITEM, "every-bump", "2026-12-19T10:00:00Z");
+        ITEM
+    }
+
+    /// One item that goes to two repositories counts in each, and is judged
+    /// in each by itself (update-limit, "One version in three repositories").
+    #[test]
+    fn one_item_is_an_update_of_each_repository_that_it_goes_to() {
+        let when = "2026-12-19T10:00:00Z";
+        let mut deneb = Host::new("deneb");
+        let item = offered_to_two(&mut deneb);
+        sent(&mut deneb, item, "acme/web", when);
+        assert_eq!(starts(&deneb, "acme/web", when), 1);
+        assert_eq!(starts(&deneb, "acme/api", when), 0);
+        let keeper = Settings::read(Some(EACH)).unwrap().keeper.unwrap();
+        let inbox = deneb.head();
+        let owed = starts::all_owed(&inbox, &keeper);
+        assert_eq!(owed.len(), 1);
+        assert_eq!(owed[0].repository, "acme/api");
+        let standing = Standing::read(&inbox, at(when));
+        assert_eq!(judge(&standing, &inbox, &owed[0], 1, at(when)), COUNTED);
+        let target = format!("place:update:{item}--2:acme/api");
+        deneb.send(item, 2, &target, when);
+        assert_eq!(starts(&deneb, "acme/web", when), 1);
+        assert_eq!(starts(&deneb, "acme/api", when), 1);
+    }
+
+    /// One item opens a line in each of two repositories in one second, each
+    /// under a key of its own, and the act of one frees the item there alone
+    /// (update-limit, "One version that waits in two repositories").
+    #[test]
+    fn one_item_waits_on_a_line_of_each_repository() {
+        let scratch = Scratch::new();
+        let text = format!("updates_a_day = 0\n{EACH}");
+        let held = scratch.stores.hold(&local()).unwrap();
+        crate::settings::record(&held, "local", &text, "deneb", "2026-12-19T07:00:00Z").unwrap();
+        held.shut();
+        let mut deneb = Host::new("deneb");
+        let item = offered_to_two(&mut deneb);
+        commit(&scratch, &deneb.events());
+        let keeper = Settings::read(Some(&text)).unwrap().keeper.unwrap();
+        let now = at("2026-12-19T10:10:30Z");
+        let owed = starts::all_owed(&scratch.stores.read(&local()).unwrap().inbox, &keeper);
+        let keys: Vec<String> = with_taker(&scratch, "deneb", |taker| {
+            let open = |start| open_line(taker, start, 0, now).unwrap().key.to_string();
+            owed.iter().map(open).collect()
+        });
+        let first = line_key(item).to_string();
+        assert_eq!(keys, [first.clone(), format!("{first}-2")]);
+        let act = take_on(&scratch, "vega", "acme/api").unwrap();
+        assert_eq!(act["starts"], json!([item]));
+        let inbox = scratch.stores.read(&local()).unwrap().inbox;
+        let standing = Standing::read(&inbox, now);
+        let judged: Vec<Judged> = starts::all_owed(&inbox, &keeper)
+            .iter()
+            .map(|start| judge(&standing, &inbox, start, 0, now))
+            .collect();
+        let waits = Judged::Wait {
+            line: Some(line_key(item)),
+        };
+        assert_eq!(judged, [waits, UNCOUNTED]);
+        assert_eq!(due(&inbox, &keeper, 0, now), [item]);
     }
 
     /// Names of a repository that a shell, a line or a terminal could read as
@@ -1609,9 +1669,9 @@ priority = "normal"
             commit(&scratch, &deneb.events());
             let inbox = scratch.stores.read(&local()).unwrap().inbox;
             let keeper = moved_to(name);
-            let sends = to_send(&inbox, &keeper);
+            let owed = starts::all_owed(&inbox, &keeper);
             let line = with_taker(&scratch, "deneb", |taker| {
-                open_line(taker, &sends[0], 0, at("2026-12-19T10:10:30Z"))
+                open_line(taker, &owed[0], 0, at("2026-12-19T10:10:30Z"))
             })
             .unwrap_or_else(|why| panic!("{name:?}: {why}"));
             let inbox = scratch.stores.read(&local()).unwrap().inbox;

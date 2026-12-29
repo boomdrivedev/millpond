@@ -100,6 +100,13 @@ schedule = "0 * * * *"
 left, is a whole number and one unit in quotes: `s`, `m`, `h`, `d` or
 `w`.
 
+A rule in the settings can start work for a new version. A rule that names
+no repository starts it once in each repository that uses the version, such
+as `acme/web` and `acme/api`. The first tick starts the work of every closed
+item that was never sent, one in each repository, up to the day's number
+there. `millpond items` lists them, with each repository where work is still
+to start under `owed`.
+
 ## Releases
 
 A version of millpond is the name that git-cliff gives a landing of

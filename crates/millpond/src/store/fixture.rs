@@ -328,6 +328,18 @@ impl Host {
             .collect()
     }
 
+    /// Takes in another host's event that comes to stand before the first
+    /// event named `before` here, as a pull does where that host pushed
+    /// first.
+    pub fn sees_before(&mut self, before: &str, event: &(String, Value)) {
+        let at = self.seen.iter().position(|(_, name, _)| name == before);
+        let at = at.unwrap_or(self.seen.len());
+        self.seen.insert(at, (0, event.0.clone(), event.1.clone()));
+        for (seq, (held, _, _)) in (1..).zip(self.seen.iter_mut()) {
+            *held = seq;
+        }
+    }
+
     /// Takes in another host's event, as a pull does.
     pub fn sees(&mut self, event: &(String, Value)) {
         let seq = self.seen.len() as u64 + 1;

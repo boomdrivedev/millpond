@@ -254,6 +254,7 @@ impl Held<'_> {
             let Some(event) = event else {
                 return Ok(answer);
             };
+            write::lands(&event, || self.acts())?;
             let events = write::inputs(&[event])?;
             let committed = self.stores.block_on(led.commit(events, Some(head.last)))?;
             if committed == Committed::Written {

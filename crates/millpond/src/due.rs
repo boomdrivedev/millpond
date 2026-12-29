@@ -129,7 +129,7 @@ pub fn look(
             .map(|offer| Due::Offer(offer.key.clone())),
     );
     due.extend(
-        tick::open_sends(&read.inbox)
+        tick::open_sends(read)
             .into_iter()
             .map(|open| Due::Landing(open.item)),
     );

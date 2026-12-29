@@ -11,16 +11,16 @@ and the one act by which a person starts what waits
 ### Requirement: A repository takes a set number of updates in a day
 
 An update is an item that a rule sends to a place in a repository and that
-holds a signal of a capture whose source is `release`. The tick SHALL send no
-update of a repository that has had as many starts that day as the settings'
-`updates_a_day` says. It SHALL hold no other item, and no update of another
-repository, for that. It SHALL take closed items in the order that they closed,
-and those of one time by name.
+holds a signal of a capture whose source is `release`. The tick SHALL send
+no update of a repository that has had as many starts that day as the
+settings' `updates_a_day` says. It SHALL hold no other item, and no update
+of another repository, for that. It SHALL take closed items in the order
+that they closed, and those of one time by name.
 
 #### Scenario: The fifty-first in a day
 
 - **WHEN** 50 updates of `~/Code/web` were sent on 2026-12-19, and a tick closes one more update of `~/Code/web` and one of `~/Code/api`
-- **THEN** the tick sends the update of `~/Code/api`, asks flume nothing for the other, and records no send of it
+- **THEN** the tick sends the update of `~/Code/api`, asks flume for no launch of the other, and records no send of it
 
 #### Scenario: One tick that passes the number
 
@@ -31,6 +31,17 @@ and those of one time by name.
 
 - **WHEN** the settings give `updates_a_day = 0`, and a rule's item that holds only a member's words closes
 - **THEN** the tick sends it
+
+### Requirement: An item for several repositories is an update of each
+
+An item that a rule sends to several repositories SHALL be one update of
+each. Each SHALL be judged, counted and taken in its own repository, and one
+that waits SHALL hold up no other.
+
+#### Scenario: One version in three repositories
+
+- **WHEN** `lodash` 4.17.21 is offered to `acme/web`, `acme/api` and `acme/docs`, a rule with no repository closes its item, and `acme/web` has had its number of the day
+- **THEN** the tick starts the update in `acme/api` and `acme/docs`, each counted there, and the one of `acme/web` waits on a line of `acme/web`
 
 ### Requirement: The count is read from the store's events
 
@@ -58,23 +69,22 @@ made and whose send the store refuses SHALL count for the rest of its tick.
 #### Scenario: A stop between the launch and its send
 
 - **WHEN** `updates_a_day` is 1, a tick ends after flume launched the update `zod-bumps-20261219T100000Z` and before its send is recorded, and `astro-bumps-20261219T100100Z` of the same repository then closes
-- **THEN** the next tick asks flume for `zod-bumps-20261219T100000Z--1` again and records its send, and the other waits
+- **THEN** the next tick finds the place `zod-bumps-20261219T100000Z--1` in flume's list and records its send, launching nothing, and the other waits
 
 #### Scenario: A send that the store refuses
 
 - **WHEN** `updates_a_day` is 1, two updates of `~/Code/web` closed, and the store refuses the send of the first after flume launched it
-- **THEN** the tick asks flume nothing for the second
+- **THEN** the tick asks flume for no launch of the second
 
 ### Requirement: What waits is one line in the Inbox
 
-When the tick first holds an update of a repository with no open line, it SHALL
-take one capture of the source `millpond`, keyed
-`updates/waits/<time>/<item>`, whose own signal stays unmoved while the line is
-open. Later updates of the repository SHALL join that line and make no capture.
-The keeper's policy SHALL not read the capture, and `millpond signals` SHALL
-leave its signal out, so no sort is asked to move it. A line is open until an act
-takes it. The tick SHALL read a line and an act only from a capture of the
-source `millpond` that came by no run and no import.
+When the tick first holds an update of a repository with no open line, it
+SHALL take one capture of the source `millpond`, keyed
+`updates/waits/<time>/<item>`, whose own signal stays unmoved while the line
+is open. Later updates of the repository SHALL join that line and make no
+capture. The keeper's policy SHALL not read the capture. A line is open
+until an act takes it. The tick SHALL read a line and an act only from a
+capture of the source `millpond` that came by no run and no import.
 
 #### Scenario: Three that wait
 
@@ -95,6 +105,16 @@ source `millpond` that came by no run and no import.
 
 - **WHEN** `updates_a_day` is 0, an update of `~/Code/web` closed, and another host pushes a capture of the source `feed` keyed as an act and naming that update
 - **THEN** the tick holds the update
+
+### Requirement: Each repository's line has a key of its own
+
+Where another repository's line of the same item and second holds a line's
+key, the line SHALL be keyed `updates/waits/<time>/<item>-2`, then `-3`.
+
+#### Scenario: One version that waits in two repositories
+
+- **WHEN** `updates_a_day` is 0, and one item is offered to `acme/web` and `acme/api`
+- **THEN** one tick opens a line of each, and an act that takes the line of `acme/web` starts the update there alone
 
 ### Requirement: The line says what waits and what a person can do
 
@@ -143,15 +163,12 @@ line is taken, the count of the day SHALL decide again.
 
 ### Requirement: One act takes all that waits of a repository
 
-`millpond updates --take <repository>` SHALL take one capture that names each
-update of the repository that waits then, and in the same event answer the
-line's signal and its own. Where a batch of curation's that comes to stand
-before the act moved the line's signal, the read SHALL pass over the act's
-move of it and lay the rest of the act
-(`no-event-in-a-stores-log-stops-the-stores-tables`). It SHALL work on any host that keeps the drive, and
-SHALL launch nothing itself: the next tick on the policy's host SHALL send each
-update named. Those sends SHALL count for nothing. An act SHALL free an update
-only while its rule sends to the act's repository.
+`millpond updates --take <repository>` SHALL take one capture that names
+each update of the repository that waits then, and in the same event answer
+the line's signal and its own. It SHALL work on any host that keeps the
+drive, and SHALL launch nothing itself: the next tick on the policy's host
+SHALL send each update named. Those sends SHALL count for nothing. An act
+SHALL free an update only while its rule sends to the act's repository.
 
 #### Scenario: Taken on another computer
 
@@ -162,11 +179,6 @@ only while its rule sends to the act's repository.
 
 - **WHEN** two hosts each take one line before either has the other's event
 - **THEN** the read passes over the later event, its key held, and each update is sent once
-
-#### Scenario: Taken while a sort moves the line
-
-- **WHEN** a batch of `deneb`'s drops the line's signal, and `vega`, which has not seen the batch, takes the line
-- **THEN** the inbox reads, the batch's move of the line's signal stands, the act answers its own signal, and each update that it names is sent
 
 #### Scenario: Nothing waits
 
@@ -187,6 +199,17 @@ only while its rule sends to the act's repository.
 
 - **WHEN** an act names an update, and its rule is removed before the next tick and later recorded again
 - **THEN** the update stays in the inbox with no send while the rule is gone, and the first tick after its return sends it, uncounted
+
+### Requirement: An act stands beside a sort that moved the line
+
+Where a batch of curation's that comes to stand before the act moved the
+line's signal, the read SHALL pass over the act's move of it and lay the
+rest of the act (`no-event-in-a-stores-log-stops-the-stores-tables`).
+
+#### Scenario: Taken while a sort moves the line
+
+- **WHEN** a batch of `deneb`'s drops the line's signal, and `vega`, which has not seen the batch, takes the line
+- **THEN** the inbox reads, the batch's move of the line's signal stands, the act answers its own signal, and each update that it names is sent
 
 ### Requirement: A version that answers an advisory does not wait
 

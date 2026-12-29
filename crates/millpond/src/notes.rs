@@ -125,8 +125,11 @@ struct SendFields {
     notes: Vec<Value>,
 }
 
-/// Boom's answer: the position asked after, the log's last entry Boom
-/// read, and each send after the position, the oldest first.
+/// Boom's answer: the position asked after, the log's last settled entry,
+/// and each send after the position up to it, the oldest first. The head can
+/// lie before the position, where this host's copy of Boom waits for the
+/// cloud. millpond's position is the entry of a send it read and never the
+/// head, so no head moves it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sends {
     pub after: i64,
@@ -768,6 +771,82 @@ window = "*/10 * * * *"
         let before = send_of(41, vec![note("0b1c2d3e4f5a", "capture-plan", None)]);
         assert_eq!(take_into(&scratch, &before).unwrap(), None);
         assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+    }
+
+    /// Boom's head lies before the saved position once: the position stays,
+    /// the next tick asks after it, and the send that then comes is read
+    /// once, its note that an earlier send gave not taken again (note-intake,
+    /// "A head before the position").
+    #[test]
+    fn a_head_before_the_position_leaves_it() {
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
+        let read = note("3f0c2a9b71de", "capture-design", None);
+        take_into(&scratch, &send_of(42, vec![read.clone()]))
+            .unwrap()
+            .unwrap();
+        let new = note("0b1c2d3e4f5a", "capture-plan", None);
+
+        let dir = scratch.dir.path();
+        let (printed, args) = (dir.join("answer.json"), dir.join("args"));
+        let boom = script(
+            dir,
+            "boom",
+            &format!(
+                "printf '%s\\n' \"$*\" >> '{}'\ncat '{}'",
+                args.display(),
+                printed.display()
+            ),
+        );
+        let inbox = crate::host::Inbox {
+            drive: local(),
+            bank: dir.join("bank"),
+            state: dir.join("adapters"),
+        };
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        let tick = |head: i64, sends: Value| {
+            let answer =
+                json!({"format": "boom-sends/1", "after": 42, "head": head, "sends": sends});
+            fs::write(&printed, answer.to_string()).unwrap();
+            let mut errors = Vec::new();
+            let read = read_sends(&taker, Some(&boom), &mut errors).unwrap();
+            assert!(errors.is_empty(), "{errors:?}");
+            read
+        };
+
+        assert_eq!(tick(41, json!([])), json!({"read": [], "position": 42}));
+        assert_eq!(scratch.events(), ["v1.CaptureTaken", "v1.SendRead"]);
+
+        let next = json!([{"entry": 43, "person": "chuck", "at": 1765281600,
+            "notes": [read.whole, new.whole]}]);
+        assert_eq!(
+            tick(43, next),
+            json!({
+                "read": [{
+                    "entry": 43,
+                    "keys": ["note/capture-plan/0b1c2d3e4f5a"],
+                    "left": [],
+                }],
+                "position": 43,
+            })
+        );
+        assert_eq!(
+            scratch.events(),
+            [
+                "v1.CaptureTaken",
+                "v1.SendRead",
+                "v1.CaptureTaken",
+                "v1.SendRead"
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(&args).unwrap(),
+            "--drive local sends --after 42 --json\n".repeat(2)
+        );
     }
 
     #[test]

@@ -16,8 +16,9 @@ position in the same commit
 Each tick, on any host, SHALL ask `boom --drive <drive> sends --after
 <position> --json`, `boom` the program `MILLPOND_BOOM` names, else the
 one on `PATH`, the drive the tick's and the position millpond's for it,
-0 where it has none. It SHALL hold no store while boom answers
-(`a-reader-keeps-its-own-position`; 104).
+0 where it has none. The position SHALL be the greatest entry of a send
+read, and no `head` of boom's answer SHALL move it. The tick SHALL hold no
+store while boom answers (`a-reader-keeps-its-own-position`; 104).
 
 #### Scenario: A first tick asks from the start
 
@@ -28,6 +29,11 @@ one on `PATH`, the drive the tick's and the position millpond's for it,
 
 - **WHEN** the drive's store holds a `SendRead` of the entry 41, and a tick runs
 - **THEN** the fake boom is asked `sends --after 41`
+
+#### Scenario: A head before the position
+
+- **WHEN** the position is 42, boom answers the `head` 41 and no send, and at the next tick the `head` 43 and the send of the entry 43
+- **THEN** the first tick writes nothing and gives the position 42, both ticks ask `sends --after 42`, and the send of the entry 43 is read once, a note of it that the inbox holds not taken again
 
 ### Requirement: A note no elaboration made is taken as a capture
 

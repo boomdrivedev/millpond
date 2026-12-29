@@ -115,6 +115,12 @@ and lists the host's drives, each by its name and its id:
 millpond: this host keeps no drive `wrok`: it has no store here, and no host.toml of the host lists it. The host's drives: work (d1), d2
 ```
 
+millpond reads only the newest form of a batch. Where a store holds one from
+an earlier millpond, whose elaborations have no `subject`, each command
+refuses the store and says what to do. To start over with an empty inbox, move
+the store's folder to another place and keep it there as your copy. Where the
+cloud keeps the drive, make a new drive.
+
 A read makes no store. A listed drive with no store on the host reads as
 empty, and its status says that the host keeps no store of it yet. The
 first write to a drive makes its store.
@@ -404,6 +410,7 @@ there, and may be empty:
   ],
   "elaborations": [
     {
+      "subject": "What the shop's one page holds",
       "kind": "ruling",
       "intents": ["the-shop-has-one-page"],
       "why": "The words state the rule whole.",
@@ -415,6 +422,9 @@ there, and may be empty:
 
 `others` holds each signal that leads to no work, with its `move`, which
 is `drop`, `answered` or `challenge`, its `claim` and its `why`. The
+`subject` of an elaboration says what this piece of work is about, so that a
+person can tell one from another. It may read the same as its intent's. The
+`subject` of an intent or an elaboration is one line of 1 to 80 characters. The
 `why` of a chore or an elaboration says in one sentence why it is one, as
 its card shows it. Its `questions` are the ones that only a member can
 answer, three at the most, and none where nothing is missing. The `brief`
@@ -434,6 +444,7 @@ each as `<name>@<version>`. This one asks which of two notes holds:
 
 ```json
 {
+  "subject": "Whether the page shows the price",
   "kind": "ruling",
   "intents": ["the-page-shows-the-price"],
   "why": "Two notes ask for opposite things.",

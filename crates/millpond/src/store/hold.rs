@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_resident::check::Spoken;
-use weir_resident::store::{DriveId, OpenError, OpenStore};
+use weir_resident::store::{DriveId, OpenError, OpenStore, STORES};
 use weir_resident::sync::Attached;
 use weir_resident::tasks::Tasks;
 
@@ -82,7 +82,7 @@ async fn hold_named(
                 tokio::time::sleep(AGAIN).await;
             }
             Err(OpenError::Held(_)) => return Err(still_held(drive)),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(open::told(error.to_string(), &open::folder(state, drive))),
         }
     }
 }
@@ -150,7 +150,10 @@ impl Stores {
                     tokio::time::sleep(AGAIN).await;
                 }
                 Err(OpenError::Held(_)) => return Err(still_held(drive)),
-                Err(error) => return Err(error.to_string()),
+                Err(error) => {
+                    let folder = open::folder(&self.state, drive);
+                    return Err(open::told(error.to_string(), &folder));
+                }
             }
         }
     }
@@ -317,8 +320,14 @@ impl Held<'_> {
                 .stores
                 .block_on(store.caught_up(within))
                 .map(|_| ())
-                .map_err(|behind| behind.to_string()),
-            By::Host(led) => self.stores.block_on(led.caught_up(within)),
+                .map_err(|behind| open::told(behind.to_string(), store.folder())),
+            By::Host(led) => self
+                .stores
+                .block_on(led.caught_up(within))
+                .map_err(|behind| {
+                    let stores = self.stores.state.join(STORES);
+                    open::told(behind, &stores.join(led.id()))
+                }),
         }
     }
 
@@ -358,12 +367,127 @@ impl Drop for Held<'_> {
 
 #[cfg(test)]
 mod tests {
+    use livestore_schema::Schema;
+    use serde::{Deserialize, Serialize};
     use weir_capture::Key;
+    use weir_instance::{Checker, Refused, Version};
     use weir_resident::kit::{self, Setup};
+    use weir_resident::store::{Build, Opening};
 
     use super::*;
     use crate::store::drive::local;
     use crate::store::fixture;
+
+    /// A batch as an earlier millpond wrote it, by its elaborations alone.
+    #[derive(livestore_schema::Event, Deserialize, Serialize, Clone, Debug)]
+    #[event(name = "v7.BatchPassed")]
+    struct OlderBatch {
+        elaborations: Vec<OlderElaboration>,
+    }
+
+    /// An elaboration with no subject.
+    #[derive(Deserialize, Serialize, Clone, Debug)]
+    struct OlderElaboration {
+        intents: Vec<String>,
+        kind: String,
+        questions: Vec<String>,
+        why: String,
+    }
+
+    impl livestore_schema::SchemaType for OlderElaboration {
+        fn schema() -> livestore_schema::ValueSchema {
+            <String as livestore_schema::SchemaType>::schema()
+        }
+    }
+
+    fn takes_any(name: &str) -> Result<Checker, Refused> {
+        let files = &[("BatchPassed", r#"{"type": "object"}"#)];
+        let version = Version {
+            number: 7,
+            shared: None,
+            files,
+        };
+        weir_instance::checker(&[version], name)
+    }
+
+    /// Writes the store of `drive` that an earlier millpond leaves in `state`,
+    /// with one batch whose elaboration has no subject.
+    async fn left_by_an_earlier_millpond(state: &Path, drive: &DriveId, tasks: &Tasks) {
+        let opening = Opening::new(
+            &open::folders(state),
+            open::STORE,
+            drive.as_str(),
+            Schema::builder().materialize::<OlderBatch, _>(|_, _| Ok(Vec::new())),
+            Spoken {
+                names: &["v7.BatchPassed"],
+                checker: takes_any,
+                makers: &[],
+            },
+            Build::new("0123456789ab", "an earlier build"),
+        );
+        let store =
+            weir_resident::store::open(opening, tasks.tracker(), tasks.token().child_token())
+                .await
+                .unwrap();
+        let batch = OlderBatch {
+            elaborations: vec![OlderElaboration {
+                intents: vec!["the-shop-has-one-page".into()],
+                kind: "ruling".into(),
+                questions: Vec::new(),
+                why: "The words state the rule whole.".into(),
+            }],
+        };
+        store.commit(vec![batch.into()]).await.unwrap();
+        store.shut().await.unwrap();
+    }
+
+    /// A store with a batch of an earlier millpond is refused in one sentence
+    /// that says what to do, keeps its log, and starts over empty once its
+    /// folder is moved (drive-store, "A store that an earlier millpond left").
+    #[test]
+    fn a_store_with_a_batch_of_no_subject_says_how_to_start_over() {
+        kit::run(Setup::default(), |kit| async move {
+            let (state, drive) = (kit.state(), local());
+            left_by_an_earlier_millpond(state, &drive, kit.tasks()).await;
+            let folder = open::folder(state, &drive);
+            let (tasks, stop) = (kit.tasks().tracker(), kit.tasks().token());
+            let opened = || hold(state, &drive, None, open::spoken(), tasks, stop);
+
+            for _ in 0..2 {
+                let Err(why) = opened().await else {
+                    panic!("a store with an older batch opened");
+                };
+                assert_eq!(
+                    why,
+                    format!(
+                        "the store at {0} holds a batch from an earlier millpond, whose \
+                         elaborations have no subject, and this millpond does not read it: to \
+                         start over with an empty inbox, move that folder to another place and \
+                         keep it there as your copy, or, where the cloud keeps the drive, make a \
+                         new drive",
+                        folder.display()
+                    )
+                );
+            }
+
+            std::fs::rename(&folder, state.join("kept")).unwrap();
+            let store = opened().await.unwrap();
+            assert!(open::acts(&store).unwrap().is_empty());
+        });
+    }
+
+    /// A store that fails for another reason keeps that reason's words.
+    #[test]
+    fn a_store_that_fails_otherwise_is_told_as_it_was() {
+        let folder = Path::new("/state/stores/millpond_local");
+        for why in [
+            "invalid args for v7.BatchPassed: missing field `why`",
+            "invalid args for v5.CaptureTaken: missing field `subject`",
+            "another leader holds the store",
+        ] {
+            assert_eq!(open::told(why.into(), folder), why);
+        }
+    }
 
     #[test]
     fn a_second_opening_waits_and_opens_once_the_first_shuts() {

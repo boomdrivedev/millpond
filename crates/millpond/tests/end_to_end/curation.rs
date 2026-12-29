@@ -138,7 +138,8 @@ fn page(signal: &str) -> Value {
             "brief": quote("The shop has one page with its name and one line.", signal),
         }],
         "elaborations": [{
-            "kind": "ruling", "intents": [PAGE], "why": "The words state the rule whole.",
+            "subject": "What the shop's page holds", "kind": "ruling", "intents": [PAGE],
+            "why": "The words state the rule whole.",
             "questions": [],
         }],
     })
@@ -297,6 +298,7 @@ fn curate_writes_the_questions_that_only_a_member_can_answer() {
             "brief": quote("Visitors can reach the shop by email at", &palette(FIRST)),
         }],
         "elaborations": [{
+            "subject": "The address that visitors write to",
             "kind": "ruling",
             "intents": [intent],
             "why": "The address is missing, and only you know it.",
@@ -467,6 +469,15 @@ fn curate_refuses_a_wrong_file_whole() {
     let said = refused(&world, &unasked);
     assert!(
         said.contains("`elaborations[0]`") && said.contains("`questions`"),
+        "{said}"
+    );
+
+    let mut unnamed = page(&palette(FIRST));
+    let elaboration = unnamed["elaborations"][0].as_object_mut().unwrap();
+    elaboration.remove("subject");
+    let said = refused(&world, &unnamed);
+    assert!(
+        said.contains("`elaborations[0]`: it holds no `subject`: write in one line"),
         "{said}"
     );
 

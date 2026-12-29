@@ -1196,6 +1196,21 @@ mod tests {
         assert!(read.passed_over.is_empty(), "{:?}", read.passed_over);
     }
 
+    /// An intent that stands with a subject longer than a file may write
+    /// stays readable, whole (curation, "A longer subject that stands").
+    #[test]
+    fn a_new_intent_that_stands_with_a_longer_subject_is_read_whole() {
+        let (mut altair, _, takes) = two_hosts();
+        let intent = "the-shop-has-one-page";
+        let first = signal(PALETTE);
+        let mut long = pass("2027-01-04-a", &[(&first, intent)], &[], &[intent]);
+        long.intents[0].subject = "s".repeat(120);
+        let batch = altair.pass(long, "2027-01-04T09:00:00Z");
+        let read = read_of(&takes, &[&batch]);
+        assert_eq!(standing(&read), ["2027-01-04-a"]);
+        assert_eq!(read.batches[0].passed.intents[0].subject.len(), 120);
+    }
+
     /// drive-store, "Two batches that move one signal".
     #[test]
     fn a_passed_batch_of_a_moved_signal_is_passed_over_whole() {

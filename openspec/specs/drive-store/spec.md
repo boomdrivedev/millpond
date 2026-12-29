@@ -170,6 +170,25 @@ list each event passed over with its event, what it names and why (4,
 - **WHEN** the store holds a `v7.BatchPassed` from `altair` that moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`, then one of another name from `vega` that moves the same signal and a second one
 - **THEN** the inbox holds `altair`'s batch alone, the second signal is unmoved, and status lists `vega`'s event as passed over, naming its batch and the signal that has a standing move
 
+### Requirement: A store with a batch of an older form starts over
+
+millpond SHALL read a `v7.BatchPassed` in its newest form alone. Where a
+store holds one whose elaboration has no `subject`, each command that opens
+the store SHALL refuse, saying in one sentence that the person moves the
+store's folder to another place, which keeps it as a copy, or, where the
+cloud keeps the drive, makes a new drive. millpond SHALL move and empty no
+store by itself.
+
+#### Scenario: A store that an earlier millpond left
+
+- **WHEN** the store of `local` holds a batch whose elaboration has no `subject`, and `millpond status` is asked
+- **THEN** it exits 1 naming the store's folder and what to do, and the folder stays as it was
+
+#### Scenario: The folder moved
+
+- **WHEN** the person then moves that folder to another place, and lands a capture
+- **THEN** the store holds that capture alone
+
 ### Requirement: A write through the program stands on the inbox it was formed on
 
 A commit that a command asks of `millpond host` SHALL name the last event

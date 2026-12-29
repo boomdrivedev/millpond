@@ -94,6 +94,7 @@ fn batch(batch: &str, joins: &[(&str, &str)], chores: &[&str]) -> Pass {
                 intents: vec![v7::Intent(name.to_string())],
                 kind: v7::ElaborationKind("ruling".into()),
                 questions: Vec::new(),
+                subject: format!("What {name} asks for"),
                 why: "The words state the rule whole.".into(),
             })
             .collect(),

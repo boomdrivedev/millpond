@@ -276,8 +276,9 @@ that name.
 
 `millpond curate` SHALL refuse an entry of `intents` whose name another
 entry, Boom in any state, or a batch that stands already holds; that no
-join names; whose subject is more than one line; or that stands in no
-elaboration or in more than one.
+join names; whose subject is not one line of 1 to 80 characters; or that
+stands in no elaboration or in more than one. A read SHALL hold no intent to
+that length, so an intent that stands with a longer subject stays readable.
 
 #### Scenario: A name that Boom holds
 
@@ -289,10 +290,49 @@ elaboration or in more than one.
 - **WHEN** a batch that stands holds the new intent `the-shop-has-one-page`, no tick has proposed it, and a second file's `intents` holds that name
 - **THEN** it is refused, naming the intent and that batch
 
+#### Scenario: An intent's subject of 81 characters
+
+- **WHEN** a file's new intent has a subject of 81 characters
+- **THEN** the file is refused, naming `intents[0]`, `subject` and 80 characters
+
+#### Scenario: A longer subject that stands
+
+- **WHEN** a batch that stands holds a new intent whose subject has 120 characters
+- **THEN** `millpond status` reads the store, and the next tick proposes that intent with its whole subject
+
 #### Scenario: A new intent in no elaboration
 
 - **WHEN** a file's new intent stands in no entry of `elaborations`
 - **THEN** it is refused, naming that intent
+
+### Requirement: Each elaboration says what it is about
+
+Each entry of `elaborations` SHALL hold `subject`, what this piece of work
+is about, in one line of 1 to 80 characters with no line break. `millpond
+curate` SHALL refuse an entry that holds no `subject`, saying what to write,
+and one whose subject is empty, longer or of more than one line, naming the
+entry and `subject`. The subject MAY read the same as its intent's. The batch
+SHALL hold each `subject` as the file gives it.
+
+#### Scenario: An elaboration with no subject
+
+- **WHEN** an entry of `elaborations` holds no `subject`
+- **THEN** the file is refused, naming that entry, and says to write in one line, of 1 to 80 characters, what this piece of work is about, and the store holds no new event
+
+#### Scenario: A subject of 80 characters and one of 81
+
+- **WHEN** a file's elaboration has a subject of 80 characters, and a second file's one of 81
+- **THEN** the first is taken, and the second is refused, naming that elaboration, `subject` and 80 characters
+
+#### Scenario: A subject of two lines
+
+- **WHEN** an elaboration's subject holds a line break, at its end or within it
+- **THEN** the file is refused, naming that elaboration and that its `subject` is more than one line
+
+#### Scenario: A subject that reads as its intent's
+
+- **WHEN** a file's elaboration and the new intent that it covers have the same subject
+- **THEN** the batch stands, and holds the subject of each
 
 ### Requirement: An elaboration covers intents that the batch makes or adds to
 

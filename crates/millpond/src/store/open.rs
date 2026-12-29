@@ -732,12 +732,35 @@ impl Stores {
     }
 }
 
+/// `why` the store in `folder` does not read, and where that is a batch that
+/// an earlier millpond wrote, whose elaborations have no subject, what the
+/// person does, in one sentence. Its log is never read in the older form
+/// (until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format),
+/// and millpond moves no store by itself, since what it held is then in the
+/// copy alone. LiveStore gives the failure as text alone, by the event's name
+/// and the field.
+pub(crate) fn told(why: String, folder: &Path) -> String {
+    let name = <v7::BatchPassed as livestore_schema::Event>::NAME;
+    let older = format!("invalid args for {name}: missing field `subject`");
+    if !why.contains(&older) {
+        return why;
+    }
+    format!(
+        "the store at {} holds a batch from an earlier millpond, whose elaborations have no \
+         subject, and this millpond does not read it: to start over with an empty inbox, move \
+         that folder to another place and keep it there as your copy, or, where the cloud keeps \
+         the drive, make a new drive",
+        folder.display()
+    )
+}
+
 /// Each row that `sql` reads of the store's tables now, or why they do not
 /// read, naming the store.
 fn rows(store: &OpenStore, sql: &str) -> Result<Vec<Map<String, Value>>, String> {
-    let tables = store
-        .tables()
-        .ok_or_else(|| format!("the store {} is shut", store.id()))?;
+    let tables = store.tables().ok_or_else(|| match store.closed() {
+        Some(closed) => told(closed.to_string(), store.folder()),
+        None => format!("the store {} is shut", store.id()),
+    })?;
     tables
         .rows(sql, &[])
         .map_err(|error| format!("the store {} could not be read: {error}", store.id()))

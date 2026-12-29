@@ -102,6 +102,7 @@ pub const WRITTEN: &[(&str, &str)] = &[
     (v7::BatchPassed::NAME, "/others/*/why"),
     (v7::BatchPassed::NAME, "/intents/*/subject"),
     (v7::BatchPassed::NAME, "/intents/*/brief"),
+    (v7::BatchPassed::NAME, "/elaborations/*/subject"),
     (v7::BatchPassed::NAME, "/elaborations/*/why"),
     (v7::BatchPassed::NAME, "/elaborations/*/questions/*/text"),
     (

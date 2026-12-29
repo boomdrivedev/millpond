@@ -125,6 +125,7 @@ pub fn pass(batch: &str, joins: &[(&str, &str)], chores: &[&str], new: &[&str]) 
             .collect(),
         kind: v7::ElaborationKind("ruling".into()),
         questions: Vec::new(),
+        subject: "What the shop's page holds".into(),
         why: "The words state the rule whole.".into(),
     });
     Pass {

@@ -37,7 +37,14 @@ setup = "proto"
 # the tests, #check-fast, run by hand.
 # site:archive too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
-require = ["#check-static", "#check-openspec", "site:archive"]
+require = [
+  "#check-static",
+  "#check-openspec",
+  # Off since 28 December 2026: GitHub's jobs can't fetch moon's plugins at their
+  # old address. They come back, all together, once a Sluice that gives the new
+  # address runs in those jobs.
+  # "site:archive",
+]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -58,7 +65,10 @@ require = [
   "#check-static",
   "#check-openspec",
   "millpond:schema-stable",
-  "site:archive",
+  # Off since 28 December 2026: GitHub's jobs can't fetch moon's plugins at their
+  # old address. They come back, all together, once a Sluice that gives the new
+  # address runs in those jobs.
+  # "site:archive",
 ]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]

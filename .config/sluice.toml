@@ -60,10 +60,7 @@ require = [
   # Off while no account outside our own holds data: until then main may pin a
   # set that is still beta. It comes back with the first such account.
   # "millpond:schema-stable",
-  # Off since 28 December 2026: GitHub's jobs can't fetch moon's plugins at their
-  # old address. They come back, all together, once a Sluice that gives the new
-  # address runs in those jobs.
-  # "site:archive",
+  "site:archive",
 ]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]

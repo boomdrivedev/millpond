@@ -6,16 +6,19 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use jiff::Timestamp;
 use serde_json::{json, Value};
 use weir_capture::CameIn;
 
 use millpond::host::{HostConfig, Inbox};
+use millpond::resident;
 use millpond::run;
+use millpond::state;
 use millpond::store::drive::{command_drive, read_drive};
 use millpond::store::kept::Kept;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
-use millpond::{clock, items, settings, status, tick};
+use millpond::{boom, clock, curation, cut, items, settings, status, tick};
 
 const VERSION: &str = concat!(
     "revision ",
@@ -67,12 +70,18 @@ enum Command {
         which: Which,
     },
     /// One pass over the inbox on this host: due adapters, offers that
-    /// wait, landings, and on the policy's host each due rule's item closed
-    /// and sent
+    /// wait, landings, and on the policy's host, the one that the settings
+    /// name, else the one that sorted last, each due rule's item closed and
+    /// sent and each new intent of a passed batch proposed in Boom
     Tick {
         #[command(flatten)]
         which: Which,
     },
+    /// Keep millpond running on this computer, in the foreground: hold the
+    /// inbox of each drive that its host.toml files list, look at each as
+    /// something comes and at least once a minute, and start a tick where
+    /// something is due
+    Host,
     /// Each adapter's status on this host, the policy's, and the count and
     /// age of unmoved signals by source
     Status {
@@ -87,6 +96,44 @@ enum Command {
     Items {
         #[command(flatten)]
         which: Which,
+        /// Print JSON (the only form)
+        #[arg(long)]
+        json: bool,
+    },
+    /// Each signal with no standing move, the oldest first, with its words
+    Signals {
+        /// The drive, else MILLPOND_DRIVE, else `local`
+        #[arg(long)]
+        drive: Option<String>,
+        /// The signals with no standing move (the only list)
+        #[arg(long)]
+        unmoved: bool,
+        /// Read them for a sort: first take the words that wait, for 60
+        /// seconds at the most, and name each that could not be taken.
+        /// Without it nothing is taken and nothing is waited for
+        #[arg(long)]
+        take: bool,
+        /// When the sort was asked for, as an RFC 3339 time: what was
+        /// captured after it is named for the next sort
+        #[arg(long, requires = "take", value_name = "TIME")]
+        pressed_at: Option<Timestamp>,
+        /// Print JSON alone. Without it, standard error also says in words
+        /// what is not in the list and why
+        #[arg(long)]
+        json: bool,
+    },
+    /// Take a curation run's file of moves: refuse it whole naming each
+    /// wrong entry, or write its moves as one batch, which stands, and
+    /// propose its new intents in Boom where this host is the one that may
+    Curate {
+        /// The run's file, one JSON object of its six lists
+        file: PathBuf,
+        /// The drive, else MILLPOND_DRIVE, else `local`
+        #[arg(long)]
+        drive: Option<String>,
+        /// The curation run that writes the batch, by its place's id
+        #[arg(long)]
+        run: String,
         /// Print JSON (the only form)
         #[arg(long)]
         json: bool,
@@ -109,6 +156,9 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if matches!(cli.command, Command::Host) {
+        return host();
+    }
     // The process's one runtime, its flavour chosen here
     // (the-runtime-flavour-is-chosen-in-main-and-tests-pause-tokios-clock):
     // the drive's store runs on its threads while main's thread blocks on
@@ -137,6 +187,24 @@ fn main() -> ExitCode {
             println!("{value}");
             ExitCode::SUCCESS
         }
+        Err(why) => {
+            eprintln!("millpond: {}", why.replace('\n', " "));
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Runs `millpond host` on a resident's runtime, until a signal ends it.
+fn host() -> ExitCode {
+    let runtime = match weir_resident::tasks::runtime(resident::BLOCKING) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("millpond: the runtime could not be built: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    match runtime.block_on(resident::host()) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("millpond: {}", why.replace('\n', " "));
             ExitCode::from(1)
@@ -220,19 +288,22 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                 machine: &machine,
                 limit: which.limit,
             };
-            let report = run::configured(&taker, &host, &adapter)?;
+            let settings = taker.settings_from_source()?;
+            let report = run::configured(&taker, &host, &settings, &adapter)?;
             Ok(serde_json::from_str(&report.to_json()).map_err(|e| e.to_string())?)
         }
         Command::Tick { which } => {
             let (inbox, host, machine) = reach(&which)?;
+            let _turn = state::turn(&inbox.state)?;
             let taker = Taker {
                 inbox: &inbox,
                 stores,
                 machine: &machine,
                 limit: which.limit,
             };
-            tick::tick(&taker, &host)
+            tick::tick(&taker, &host, boom::program().as_deref())
         }
+        Command::Host => Err("millpond host prints no answer".into()),
         Command::Status { which, .. } => {
             let (inbox, kept, machine) = reach_read(stores, which.drive.as_deref())?;
             if kept.stored {
@@ -269,6 +340,42 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
         Command::Items { which, .. } => {
             let (_, kept, _) = reach_read(stores, which.drive.as_deref())?;
             items::items(stores, &kept)
+        }
+        Command::Signals {
+            drive,
+            unmoved,
+            take,
+            pressed_at,
+            json,
+        } => {
+            if !unmoved {
+                return Err("signals lists the unmoved signals alone: write `--unmoved`".into());
+            }
+            let (inbox, kept, machine) = reach_read(stores, drive.as_deref())?;
+            if !take {
+                return curation::signals(stores, &kept);
+            }
+            let taker = Taker {
+                inbox: &inbox,
+                stores,
+                machine: &machine,
+                limit: None,
+            };
+            let answer = cut::cut(&taker, &kept, pressed_at, cut::WITHIN)?;
+            if !json {
+                for said in cut::said(&answer) {
+                    eprintln!("millpond: {}", said.replace('\n', " "));
+                }
+            }
+            Ok(answer)
+        }
+        Command::Curate {
+            file, drive, run, ..
+        } => {
+            let (_, kept, machine) = reach_read(stores, drive.as_deref())?;
+            let text = std::fs::read_to_string(&file)
+                .map_err(|error| format!("{}: {error}", file.display()))?;
+            curation::curate(stores, &kept, &machine, &text, &run)
         }
     }
 }

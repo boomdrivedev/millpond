@@ -11,13 +11,14 @@ and writes the place's landing once, read from sluice's record (A.9;
 
 ### Requirement: Only the policy's host closes and sends
 
-Only a tick on the host `[policy] host` names SHALL close or send a rule's
-items; a tick on any other host SHALL run its adapters and read landings
-alone (3, 130).
+Only a tick on the policy's host SHALL close or send a rule's items: the
+host that `[policy] host` names, else the one that ran the newest curation
+(curation, "One host carries out the policy"). A tick on any other host
+SHALL run its adapters and read landings alone (3, 130).
 
 #### Scenario: A tick on another host
 
-- **WHEN** a tick runs on a host the policy does not name
+- **WHEN** a tick runs on a host that is not the policy's
 - **THEN** it closes and sends nothing
 
 ### Requirement: A rule's item closes at its window with its brief

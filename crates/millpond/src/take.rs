@@ -21,6 +21,7 @@ use crate::host::Inbox;
 use crate::settings::Settings;
 use crate::store::hold::Held;
 use crate::store::open::Stores;
+use crate::store::read::Read;
 use crate::store::write::{Act, Formed, Join, Wait};
 
 /// The inbox take writes through: each capture one event of the drive's
@@ -46,7 +47,13 @@ impl TakeInbox for StoreInbox<'_> {
                     return Ok((None, Wrote::Held));
                 }
                 let write = write_of(&head.inbox, taken)?;
-                Ok((Some(Formed { act, write }), Wrote::Taken))
+                Ok((
+                    Some(Formed {
+                        act: act.clone(),
+                        write,
+                    }),
+                    Wrote::Taken,
+                ))
             })
             .map_err(Refusal)
     }
@@ -95,6 +102,15 @@ pub fn act(taken: &Taken, adapter: Option<String>) -> Act {
     }
 }
 
+/// The settings that `read` holds.
+pub(crate) fn settings_of(read: &Read) -> Result<Settings, String> {
+    Settings::read(
+        read.settings
+            .as_ref()
+            .map(|recorded| recorded.text.as_str()),
+    )
+}
+
 /// What a take needs of its host.
 pub struct Taker<'a> {
     pub inbox: &'a Inbox,
@@ -107,12 +123,15 @@ pub struct Taker<'a> {
 impl Taker<'_> {
     /// The settings at the head of the drive's store.
     pub fn settings(&self) -> Result<Settings, String> {
-        let read = self.stores.read(&self.inbox.drive)?;
-        Settings::read(
-            read.settings
-                .as_ref()
-                .map(|recorded| recorded.text.as_str()),
-        )
+        settings_of(&self.stores.read(&self.inbox.drive)?)
+    }
+
+    /// The settings of the drive's store read from its source, as
+    /// [`Stores::read_from_source`] reads it, for a command that acts on
+    /// what others wrote: the host's copy then holds what the cloud held,
+    /// so the command's later reads of it find that too.
+    pub fn settings_from_source(&self) -> Result<Settings, String> {
+        settings_of(&self.stores.read_from_source(&self.inbox.drive)?)
     }
 
     /// Takes `lines` through the drive's store, held for the take alone,

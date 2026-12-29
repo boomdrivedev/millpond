@@ -11,13 +11,14 @@
 
 use std::time::Duration;
 
+use livestore_schema::EventInput;
 use tokio::time::Instant;
 use weir_resident::health::SyncHealth;
 use weir_resident::store::OpenStore;
-use weir_signals::{InboxAt, Place, Write};
+use weir_signals::{InboxAt, NewMove, NotTaken, Place, Refused, SignalId, Write};
 
 use super::read::{self, appends, Read};
-use crate::events::{v1, v2, v5, Event};
+use crate::events::{v1, v2, v5, v7, Event};
 
 /// How long a command waits for the host's copy to have no event waiting
 /// on the cloud before it shuts the store.
@@ -54,9 +55,123 @@ pub struct Record {
     pub text: String,
 }
 
+/// Who made each move of a curation run's batch, and its decision.
+const CURATION: &str = "curation";
+
+/// A curation run's batch, which stands once written: its name, the run and
+/// the run's six lists, with the names of the intents that Boom holds in
+/// progress, which no record holds.
+#[derive(Clone, Debug)]
+pub struct Pass {
+    pub batch: String,
+    pub run: String,
+    pub joins: Vec<v7::Move>,
+    pub attaches: Vec<v7::Move>,
+    pub chores: Vec<v7::Chore>,
+    pub others: Vec<v7::Other>,
+    pub intents: Vec<v7::NewIntent>,
+    pub elaborations: Vec<v7::Elaboration>,
+    pub in_progress: Vec<String>,
+}
+
+impl Pass {
+    /// The inbox `head` with the word that weir takes an attach onto an
+    /// intent by, since weir keeps no intent.
+    fn told(&self, head: &InboxAt) -> InboxAt {
+        head.clone()
+            .with_in_progress(self.in_progress.iter().cloned())
+    }
+
+    /// The batch's moves in weir's six words, made at `at`, in the order of
+    /// its lists: a chore is a `route` to its repository, its subject the
+    /// note, and a drop's why is its target and its note.
+    fn moves(&self, at: &str) -> Result<Vec<NewMove>, Refused> {
+        let mut moves = Vec::new();
+        let mut add =
+            |signal: &str, word: &str, target: &str, note: Option<&str>| -> Result<(), Refused> {
+                let id = SignalId::parse(signal).map_err(|why| {
+                    Refused(vec![NotTaken {
+                        what: signal.to_string(),
+                        field: Some("signal".into()),
+                        why,
+                    }])
+                })?;
+                moves.push(NewMove {
+                    signal: id,
+                    word: word.to_string(),
+                    target: target.to_string(),
+                    note: note.map(str::to_string),
+                    by: CURATION.into(),
+                    at: at.to_string(),
+                    replaces: None,
+                });
+                Ok(())
+            };
+        for join in &self.joins {
+            add(&join.signal, "join", &join.intent, None)?;
+        }
+        for attach in &self.attaches {
+            add(&attach.signal, "attach", &attach.intent, None)?;
+        }
+        for chore in &self.chores {
+            add(
+                &chore.signal,
+                "route",
+                &chore.repository,
+                Some(&chore.subject),
+            )?;
+        }
+        for other in &self.others {
+            let (word, claim) = match other.move_ {
+                v7::OtherMove::Drop => ("drop", None),
+                v7::OtherMove::Answered => ("answered", other.claim.as_deref()),
+                v7::OtherMove::Challenge => ("challenge", other.claim.as_deref()),
+            };
+            let target = match word {
+                "drop" => other.why.as_str(),
+                _ => claim.unwrap_or_default(),
+            };
+            add(&other.signal, word, target, Some(&other.why))?;
+        }
+        Ok(moves)
+    }
+
+    /// Each signal of the batch once, in the order of its lists, with the
+    /// rule of the inbox's settings that it matched: none for each.
+    fn rules(&self) -> Vec<v7::Matched> {
+        let joined = self.joins.iter().chain(&self.attaches);
+        joined
+            .map(|moved| moved.signal.as_str())
+            .chain(self.chores.iter().map(|chore| chore.signal.as_str()))
+            .chain(self.others.iter().map(|other| other.signal.as_str()))
+            .map(|signal| v7::Matched {
+                rule: None,
+                signal: v7::Signal(signal.to_string()),
+            })
+            .collect()
+    }
+
+    /// The batch formed at `head` as one write that holds its proposal, its
+    /// moves and its decision, made at `at`: weir forms the decision on the
+    /// inbox with the proposal, and its text of the batch's file begins
+    /// with the proposal's. weir refuses it by signal.
+    pub fn form(self, head: &InboxAt, at: &str) -> Result<Formed, Refused> {
+        let moves = self.moves(at)?;
+        let head = self.told(head);
+        let mut write = head.propose_batch(&self.batch, CURATION, at, &moves)?;
+        let proposed = head.check(&write)?;
+        let decided = proposed.decide_batch(&self.batch, true, CURATION, at)?;
+        write.files.extend(decided.files);
+        Ok(Formed {
+            act: Act::Pass(Box::new(self)),
+            write,
+        })
+    }
+}
+
 /// The act an event records, with what it names: each but its host, its
 /// time and its records.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum Act {
     /// A capture taken by a run of `adapter`, or by the intake, with its
     /// rule's join and the rule's wait the take handed, each where it has
@@ -84,6 +199,8 @@ pub enum Act {
         branch: String,
         revision: String,
     },
+    /// A curation run's batch, which stands once written.
+    Pass(Box<Pass>),
 }
 
 /// What a write formed at the head: its act and weir's write.
@@ -91,6 +208,17 @@ pub enum Act {
 pub struct Formed {
     pub act: Act,
     pub write: Write,
+}
+
+impl Formed {
+    /// weir's check of the write at `head`, with a batch's word of what is
+    /// in progress.
+    pub(crate) fn check(&self, head: &InboxAt) -> Result<InboxAt, Refused> {
+        match &self.act {
+            Act::Pass(pass) => pass.told(head).check(&self.write),
+            _ => head.check(&self.write),
+        }
+    }
 }
 
 /// The records of `write`, formed at `head`, each by its place: the
@@ -214,6 +342,26 @@ pub fn event(act: Act, host: &str, at: &str, records: Vec<Record>) -> Event {
                 send: v1::Send(send),
             })
         }
+        Act::Pass(pass) => Event::BatchPassed(v7::BatchPassed {
+            at: v7::At(at.to_string()),
+            rules: pass.rules(),
+            attaches: pass.attaches,
+            batch: v7::Batch(pass.batch),
+            chores: pass.chores,
+            elaborations: pass.elaborations,
+            host: v7::Host(host.to_string()),
+            intents: pass.intents,
+            joins: pass.joins,
+            others: pass.others,
+            records: v7::Records(
+                records
+                    .into_iter()
+                    .map(|Record { place, text }| v7::RecordsItem { place, text })
+                    .collect(),
+            ),
+            run: pass.run,
+            withdraws: Vec::new(),
+        }),
     }
 }
 
@@ -253,18 +401,22 @@ pub async fn commit(store: &OpenStore, event: Event) -> Result<(), String> {
 /// none: each must pass its check before any is committed, and the
 /// store's commit takes every one of them or none.
 pub async fn commit_all(store: &OpenStore, events: Vec<Event>) -> Result<(), String> {
-    let inputs = events
+    store
+        .commit(inputs(&events)?)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// `events` as a store takes them, each once it passes its check.
+pub fn inputs(events: &[Event]) -> Result<Vec<EventInput>, String> {
+    events
         .iter()
         .map(|event| {
             event
                 .input()
                 .map_err(|refused| format!("the event {} is refused: {refused}", event.name()))
         })
-        .collect::<Result<Vec<_>, String>>()?;
-    store
-        .commit(inputs)
-        .await
-        .map_err(|error| error.to_string())
+        .collect()
 }
 
 /// Writes `store`: `form` gives the write and its act from the inbox read
@@ -277,17 +429,33 @@ pub async fn write<T>(
     at: &str,
     form: impl FnOnce(&Read) -> Result<(Option<Formed>, T), String>,
 ) -> Result<T, String> {
-    let head = read::read(store)?;
-    let (formed, answer) = form(&head)?;
-    if let Some(Formed { act, write }) = formed {
-        head.inbox
-            .check(&write)
-            .map_err(|refused| refused.to_string())?;
-        let records = records(&head.inbox, &write)?;
-        commit(store, event(act, host, at, records)).await?;
+    let (written, answer) = formed(&read::read(store)?, host, at, form)?;
+    if let Some(written) = written {
+        commit(store, written).await?;
         settle(store).await;
     }
     Ok(answer)
+}
+
+/// The event of the write that `form` gives from the inbox read at `head`,
+/// checked there, made by `host` at `at`, or none for nothing to write, with
+/// the answer of `form`.
+pub fn formed<T>(
+    head: &Read,
+    host: &str,
+    at: &str,
+    form: impl FnOnce(&Read) -> Result<(Option<Formed>, T), String>,
+) -> Result<(Option<Event>, T), String> {
+    let (formed, answer) = form(head)?;
+    let Some(formed) = formed else {
+        return Ok((None, answer));
+    };
+    formed
+        .check(&head.inbox)
+        .map_err(|refused| refused.to_string())?;
+    let Formed { act, write } = formed;
+    let records = records(&head.inbox, &write)?;
+    Ok((Some(event(act, host, at, records)), answer))
 }
 
 /// Waits, where `store` has a backend, until no event of the host's copy
@@ -315,7 +483,7 @@ mod tests {
 
     use super::*;
     use crate::store::drive::local;
-    use crate::store::fixture::{self, ITEM, KEY};
+    use crate::store::fixture::{self, signal, ITEM, KEY, MCP, PALETTE};
     use crate::store::open::{self, acts, tests::attach, Accounts};
     use crate::store::write;
 
@@ -438,6 +606,115 @@ mod tests {
                 .collect();
             assert_eq!(over, [("v1.ItemSent", "the item holds a send")]);
         });
+    }
+
+    /// Two takes of a member's words, then a batch that joins the first
+    /// into a new intent and makes the second a chore: one event, whose
+    /// records are the intent's item, the batch's file whole, with its
+    /// proposal, its moves and its decision, and the moves it adds. A later
+    /// batch's records give only the move it adds
+    /// (a-batch-that-passes-its-gates-is-one-event-and-curation-hands-it-over-in-one-file).
+    #[test]
+    fn a_passed_batch_is_one_event_with_its_moves_and_its_decision() {
+        kit::run(Setup::default(), |kit| async move {
+            let store = opened(&kit).await;
+            let third = "palette/dlv-5c7e9a1b3d5f7092b4d6e8fa1c3e5072";
+            for (key, source) in [(PALETTE, "palette"), (MCP, "mcp"), (third, "palette")] {
+                let line = fixture::capture_line(key, source);
+                let taken = fixture::taken_of("altair", &line, None, "2027-01-04T08:59:00Z");
+                fixture::take(&store, "altair", &taken).await;
+            }
+            let (first, second, third) = (signal(PALETTE), signal(MCP), signal(third));
+            let intent = "the-shop-has-one-page";
+            let at = "2027-01-04T09:00:00Z";
+            let write = async |pass: Pass| {
+                write::write(&store, "altair", at, |head| {
+                    let formed = pass
+                        .form(&head.inbox, at)
+                        .map_err(|refused| refused.to_string())?;
+                    Ok((Some(formed), ()))
+                })
+                .await
+                .unwrap();
+            };
+            let joins = [(first.as_str(), intent)];
+            write(fixture::pass("2027-01-04-a", &joins, &[&second], &[intent])).await;
+
+            assert_eq!(acts(&store).unwrap().len(), 4);
+            let (name, records) = last_records(&store);
+            assert_eq!(name, "v7.BatchPassed");
+            let [(item, _), (batch, whole), (moves, added)] = records.as_slice() else {
+                panic!("three places: {records:?}");
+            };
+            assert_eq!(item, &format!("inbox/items/{intent}/item.rec"));
+            assert_eq!(batch, "inbox/moves/batches/2027-01-04-a.rec");
+            assert_eq!(moves, "inbox/moves/moves.rec");
+            for line in [
+                "proposed_by: curation\n",
+                &format!("signal: {first}\nmove: join\ntarget: {intent}\n"),
+                &format!(
+                    "signal: {second}\nmove: route\ntarget: acme/shop\n\
+                     note: Correct the street in the page's footer\nby: curation\n"
+                ),
+                "stands: yes\n",
+            ] {
+                assert!(whole.contains(line), "{line:?} in {whole}");
+            }
+            assert_eq!(added.matches("format: weir-move/1\n").count(), 2, "{added}");
+            let (_, _, args) = acts(&store).unwrap().pop().unwrap();
+            assert_eq!(args["host"], "altair");
+            assert_eq!(args["at"], at);
+            assert_eq!(args["withdraws"], serde_json::json!([]));
+            assert_eq!(
+                args["joins"],
+                serde_json::json!([{"signal": first, "intent": intent}])
+            );
+
+            write(fixture::pass("2027-01-04-b", &[], &[&third], &[])).await;
+            let (_, records) = last_records(&store);
+            let (_, added) = records.last().unwrap();
+            assert_eq!(added.matches("format: weir-move/1\n").count(), 1, "{added}");
+            assert!(added.contains(&third), "{added}");
+            let head = read::read(&store).unwrap();
+            assert!(head.inbox.unmoved().is_empty());
+            assert_eq!(
+                head.inbox.batch("2027-01-04-b").unwrap().stands(),
+                Some(true)
+            );
+        });
+    }
+
+    /// A batch with a signal in each of its four lists of moves gives each
+    /// once in `rules`, in the order of the lists, with no rule (curation,
+    /// "A signal in each list of moves").
+    #[test]
+    fn a_passed_batch_names_each_signal_once_with_no_rule() {
+        let intent = "the-shop-has-one-page";
+        let mut pass = fixture::pass("2027-01-04-a", &[("a#1", intent)], &["c#1"], &[intent]);
+        pass.attaches = vec![v7::Move {
+            intent: v7::Intent("the-shop-opens-at-nine".into()),
+            signal: "b#1".into(),
+        }];
+        pass.others = vec![v7::Other {
+            claim: None,
+            move_: v7::OtherMove::Drop,
+            signal: v7::Signal("d#1".into()),
+            why: "It asks nothing.".into(),
+        }];
+        let act = Act::Pass(Box::new(pass));
+        let event = write::event(act, "altair", "2027-01-04T09:00:00Z", Vec::new());
+        let Event::BatchPassed(passed) = event else {
+            panic!("not a passed batch: {}", event.name());
+        };
+        assert_eq!(
+            serde_json::to_value(&passed.rules).unwrap(),
+            serde_json::json!([
+                {"rule": null, "signal": "a#1"},
+                {"rule": null, "signal": "b#1"},
+                {"rule": null, "signal": "c#1"},
+                {"rule": null, "signal": "d#1"},
+            ])
+        );
     }
 
     #[test]

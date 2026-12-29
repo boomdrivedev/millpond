@@ -25,25 +25,28 @@ use livestore_schema::{
     Table,
 };
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use tokio::runtime::Handle;
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_attach::{
-    AttachmentError, CallLabels, HostDrives, HostKey, KeyError, KeyName, KeyStore, Runs, ACCOUNTS,
+    AttachmentError, CallLabels, HostDrives, HostFacts, HostKey, KeyError, KeyName, KeyStore, Runs,
+    ACCOUNTS,
 };
 use weir_resident::check::Spoken;
 use weir_resident::children::{Children, Halt};
+use weir_resident::hosts::OpeningFacts;
 use weir_resident::store::{Build, DriveId, Folders, OpenError, OpenStore, Opening, STORES};
 use weir_resident::sync::{Attached, AttachedTokens};
 use weir_resident::tasks::{StillRunning, Tasks};
 use weir_signals::Place;
 
 use super::drive::LOCAL;
+use super::hold::PULL_WAIT;
 use super::read::Offered;
-use super::{MAKERS, SPEAKS};
-use crate::events::{self, v1, v2, v3, v4, v5};
+use super::{IDENTIFIERS, MAKERS, SPEAKS, WRITTEN};
+use crate::events::{self, v1, v2, v3, v4, v5, v6, v7};
 use crate::host::xdg;
 
 /// The store's name: a drive's store is `millpond_<drive>`.
@@ -91,13 +94,13 @@ pub fn store_id(drive: &DriveId) -> String {
 /// millpond's store as the cloud speaks it, given beside its schema at each
 /// opening of every build of millpond, so weir checks each event of a
 /// commit as the cloud would check its push: the events [`SPEAKS`] names,
-/// the generated check, and [`MAKERS`]. weir refuses an event that
+/// the generated builder of their checkers, and [`MAKERS`]. weir refuses an event that
 /// [`SPEAKS`] does not name, naming the event, and commits nothing of its
 /// commit.
 pub fn spoken() -> Spoken {
     Spoken {
         names: SPEAKS,
-        check: events::check,
+        checker: events::checker,
         makers: MAKERS,
     }
 }
@@ -171,6 +174,10 @@ pub struct Accounts {
     keys: Arc<dyn KeyStore + Send + Sync>,
     /// The tasks that own each read of the host's key.
     reads: Tasks,
+    /// The source of each store's sync tokens in place of the host's own
+    /// ask of the cloud, where one of this crate's unit tests gives one.
+    #[cfg(test)]
+    tokens: Option<Arc<dyn weir_resident::sync::Tokens>>,
 }
 
 impl Accounts {
@@ -197,6 +204,20 @@ impl Accounts {
         }
     }
 
+    /// The accounts as [`Accounts::at`] gives them for a resident, which
+    /// owns its `children` already: each read of the host's key is one of
+    /// them and ends with them. One process owns its children once, since a
+    /// second owner would take the first's children for its own.
+    pub fn of_resident(configuration: &Path, state: &Path, children: Children) -> Accounts {
+        let keys = HostCredentials {
+            state: state.to_path_buf(),
+            tasks: Tasks::new(),
+            through: |children| Arc::new(children),
+            children: OnceCell::new_with(Some(children)),
+        };
+        Accounts::with_keys(configuration, Arc::new(keys))
+    }
+
     /// The accounts of the configuration folder `configuration`, whose
     /// host's key `keys` keeps: a test's own, which reaches no credential
     /// store of the host.
@@ -206,7 +227,18 @@ impl Accounts {
             folder: configuration.join(ACCOUNTS),
             keys,
             reads: Tasks::new(),
+            #[cfg(test)]
+            tokens: None,
         }
+    }
+
+    /// The same accounts, whose stores sync with the tokens that `tokens`
+    /// gives: a stand-in for the cloud takes them, and answers no ask for
+    /// one.
+    #[cfg(test)]
+    pub(crate) fn given(mut self, tokens: Arc<dyn weir_resident::sync::Tokens>) -> Accounts {
+        self.tokens = Some(tokens);
+        self
     }
 
     /// Stops each read of the host's key and waits until its process has
@@ -253,9 +285,11 @@ impl Accounts {
     /// (a-store-syncs-with-its-object-while-host-toml-names-its-drive).
     pub fn attached(&self, drive: &DriveId) -> Option<Attached> {
         let host_toml = self.naming(drive)?;
-        let labels = CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
-            .expect("the host's calls' labels are labels");
-        let tokens = AttachedTokens::new(&host_toml, self.keys.clone(), labels);
+        #[cfg(test)]
+        if let Some(tokens) = self.tokens.clone() {
+            return Some(Attached { host_toml, tokens });
+        }
+        let tokens = AttachedTokens::new(&host_toml, self.keys.clone(), labels());
         Some(Attached {
             host_toml,
             tokens: Arc::new(tokens),
@@ -497,6 +531,17 @@ pub fn schema() -> SchemaBuilder {
         .materialize::<v4::ItemHanded, _>(|e, c| act(&e, c))
         .materialize::<v5::CaptureOffered, _>(|e, c| offered(&e, c))
         .materialize::<v5::CaptureTaken, _>(|e, c| taken(&e, c))
+        .materialize::<v6::BatchAnswered, _>(|e, c| act(&e, c))
+        .materialize::<v6::BatchApplied, _>(|e, c| act(&e, c))
+        .materialize::<v6::BatchProposed, _>(|e, c| act(&e, c))
+        .materialize::<v6::BatchWritten, _>(|e, c| act(&e, c))
+        .materialize::<v6::CaptureTaken, _>(|e, c| act(&e, c))
+        .materialize::<v6::SendLanded, _>(|e, c| act(&e, c))
+        .materialize::<v6::TriggerReceived, _>(|e, c| act(&e, c))
+        .materialize::<v6::WindowClosed, _>(|e, c| act(&e, c))
+        .materialize::<v6::WindowHanded, _>(|e, c| act(&e, c))
+        .materialize::<v6::WindowSent, _>(|e, c| act(&e, c))
+        .materialize::<v7::BatchPassed, _>(|e, c| act(&e, c))
 }
 
 /// The build that fills each store's tables on this host: the revision
@@ -521,16 +566,56 @@ pub fn folders(state: &Path) -> Folders {
     }
 }
 
+/// The labels of each call that the host makes to the cloud.
+fn labels() -> CallLabels {
+    CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
+        .expect("the host's calls' labels are labels")
+}
+
+/// What `millpond host` tells the cloud of its computer at each connect of
+/// a store: its `name`. The other facts are of a host that takes work, and
+/// millpond offers none: no signer, no platform, and nothing free.
+fn named(name: &str) -> OpeningFacts {
+    OpeningFacts {
+        labels: labels(),
+        facts: HostFacts {
+            host: name.to_string(),
+            signer: None,
+            signer_key_fingerprint: None,
+            platforms: Vec::new(),
+            free_cpu_cores: 0.0,
+            free_memory_bytes: 0,
+            is_draining: false,
+            unpushable_repositories: Vec::new(),
+        },
+    }
+}
+
 /// Opens the drive's store, `stores/millpond_<drive>/` of `state`, through
 /// weir-resident on the current runtime, speaking `spoken` with
 /// [`schema`] and [`build`], attached through `attached` where a
-/// `host.toml` names the drive, and with no backend otherwise. Its end runs on `tasks`, when
+/// `host.toml` names the drive, and with no backend otherwise. The
+/// fields of [`WRITTEN`] may hold a path. Its end runs on `tasks`, when
 /// `stop` is cancelled or the store is shut.
 pub async fn open(
     state: &Path,
     drive: &DriveId,
     attached: Option<Attached>,
     spoken: Spoken,
+    tasks: &TaskTracker,
+    stop: CancellationToken,
+) -> Result<OpenStore, OpenError> {
+    open_named(state, drive, attached, spoken, None, tasks, stop).await
+}
+
+/// Opens the drive's store as [`open`] does, its sync telling the cloud
+/// that the host of `name` is connected, where one is given.
+pub async fn open_named(
+    state: &Path,
+    drive: &DriveId,
+    attached: Option<Attached>,
+    spoken: Spoken,
+    name: Option<&str>,
     tasks: &TaskTracker,
     stop: CancellationToken,
 ) -> Result<OpenStore, OpenError> {
@@ -542,7 +627,10 @@ pub async fn open(
         spoken,
         build(),
     );
+    opening.fields.identifiers = IDENTIFIERS;
+    opening.fields.written = WRITTEN;
     opening.attached = attached;
+    opening.facts = name.map(named);
     weir_resident::store::open(opening, tasks, stop).await
 }
 
@@ -558,6 +646,10 @@ pub struct Stores {
     /// millpond, and others only where one of this crate's unit tests
     /// gives them.
     spoken: Spoken,
+    /// How long a read from a store's source waits for its first pull:
+    /// [`PULL_WAIT`] in every build of millpond, and less only where one of
+    /// this crate's unit tests gives it.
+    pull_wait: Duration,
     runtime: Handle,
     tasks: TaskTracker,
     stop: CancellationToken,
@@ -579,6 +671,7 @@ impl Stores {
             state: state.to_path_buf(),
             accounts,
             spoken: spoken(),
+            pull_wait: PULL_WAIT,
             runtime,
             tasks: TaskTracker::new(),
             stop: CancellationToken::new(),
@@ -593,6 +686,19 @@ impl Stores {
     pub(crate) fn speaking(mut self, spoken: Spoken) -> Stores {
         self.spoken = spoken;
         self
+    }
+
+    /// The same stores, whose reads from their source wait `pull_wait` in
+    /// place of [`PULL_WAIT`]. Only this crate's unit tests reach it.
+    #[cfg(test)]
+    pub(crate) fn waiting(mut self, pull_wait: Duration) -> Stores {
+        self.pull_wait = pull_wait;
+        self
+    }
+
+    /// How long a read from a store's source waits for its first pull.
+    pub(crate) fn pull_wait(&self) -> Duration {
+        self.pull_wait
     }
 
     /// The events each store opens speaking.
@@ -626,16 +732,22 @@ impl Stores {
     }
 }
 
-/// Each row of `acts`, in sequence, as LiveStore's leader reads it now: the
+/// Each row that `sql` reads of the store's tables now, or why they do not
+/// read, naming the store.
+fn rows(store: &OpenStore, sql: &str) -> Result<Vec<Map<String, Value>>, String> {
+    let tables = store
+        .tables()
+        .ok_or_else(|| format!("the store {} is shut", store.id()))?;
+    tables
+        .rows(sql, &[])
+        .map_err(|error| format!("the store {} could not be read: {error}", store.id()))
+}
+
+/// Each row of `acts`, in sequence, as the store's tables hold it now: the
 /// event's sequence, its name and its arguments.
 pub fn acts(store: &OpenStore) -> Result<Vec<(u64, String, Value)>, String> {
-    let leader = store
-        .leader()
-        .ok_or_else(|| format!("the store {} is shut", store.id()))?;
-    let rows = leader
-        .query("select seq, name, args from acts order by seq")
-        .map_err(|error| format!("the store {} could not be read: {error}", store.id()))?;
-    rows.into_iter()
+    rows(store, "select seq, name, args from acts order by seq")?
+        .into_iter()
         .map(|row| {
             let seq = row["seq"]
                 .as_u64()
@@ -652,20 +764,14 @@ pub fn acts(store: &OpenStore) -> Result<Vec<(u64, String, Value)>, String> {
         .collect()
 }
 
-/// Each row of `offers`, in the order of its sequence, as LiveStore's
-/// leader reads it now: the offer of each key, with the take that answered
+/// Each row of `offers`, in the order of its sequence, as the store's
+/// tables hold it now: the offer of each key, with the take that answered
 /// it.
 pub fn offers(store: &OpenStore) -> Result<Vec<Offered>, String> {
-    let leader = store
-        .leader()
-        .ok_or_else(|| format!("the store {} is shut", store.id()))?;
-    let rows = leader
-        .query(
-            "select seq, key, delivery, member, surface, client, words, new_intent, at, \
-             taken_as, taken_by, taken_at from offers order by seq",
-        )
-        .map_err(|error| format!("the store {} could not be read: {error}", store.id()))?;
-    rows.into_iter()
+    let sql = "select seq, key, delivery, member, surface, client, words, new_intent, at, \
+               taken_as, taken_by, taken_at from offers order by seq";
+    rows(store, sql)?
+        .into_iter()
         .map(|row| {
             let row = Value::Object(row);
             let seq = row["seq"]
@@ -770,12 +876,24 @@ pub(crate) mod tests {
         drives: &[(&str, Option<&str>)],
         stores: &[&str],
     ) {
+        attach_at("http://127.0.0.1:9", accounts, account, drives, stores);
+    }
+
+    /// Writes the account's `host.toml` as [`attach_named`] does, attaching
+    /// the host to the cloud at `origin`.
+    pub(crate) fn attach_at(
+        origin: &str,
+        accounts: &Path,
+        account: &str,
+        drives: &[(&str, Option<&str>)],
+        stores: &[&str],
+    ) {
         let folder = accounts.join(account);
         std::fs::create_dir_all(&folder).unwrap();
         let attachment = weir_attach::Attachment {
             host_id: "hst-21fe31dfa154a261626bf854046fd227".into(),
             account_id: account.into(),
-            cloud_origin: weir_attach::Origin::of_address("http://127.0.0.1:9").unwrap(),
+            cloud_origin: weir_attach::Origin::of_address(origin).unwrap(),
             drives: drives
                 .iter()
                 .map(|(id, name)| weir_attach::Drive {
@@ -900,13 +1018,15 @@ pub(crate) mod tests {
     fn a_hung_read_is_gone_at_the_end(first: &str) {
         let hung = HungRead::new(first);
         let family = DriveId::new("family").unwrap();
-        let command = hung.stores.holding(&family, async |store| {
+        let pids = hung.stores.block_on(async {
+            let tasks = Tasks::new();
+            let store = hung.stores.lead(&family, None, &tasks).await.unwrap();
             store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
             let pids = hung.hangs().await;
             assert_eq!(hung.records(), [pids[0].clone()]);
-            Ok(pids)
+            store.shut().await.unwrap();
+            pids
         });
-        let pids = hung.stores.block_on(command).unwrap();
         assert_eq!(hung.stores.end(), Ok(()));
         assert_eq!(hung.records(), Vec::<String>::new());
         assert_eq!(pids.len(), 2, "{pids:?}");
@@ -1133,22 +1253,22 @@ pub(crate) mod tests {
     /// Each row of `held`, in the order of its sequence and then of its
     /// key, as (key, seq, host, at).
     fn held(store: &OpenStore) -> Vec<(String, u64, String, String)> {
-        let rows = store
-            .leader()
-            .unwrap()
-            .query("select key, seq, host, at from held order by seq, key")
-            .unwrap();
-        rows.into_iter()
-            .map(|row| {
-                let text = |column: &str| row[column].as_str().unwrap().to_string();
-                (
-                    text("key"),
-                    row["seq"].as_u64().unwrap(),
-                    text("host"),
-                    text("at"),
-                )
-            })
-            .collect()
+        rows(
+            store,
+            "select key, seq, host, at from held order by seq, key",
+        )
+        .unwrap()
+        .into_iter()
+        .map(|row| {
+            let text = |column: &str| row[column].as_str().unwrap().to_string();
+            (
+                text("key"),
+                row["seq"].as_u64().unwrap(),
+                text("host"),
+                text("at"),
+            )
+        })
+        .collect()
     }
 
     /// The row of `held` of `key`, by `host` at `at`, of the sequence
@@ -1262,7 +1382,7 @@ pub(crate) mod tests {
     }
 
     /// A store opened as every build of millpond opens it speaks the
-    /// events [`SPEAKS`] names alone, those of versions 1 and 5: a commit of
+    /// events [`SPEAKS`] names alone, those of versions 1, 5 and 7: a commit of
     /// a version 1 event and a `v2.SendRead` is refused naming the store
     /// and the event, and the store holds neither
     /// (each-tool-offers-only-schema-versions-the-cloud-speaks).
@@ -1390,6 +1510,49 @@ pub(crate) mod tests {
             assert_eq!(store.health(), SyncHealth::NoBackend);
             store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
             assert_eq!(acts(&store).unwrap().len(), 1);
+        });
+    }
+
+    /// A store that syncs takes a path of the computer in the words that
+    /// somebody wrote: settings whose rule names its repository by a folder,
+    /// a send there, and a record with a member's words. A path in another
+    /// field is refused, naming the field, and so is a secret in written words.
+    #[test]
+    fn a_store_that_syncs_takes_a_path_in_written_words_alone() {
+        kit::run(Setup::default(), |kit| async move {
+            let accounts = Accounts::at(&kit.state().join("config"), kit.state());
+            attach(accounts.folder(), "acc-a", &["d1"]);
+            let d1 = DriveId::new("d1").unwrap();
+            let store = opened(&kit, &d1, accounts.attached(&d1)).await;
+            assert!(matches!(store.backend(), Backend::Cloud { .. }));
+            let with = |name: &str, field: &str, text: &str| {
+                let mut args = example(name).args().clone();
+                args[field] = json!(text);
+                Event::read(name, args).unwrap().input().unwrap()
+            };
+            let settings = "[[rules]]\nrepository = \"~/Code/boomdrive\"\n";
+            let target = "place:update:family--1:/Users/dana/Code/boomdrive";
+            let mut take = example("v5.CaptureTaken").args().clone();
+            take["records"][0]["text"] = json!("excerpt: See ~/notes/shop.md\n");
+            for event in [
+                with("v1.SettingsSet", "text", settings),
+                with("v1.ItemSent", "target", target),
+                Event::read("v5.CaptureTaken", take)
+                    .unwrap()
+                    .input()
+                    .unwrap(),
+            ] {
+                store.commit(vec![event]).await.unwrap();
+            }
+            let secret = ["ghp", "_", "a1B2c3D4e5F6a7B8c9D0e1F2a3B4c5D6e7F8"].concat();
+            for (event, field) in [
+                (with("v1.SettingsSet", "host", "~/altair"), "/host"),
+                (with("v1.SettingsSet", "text", &secret), "/text"),
+            ] {
+                let why = store.commit(vec![event]).await.unwrap_err().to_string();
+                assert!(why.contains(field), "{why}");
+            }
+            assert_eq!(acts(&store).unwrap().len(), 3);
         });
     }
 

@@ -35,7 +35,30 @@ since millpond dedupes by key.
 cursor and status. `millpond land` takes the same lines on standard
 input from anything that pipes them in: a deployer reporting a failed
 step, a script, a person. `millpond tick` runs every part whose schedule
-is due, so one timer on a host serves every part there.
+is due, and does the rest of a drive's work once.
+
+## It runs by itself
+
+`millpond host` stays up on each computer and starts the tick of each
+drive that the computer keeps. A tick starts as soon as one of these
+comes:
+
+- a member's words, captured in the palette or through a tool;
+- a batch of curation's moves, once the cloud holds it;
+- a trigger from the cloud, such as notes you send from Boom.
+
+So a sort that ends on one computer reaches its cards through the policy's
+host, whichever computer that is.
+
+It also looks at each drive once a minute, and starts a tick where
+something is due, such as a part's schedule or a rule's window. Where
+nothing is due it starts no process. One tick of a drive runs at a time,
+and a tick that runs for ten minutes is ended. A drive that fails holds
+no other drive, and the log names each cause once.
+
+`millpond host` holds each drive's store open and in step with the
+cloud. Every other command on that computer reads and writes through it.
+[Keep it running](/setup/) gives the launchd and the systemd service.
 
 ## Lines into the store, raw files on the host
 
@@ -76,10 +99,16 @@ drive `local` stays on its host. `millpond status`
 names the drive, its store and its sync, and each event its read passed
 over because the inbox before it already held what the event records.
 
-`millpond status`, `millpond items` and `millpond settings` without
-`--set` read a drive that the host keeps: one with a store on the host,
-or one that a `host.toml` of the host lists. A read takes a listed drive
-by its id or its name. It refuses any other drive, `local` among them,
+`millpond tick` and `millpond run` act on what other hosts and the cloud
+wrote, so on a synced drive each first waits, up to 30 seconds, until
+the host's copy holds what the cloud holds. Where it does not by then,
+the command fails, says why, and takes nothing.
+
+`millpond status`, `millpond items`, `millpond signals`,
+`millpond curate` and `millpond settings` without `--set` take a drive
+that the host keeps: one with a store on the host, or one that a
+`host.toml` of the host lists. Each takes a listed drive
+by its id or its name. Each refuses any other drive, `local` among them,
 and lists the host's drives, each by its name and its id:
 
 ```text
@@ -222,7 +251,8 @@ bank of the host that took the offer keeps it as the store holds it,
 its offer. Each offer is one write of its own, so an offer that a host
 fails to take, such as one its bank refuses, stops no other. The tick
 names it in its errors, and it waits for the next tick.
-`millpond status` gives each offer that waits, and takes none.
+`millpond status` gives each offer that waits, and takes none. A curation
+run also takes what waits, before it reads its list.
 
 The store keeps each offer in its table `offers`. Each key,
 `<surface>/<delivery>`, has one row, the first offer's. Only the write
@@ -247,6 +277,51 @@ signals all stand moved is no new intent, such as one that a keeper's
 rule joined into its item. The mark starts no work: a tick closes,
 sends and launches nothing for it, and `millpond items` writes nothing.
 
+## A new intent in Boom
+
+A batch of curation's moves can hold a new intent: its name, its subject
+and its brief. Boom keeps each intent of a drive, and millpond keeps
+none. So one computer, the policy's host, proposes each new intent of a
+batch in Boom, once. It is the computer that `[policy] host` names, or,
+where the settings name none, the one that ran the newest sort. The same
+computer closes and sends the rules' items.
+
+Where the policy's host ran the sort, `millpond curate` proposes the
+intents as soon as it has written the batch. Each `millpond tick` of that
+host proposes what is left, such as after a crash:
+
+```sh
+boom --drive family intent propose --body brief.md --provenance "millpond run 0123456789ab/curate--2027-01-04-a, batch 2027-01-04-a" --json -- the-shop-has-one-page "The shop has one page"
+```
+
+First millpond asks Boom for the drive's intents, and it passes over each
+name that Boom holds, whatever its state. The answer of `curate` names each
+intent that it proposed under `proposed`, and a tick's under `intents`. An
+intent that Boom refused goes to the answer's `errors` in Boom's words, and
+the next tick tries again.
+
+A tick on another computer proposes, closes and sends nothing. While the
+cloud does not show the policy's host connected, its errors name what
+waits, and for which computer:
+
+```json
+{"errors": ["the new intent the-shop-has-one-page of the batch 2027-01-04-a waits for the computer altair. Run Millpond there, or name another computer in the settings, as `[policy] host`"]}
+```
+
+`millpond host` tells the cloud the name of its computer. Where the cloud
+does not say who is connected, the line ends with why.
+
+A computer that you name in the settings takes up all that another one left.
+Where the settings name none, the computer that sorts next does.
+
+A batch reaches the cloud before its intents reach Boom. Where the cloud
+has not taken a batch yet, millpond names the batch in its errors, with
+the cloud's reason where it refused one, and proposes nothing of it. A tick
+proposes its intents once the cloud holds it.
+
+A proposed intent waits in Boom for a member. A batch starts no work: no
+tick launches anything for its intents or its chores.
+
 ## Reading
 
 A release is its own excerpt: its notes are the excerpt, and its signal
@@ -259,22 +334,158 @@ leaves unnamed.
 
 ## Working a backlog
 
-<Diagram name="backlog" caption="Nobody picks through hundreds of signals by hand. A session proposes, you change what you disagree with, and one write records the batch." />
+<Diagram name="backlog" caption="Nobody picks through hundreds of signals by hand. A session sorts them fifty at a time, and one write records each batch, which stands from then on." />
 
-The curate skill starts a Claude session that asks millpond's `signals`
-tool for the oldest fifty unmoved signals, reads the raw material of the
-unclear ones, and proposes one move for each. You accept the batch or
-change rows, and the session writes it with one `moves` call, one
-write. The next batch starts where that one ended.
+A curation run asks for each signal that has no move, the oldest first:
+
+```sh
+millpond signals --unmoved --take --pressed-at 2027-01-04T09:00:00Z --drive family --json
+```
+
+```json
+{
+  "drive": "family",
+  "signals": [
+    {
+      "signal": "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1",
+      "source": "palette",
+      "event_at": "2027-01-04T08:58:00Z",
+      "asserted_by": "member-7f3a",
+      "excerpt": "The shop has one page with its name and one line.",
+      "new_intent": true
+    }
+  ],
+  "within_seconds": 60,
+  "pressed_at": "2027-01-04T09:00:00Z",
+  "behind": null,
+  "untaken": [],
+  "next": []
+}
+```
+
+With `--take`, millpond first takes the words that still wait, so one press
+sorts what the member saw. It waits up to 60 seconds for the cloud's copy
+and for a tick that runs, then cuts the list once. `untaken` names each
+offer that it could not take, with the computer that refused it or that it
+still waits for. `behind` says why the computer lacks what the cloud holds,
+where it does. `next` names each capture from after the press, which waits
+for the next sort. Without `--json`, the same sentences also go to standard
+error. Without `--take`, `signals --unmoved` only looks: it takes nothing
+and waits for nothing.
+
+The run writes its moves in one JSON file of six lists. Each list is
+there, and may be empty:
+
+```json
+{
+  "joins": [
+    {
+      "signal": "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1",
+      "intent": "the-shop-has-one-page"
+    }
+  ],
+  "attaches": [],
+  "chores": [
+    {
+      "signal": "palette/dlv-5c7e9a1b3d5f7092b4d6e8fa1c3e5072#1",
+      "repository": "acme/shop",
+      "subject": "Correct the street in the page's footer",
+      "why": "The words name the one line to change.",
+      "questions": [{ "text": "What is the street now?" }]
+    }
+  ],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-shop-has-one-page",
+      "subject": "The shop has one page with its name and one line",
+      "brief": "> The shop has one page with its name and one line.\n\nmember-7f3a, 2027-01-04 08:58 UTC, palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1\n"
+    }
+  ],
+  "elaborations": [
+    {
+      "kind": "ruling",
+      "intents": ["the-shop-has-one-page"],
+      "why": "The words state the rule whole.",
+      "questions": []
+    }
+  ]
+}
+```
+
+`others` holds each signal that leads to no work, with its `move`, which
+is `drop`, `answered` or `challenge`, its `claim` and its `why`. The
+`why` of a chore or an elaboration says in one sentence why it is one, as
+its card shows it. Its `questions` are the ones that only a member can
+answer, three at the most, and none where nothing is missing. The `brief`
+of a new intent quotes each signal joined into it: its words after `> `,
+and a line with its id. Each new intent stands in one elaboration. An
+elaboration can also cover an intent in progress that an entry of
+`attaches` names, where the batch adds something new to it. Such an intent
+stands in one elaboration at the most. A signal that a person marked as a
+new intent joins a new intent of the file, or adds to one that was made
+from the same words. millpond refuses any other move of it.
+
+A question with its `text` alone is answered in words. Its `answer` can also
+be `one` or `several`, with the `options` to pick from, or `number`. A
+question can offer `suggestions`, each with where it was found, and be
+`optional`. An elaboration can name the rules that it is about in `claims`,
+each as `<name>@<version>`. This one asks which of two notes holds:
+
+```json
+{
+  "kind": "ruling",
+  "intents": ["the-page-shows-the-price"],
+  "why": "Two notes ask for opposite things.",
+  "claims": ["a-price-is-shown@0123456789ab"],
+  "questions": [
+    {
+      "text": "Should the page show the price?",
+      "answer": "one",
+      "options": [
+        { "id": "show", "label": "Show the price", "detail": "From the call on Monday" },
+        { "id": "leave", "label": "Leave it out", "detail": "From the mail on Tuesday" }
+      ]
+    }
+  ]
+}
+```
+
+The run hands the file over once, naming itself by its place:
+
+```sh
+millpond curate batch.json --drive family --run 0123456789ab/curate--2027-01-04-a
+```
+
+millpond checks every entry before it writes one. Where an entry is
+wrong, it refuses the file whole, and names each wrong entry by its list
+and its place, counted from 0:
+
+```text
+millpond: the file is refused whole: `chores[0]`: `acme/shopp` is no registered repository of the drive; the drive's repositories: acme/shop, acme/site
+```
+
+Every move of the file is in one batch, in one write, and stands from
+then on, whatever its signal's source. No batch waits for a yes. Each new
+intent, each elaboration and each chore waits for a member's yes before any
+work starts. The answer names the batch, the signals that passed, the new
+intents and those that Boom now holds from it. A signal that the file
+leaves out stays unmoved, and the next `signals` lists it again.
+
+millpond gives the flume kind that makes such a run, `millpond/curate`,
+in [`plugins/boomdrive/kinds`](https://github.com/boomdrivedev/millpond/tree/main/plugins/boomdrive/kinds).
+Its one agent reads the signals and writes the file, and its program hands
+the file to `millpond curate`. A refused file goes back to the agent once.
+The kind needs a flume that reads a stage's `context`.
 
 | Move | What follows |
 |---|---|
-| `drop` | millpond records the reason. |
-| `answered` | The move names the claim or record that settled it. |
-| `challenge` | The signal weighs against a claim. Only an inbox beside Boomdrive's claims has one. |
-| `join` | The signal makes an item, or grows a proposed one, with any number of others. |
-| `attach` | The signal joins an item already sent. |
-| `route` | The signal becomes a chore, an item of one, or an ask millpond records. |
+| A `drop` in `others` | millpond records the reason. |
+| An `answered` in `others` | The move names the claim that settled the signal. |
+| A `challenge` in `others` | The signal weighs against the claim that the move names. |
+| An entry of `joins` | The signal makes a new intent of the file, or grows one that Boom holds as proposed, with any number of others. |
+| An entry of `attaches` | The signal adds to an intent that Boom holds in progress. millpond refuses one onto an intent in any other state, and names the state. |
+| An entry of `chores` | The signal is small work for one registered repository of the drive. |
 
 An unmoved signal stays in the inbox until a move settles it, and its
 weight counts by the date of its event.

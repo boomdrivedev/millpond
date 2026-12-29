@@ -1,4 +1,4 @@
-//! The drive that a read takes. A read asks for a drive that this host
+//! The drive that a read, or a curation run's file, takes. It asks for a drive that this host
 //! keeps: one that has a store here, else one that a `host.toml` of the
 //! host lists, by its id or its name, as weir reads those files
 //! (every-tool-takes-its-drive-through-weirs-one-reading-of-host-toml). Any

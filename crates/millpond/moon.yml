@@ -21,6 +21,18 @@ tasks:
     inputs: ['/devenv.yaml', '/crates/millpond/src/events/**/*', '/crates/millpond/examples/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
+  # Fails while the pinned set marks a version of millpond's store other than
+  # stable. main alone requires it, so a bolt can pin a beta set
+  # (each-tool-offers-only-schema-versions-the-cloud-speaks).
+  schema-stable:
+    script: |
+      marks="${MILLPOND_PUBLISHED_SCHEMAS:?is unset, so run this in the devenv shell}/stores/millpond/marks.json"
+      unstable=$(jq -r 'if length == 0 then error("it marks no version") else map(select(.mark != "stable") | "version \(.version) is \(.mark)") | join(", ") end' "$marks") || exit 1
+      [ -z "$unstable" ] && exit 0
+      echo "schema-stable: $unstable in $marks, and millpond's main pins only a set whose every version of its store is stable: pin a commit of boomdrivedev/schemas that production speaks" >&2
+      exit 1
+    inputs: ['/devenv.nix', '/devenv.yaml', '/devenv.lock']
+    options: {runFromWorkspaceRoot: true}
   # A script, so it takes no argument after `--` and always runs the whole suite.
   test:
     script: 'cargo test -p millpond'

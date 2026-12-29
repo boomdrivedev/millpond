@@ -27,9 +27,8 @@ one item of work goes to one worktree, where
   store for the drive, small records synced through the cloud; a
   transcript or a full set of release notes stays on the host behind a
   pointer.
-- **Works a backlog in batches.** A Claude session proposes one move for
-  each of fifty signals through millpond's MCP tools; you change the rows
-  you disagree with, and one write records the batch.
+- **Works a backlog in batches.** A Claude session picks one move for
+  each signal, and one write records the batch, which stands from then on.
 - **Sends one item to one worktree.** Curation joins signals into items.
   millpond starts an agent on an item's brief and records sluice's
   landing against the item. An item that asks a question goes to a
@@ -52,18 +51,30 @@ A drive's inbox is millpond's store for the drive, `millpond_<drive>`,
 in `stores/` of millpond's state folder. A command names its drive with
 `--drive`, else `MILLPOND_DRIVE`, else `local`. The store syncs through
 the cloud while an account's `host.toml` names the drive, and the drive
-`local` stays on its host.
+`local` stays on its host. On a synced drive, `tick` and `run` first
+wait, up to 30 seconds, for the host's copy to hold what the cloud
+holds, and fail where it does not.
 
 ```sh
 millpond land --drive family < captures.jsonl   # each capture, one event
 MILLPOND_DRIVE=family millpond status --json     # the drive, its store and its sync
 millpond settings --drive family --set settings.toml
+millpond signals --unmoved --drive family --json  # each signal with no move, the oldest first
+millpond signals --unmoved --take --drive family --json  # a sort's reading: take what waits first
+millpond curate batch.json --drive family --run <place>  # a curation run's moves, one batch
+millpond host                                    # runs until ended: syncs each drive of the computer, and ticks it when due
 ```
 
-`status`, `items` and `settings` without `--set` refuse a drive that the
-host does not keep: one with no store on the host that no `host.toml` of
-the host lists. The refusal lists the host's drives. These reads make no
-store, and a listed drive with no store reads as empty.
+`status`, `items`, `signals`, `curate` and `settings` without `--set`
+refuse a drive that the host does not keep: one with no store on the host
+that no `host.toml` of the host lists. The refusal lists the host's
+drives. The reads make no store, and a listed drive with no store reads
+as empty. Only `signals --take` makes one, for a drive that syncs.
+
+`curate` refuses a file with a wrong entry whole, and names each wrong
+entry. Else it writes the file's moves as one batch, which always stands:
+no batch waits for a yes. Each new intent, each elaboration and each chore
+waits for a member's yes before any work starts.
 
 The settings are the inbox's, recorded whole, and the newest stand:
 

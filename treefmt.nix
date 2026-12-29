@@ -27,6 +27,11 @@ _: {
     # the README's diagram is written from it (`bun run readme-diagram`).
     "site/**"
     "docs/diagrams/**"
+    # The Boomdrive plugin's tests and their configuration, which are its own
+    # project's (plugins/boomdrive/moon.yml): its Biome lays them out. Its
+    # kinds' TOML and shell are formatted here.
+    "plugins/boomdrive/*.json"
+    "plugins/boomdrive/test/**"
     # The store's events, the Rust weir's generator writes from the
     # published schemas devenv.yaml pins, which millpond:schema-generated
     # compares byte for byte with what weir writes, so no formatter
@@ -37,6 +42,9 @@ _: {
     # byte for byte (wrong-input-is-one-table-of-cases-for-each-input).
     "crates/millpond/src/**/wrong/**"
     "crates/millpond/src/**/snapshots/*.snap"
+    # The table of cases that every judge of a question shares, copied byte
+    # for byte (a-question-has-one-form-in-each-store-and-on-each-page).
+    "crates/millpond/src/questions/cases.json"
     # The pool's two workflows, kept as `sluice init actions` writes them:
     # yamlfmt moves the comments around the room for own steps, and sluice
     # then reads the workflow as one it does not write.
@@ -57,6 +65,15 @@ _: {
 
   # Cargo.toml, the crate's and every other TOML file.
   programs.taplo.enable = true;
+
+  # shellcheck lints the kinds' shell scripts, then shfmt lays them out.
+  programs.shellcheck.enable = true;
+  programs.shfmt.enable = true;
+  programs.shfmt.indent_size = 2;
+  settings.formatter.shellcheck.pipeline = "shell";
+  settings.formatter.shellcheck.priority = 1;
+  settings.formatter.shfmt.pipeline = "shell";
+  settings.formatter.shfmt.priority = 2;
 
   programs.deadnix.enable = true;
   programs.nixfmt.enable = true;

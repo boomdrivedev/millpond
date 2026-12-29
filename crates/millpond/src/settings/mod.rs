@@ -15,7 +15,7 @@ use serde::Serialize;
 use toml::{Table, Value};
 use weir_cadence::Schedule;
 use weir_duration::{parse_duration, DurationOptions};
-use weir_policy::{Outcome, People, Policy, Priority};
+use weir_policy::{People, Policy, Priority};
 
 use crate::events::{v1, Event};
 use crate::store::hold::Held;
@@ -62,8 +62,9 @@ pub struct AdapterSetting {
 pub struct Keeper {
     pub policy: Policy,
     pub people: People,
-    /// The one host whose tick closes and sends every rule's item, so no
-    /// item is sent twice.
+    /// The one host whose tick proposes new intents and closes and sends
+    /// every rule's item, so no item is sent twice. Where the settings name
+    /// none, it is the host that ran the newest curation.
     pub host: Option<String>,
     /// Each level's number in flume's order, which a rule's send hands
     /// flume as the launch's priority.
@@ -275,11 +276,6 @@ fn keeper(text: &str, table: &Table) -> Result<Keeper, String> {
                 ));
             }
         }
-        if !matches!(rule.outcome, Outcome::Drop(_)) && host.is_none() {
-            return Err(format!(
-                "the policy is refused: `rules[{n}]` gathers items, and `[policy]` names no host to close them"
-            ));
-        }
     }
     Ok(Keeper {
         policy,
@@ -398,6 +394,16 @@ mod tests {
                 insta::assert_snapshot!(answer);
             });
         });
+    }
+
+    /// A rule that gathers items stands with no host named (inbox-settings,
+    /// "A rule with no host named").
+    #[test]
+    fn a_rule_that_gathers_items_needs_no_named_host() {
+        let text = "[priorities]\nnormal = 20\n\n[[rules]]\nname = \"family\"\nmatch = { level = \"patch\" }\nkind = \"update\"\nrepository = \"~/a\"\npriority = \"normal\"\n";
+        let keeper = Settings::read(Some(text)).unwrap().keeper.unwrap();
+        assert_eq!(keeper.host, None);
+        assert_eq!(keeper.policy.rules().len(), 1);
     }
 
     fn set(scratch: &Scratch, text: &str, at: &str) -> Result<serde_json::Value, String> {

@@ -26,8 +26,8 @@ and never on a branch, in a file of its own or in a database of its own
 
 Each command SHALL reach the drive `--drive` names, else the one
 `MILLPOND_DRIVE` names, else `local`, an empty value passed over. Each
-command but `status`, `items` and `settings` without `--set` SHALL
-refuse, naming it, a drive that is not letters, digits, `-` and `_`,
+command but `status`, `items`, `signals`, `curate` and `settings` without
+`--set` SHALL refuse, naming it, a drive that is not letters, digits, `-` and `_`,
 before it reads or writes anything.
 
 #### Scenario: The drive from the environment
@@ -77,8 +77,8 @@ from that copy
 
 #### Scenario: The pinned copy and its Rust
 
-- **WHEN** the devenv shell pins `boomdrivedev/schemas` at `ac3cdcf11df06eff7eb14e14e7c8a3bf4425d736`
-- **THEN** `moon run millpond:schema-generated` passes, the generated Rust holds versions 1, 2, 3, 4 and 5, and version 5's events are `v5.CaptureTaken` and `v5.CaptureOffered`
+- **WHEN** the devenv shell pins a commit of `boomdrivedev/schemas` that holds version 7 of millpond's store
+- **THEN** `moon run millpond:schema-generated` passes, the generated Rust holds versions 1 to 7, and version 7's one event is `v7.BatchPassed`
 
 #### Scenario: A schema changed and its Rust not
 
@@ -94,6 +94,29 @@ from that copy
 
 - **WHEN** a tick on a host whose store speaks version 2 reads a send of Boom's
 - **THEN** the store holds a `v2.SendRead` naming the send's entry, its person, the host, the time, the keys taken and the notes left, which the pinned copy's `v2/SendRead.schema.json` holds to its form
+
+### Requirement: main pins only a set that marks millpond's store stable
+
+The task `millpond:schema-stable` SHALL fail while the `marks.json` of
+`stores/millpond/` in the pinned copy marks a version other than stable,
+naming each such version and its mark. The gate of `main` SHALL require
+it, and no bolt's gate SHALL
+(`each-tool-offers-only-schema-versions-the-cloud-speaks`).
+
+#### Scenario: A beta version pinned
+
+- **WHEN** the pinned copy's `marks.json` marks version 7 of millpond's store beta
+- **THEN** `moon run millpond:schema-stable` fails saying that version 7 is beta, and a bolt's gate asks for no such run
+
+#### Scenario: Every version stable
+
+- **WHEN** the pinned copy's `marks.json` marks each version of millpond's store stable
+- **THEN** `moon run millpond:schema-stable` passes
+
+#### Scenario: No outside account holds data yet
+
+- **WHEN** no account outside the makers' own holds data in Boomdrive
+- **THEN** the gate of `main` holds `millpond:schema-stable` as a comment that says so and what brings it back, and `main` may pin a beta set (`until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`)
 
 ### Requirement: Each write is one event formed at the head of the host's copy
 
@@ -126,8 +149,9 @@ command SHALL refuse naming the place and why (80, 82; 1, 5).
 The read SHALL pass over, laying none of its records: a capture whose
 key the inbox holds before it; an import any of whose keys it holds; a
 close of an item closed before it; a send of an item that holds a send;
-a landing of a send that holds a landing; a `SendRead` whose entry is
-at or before the greatest entry of a `SendRead` before it. Status SHALL
+a landing of a send that holds a landing; a `SendRead` at or before the
+greatest entry read; a passed batch whose name is held, or one of whose
+signals is moved or not held. Status SHALL
 list each event passed over with its event, what it names and why (4,
 9, 115).
 
@@ -141,12 +165,37 @@ list each event passed over with its event, what it names and why (4,
 - **WHEN** the store holds two `SendRead` of the entry 42, from the hosts `deneb` and `vega`, `deneb`'s first in the store's order, each after the `CaptureTaken` of the same note
 - **THEN** the inbox holds `deneb`'s capture alone, the position is 42, and status lists `vega`'s two events as passed over, its key held and its send read
 
-### Requirement: A command holds the store only while it reads or writes it
+#### Scenario: Two batches that move one signal
 
-A command SHALL open the drive's store only to read or write it, and
-shut it before an adapter runs, flume launches a place or sluice
-answers; while another process holds the store it SHALL wait for it up
-to 30 seconds, then refuse naming the store (104; 4).
+- **WHEN** the store holds a `v7.BatchPassed` from `altair` that moves the signal `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1`, then one of another name from `vega` that moves the same signal and a second one
+- **THEN** the inbox holds `altair`'s batch alone, the second signal is unmoved, and status lists `vega`'s event as passed over, naming its batch and the signal that has a standing move
+
+### Requirement: A write through the program stands on the inbox it was formed on
+
+A commit that a command asks of `millpond host` SHALL name the last event
+of the inbox that it was formed on. Where the store holds a later one,
+nothing SHALL be written, and the command SHALL read again and form its
+write again, for up to 30 seconds, then refuse naming the store. An event
+that no read formed, as the settings', names none.
+
+#### Scenario: Another write between a read and its commit
+
+- **WHEN** another write enters the store after a command read it and before the command commits
+- **THEN** the command's commit writes nothing, and the command reads the store again and forms its write there
+
+### Requirement: A command asks millpond host, and holds the store itself only where none runs
+
+A command SHALL read and commit on the socket of a running `millpond host`
+that holds the drive, and open no store. Where none does, it SHALL open the
+store only to read or write it, and shut it before an adapter runs, flume
+launches a place or sluice answers; while another process holds the store it
+SHALL wait for it up to 30 seconds, then refuse naming the store (104; 4;
+`a-millpond-command-opens-its-store-only-to-read-or-write-it`).
+
+#### Scenario: A landing while the program runs
+
+- **WHEN** `millpond host` holds `d1`, and `millpond land --drive d1` lands a release
+- **THEN** the report takes the release, and the command opened no store
 
 #### Scenario: Two landings at once
 
@@ -170,6 +219,41 @@ have.
 
 - **WHEN** a release is landed to a drive an account's `host.toml` names, whose cloud does not answer
 - **THEN** the report takes the release once the wait of 30 seconds ends, and status counts one event waiting
+
+### Requirement: A command that acts on what others wrote reads the store from its source
+
+Where the store has a backend, `tick` and `run` SHALL first wait, up to
+30 seconds, until the host's copy holds every event that the store's
+object held when the sync connected. Where it does not by then, the
+command SHALL fail saying why, with nothing run or taken. A store with
+no backend SHALL wait for no pull
+(`a-stores-copy-is-read-from-its-source-only-once-it-has-caught-up`).
+
+#### Scenario: A tick on a fresh copy
+
+- **WHEN** the drive's object in the cloud holds an offer, the host keeps no copy of the store yet, and `millpond tick` runs
+- **THEN** the tick's `offers` names the offer's key, and the object holds its `v5.CaptureTaken`
+
+#### Scenario: A tick whose first pull does not end
+
+- **WHEN** an account's `host.toml` names the drive, the cloud does not answer the store's pull within 30 seconds, and `millpond tick` runs
+- **THEN** it exits 1 saying that the copy of the store `millpond_<drive>` has not caught up with its object, prints no answer, and takes nothing
+
+#### Scenario: A tick of a drive with no cloud
+
+- **WHEN** `millpond tick --drive local` runs
+- **THEN** it answers with no wait for a pull
+
+### Requirement: A read never waits for the cloud
+
+`status`, `items`, `signals` without `--take` and `settings` without
+`--set` SHALL read the host's copy as it is, with no wait for the cloud
+(`a-millpond-command-opens-its-store-only-to-read-or-write-it`).
+
+#### Scenario: A status while the cloud does not answer
+
+- **WHEN** the cloud does not answer, and status is asked of a synced drive whose store the host keeps
+- **THEN** it answers at once from the host's copy, and its sync says it is not connected
 
 ### Requirement: millpond's position in Boom's sends is read from the store
 
@@ -197,21 +281,21 @@ host's copy with the captures before it in that commit laid on it.
 ### Requirement: A store speaks only the versions it lists, each marked stable
 
 millpond SHALL open each store speaking the events it lists by name, each
-event of versions 1 and 5, versions that the pinned copy's `marks.json`
-marks stable, and no other. weir SHALL refuse a commit holding another
+event of versions 1, 5 and 7, which the pinned copy's `marks.json` marks
+stable, or beta while a bolt builds on it, and no other. weir SHALL refuse a commit holding another
 event, naming the store and the event, and the store SHALL hold nothing of
 that commit
 (`each-tool-offers-only-schema-versions-the-cloud-speaks`).
 
 #### Scenario: A commit of a version the store does not speak
 
-- **WHEN** a store that speaks versions 1 and 5 is given a `v1.SettingsSet` and a `v2.SendRead` in one commit
+- **WHEN** a store that speaks versions 1, 5 and 7 is given a `v1.SettingsSet` and a `v2.SendRead` in one commit
 - **THEN** the commit is refused naming `millpond_local` and `v2.SendRead`, and the store holds neither
 
 #### Scenario: The versions a build speaks
 
 - **WHEN** a build of millpond opens a store
-- **THEN** it speaks each event of versions 1 and 5 and no other, and the pinned copy's `marks.json` marks each of the two versions stable
+- **THEN** it speaks each event of versions 1, 5 and 7 and no other, so it writes no event of version 6, and the pinned copy's `marks.json` marks versions 1 and 5 stable and version 7 stable or beta
 
 ### Requirement: A capture is taken as version 5 with its wait
 
@@ -339,8 +423,8 @@ passes over; a test SHALL hold the classes to the Rust's list of names
 
 #### Scenario: The read's classes of the pinned copy's events
 
-- **WHEN** the crate's tests run on the Rust that weir's generator writes from the pinned copy, versions 1 to 5
-- **THEN** the read's classes name each of its twelve events once: the read takes `v5.CaptureOffered` from the `offers` table, passes over `v1.CaptureTaken`, `v3.CaptureRead`, `v3.CursorMoved` and `v4.ItemHanded`, why `millpond reads no such event`, and reads each other event
+- **WHEN** the crate's tests run on the Rust that weir's generator writes from the pinned copy, versions 1 to 7
+- **THEN** the read's classes name each of its twenty-three events once: the read takes `v5.CaptureOffered` from the `offers` table, passes over `v1.CaptureTaken`, `v3.CaptureRead`, `v3.CursorMoved`, `v4.ItemHanded` and each event of version 6, why `millpond reads no such event`, and reads each other event
 
 #### Scenario: An event the generated Rust gains
 
@@ -354,8 +438,8 @@ passes over; a test SHALL hold the classes to the Rust's list of names
 
 ### Requirement: A read refuses a drive that the host does not keep
 
-`millpond status`, `millpond items` and `millpond settings` without
-`--set` SHALL refuse a drive that has no store on this host and that no
+`status`, `items`, `signals`, `curate` and `settings` without `--set`
+SHALL refuse a drive that has no store on this host and that no
 `host.toml` of the host lists, the drive `local` among them. The refusal
 SHALL be the same whether or not the text asked is of a drive id's form.
 It SHALL give the name asked and list each drive that the host's `host.toml`
@@ -369,7 +453,7 @@ files list, by its name and its id, or say that they list none
 
 #### Scenario: Each read is refused
 
-- **WHEN** `millpond items --drive wrok` and `millpond settings --drive wrok` are asked on that host
+- **WHEN** `items`, `signals --unmoved`, `settings` and `curate batch.json --run r1` are each asked with `--drive wrok` on that host
 - **THEN** each exits 1 with the same refusal
 
 #### Scenario: An unknown name of no id's form

@@ -42,10 +42,10 @@ The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, u
 - **WHEN** `.config/sluice.toml` is read
 - **THEN** `[branches.main]` and `[branches."bolt/*"]` each require `site:archive` beside `#check-static` and `#check-openspec` and no other check, so no gate runs a test while nobody uses millpond, trust `sessions` and `forge`, and give `site:archive` the system `linux-x64` in their `systems_for`, and `[place]` gives `site:archive` the pool `forge`
 
-#### Scenario: GitHub's jobs can't start
+#### Scenario: main waits for a green job on GitHub
 
-- **WHEN** `.config/sluice.toml` is read from 28 December 2026 until a Sluice that gives the new address of moon's plugins runs in GitHub's jobs
-- **THEN** both `require` lists hold `site:archive` as a comment that says so, and its place, pool and system stay set
+- **WHEN** `.config/sluice.toml` is read before a job with a Sluice that gives the new address of moon's plugins has passed on GitHub
+- **THEN** `[branches."bolt/*"]` requires `site:archive`, the `require` list of `[branches.main]` holds it as a comment that says why, and its place, pool and system stay set for both
 
 ### Requirement: The pool takes its tools from .prototools and the hosts run the cheap checks
 

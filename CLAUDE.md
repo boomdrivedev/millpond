@@ -101,9 +101,9 @@ environment (`every-build-and-test-of-an-agent-counts-in-its-hosts-room`).
 moon runs the checks, tagged by layer
 (`.moon/workspace.yml`). `.config/sluice.toml` requires `#check-static`
 and `#check-openspec` of every branch, for the projects a candidate affects.
-`site:archive`, the one task placed on GitHub alone, is off on main and the
-bolts since 28 December 2026, until a Sluice that gives the new address of
-moon's plugins runs in GitHub's jobs.
+`site:archive`, the one task placed on GitHub alone, is required of every
+bolt. It is off on main since 28 December 2026, until a job with a Sluice that
+gives the new address of moon's plugins has passed on GitHub.
 While nobody uses millpond, a merge checks format, lint, types and specs,
 and the tests run by hand. No slow tier is in any gate: the user,
 2026-12-03, "we do not want the slow tests running anywhere".

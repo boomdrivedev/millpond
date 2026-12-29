@@ -35,12 +35,17 @@ The installation `site.live` SHALL follow `beta` and deploy in GitHub Actions, u
 
 ### Requirement: Every gate builds the site's archive on the pool
 
-`.config/sluice.toml` SHALL require `site:archive` of main and of every bolt, so each version, a bolt's or main's, carries the archive its own merge built (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). Each SHALL run it on the system `linux-x64` in the pool `forge` alone, and SHALL trust the signer `forge`. From 28 December 2026 until a Sluice that gives the new address of moon's plugins runs in GitHub's jobs, both `require` lists SHALL hold `site:archive` as a comment that says so, and the rest of its settings SHALL stay.
+`.config/sluice.toml` SHALL require `site:archive` of main and of every bolt, so each version, a bolt's or main's, carries the archive its own merge built (`a-bolts-merge-builds-the-same-files-as-a-merge-into-main`). Each SHALL run it on the system `linux-x64` in the pool `forge` alone, and SHALL trust the signer `forge`.
 
 #### Scenario: The gate as it lands
 
 - **WHEN** `.config/sluice.toml` is read
-- **THEN** `[branches.main]` and `[branches."bolt/*"]` each require `site:archive`, or hold it as that comment, beside `#check-static` and `#check-openspec` and no other check, so no gate runs a test while nobody uses millpond, trust `sessions` and `forge`, and give `site:archive` the system `linux-x64` in their `systems_for`, and `[place]` gives `site:archive` the pool `forge`
+- **THEN** `[branches.main]` and `[branches."bolt/*"]` each require `site:archive` beside `#check-static` and `#check-openspec` and no other check, so no gate runs a test while nobody uses millpond, trust `sessions` and `forge`, and give `site:archive` the system `linux-x64` in their `systems_for`, and `[place]` gives `site:archive` the pool `forge`
+
+#### Scenario: GitHub's jobs can't start
+
+- **WHEN** `.config/sluice.toml` is read from 28 December 2026 until a Sluice that gives the new address of moon's plugins runs in GitHub's jobs
+- **THEN** both `require` lists hold `site:archive` as a comment that says so, and its place, pool and system stay set
 
 ### Requirement: The pool takes its tools from .prototools and the hosts run the cheap checks
 

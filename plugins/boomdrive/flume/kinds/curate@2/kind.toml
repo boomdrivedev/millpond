@@ -22,6 +22,9 @@
 # The agent runs in full (no-agent-stops-at-a-prompt-no-member-sees), and sets
 # Claude Code's autoCompactWindow for itself alone, to 600000, the window of a
 # stage that judges. The kind names no model.
+# It searches the web and reads its pages, so it names the tools `search` and
+# `fetch`: beside the shell, its skills and its files, flume gives a session
+# only the tools that its stage or its repository names.
 #
 # `hand` runs bin/hand-over.sh of this package on the file that holds the
 # launch's parameters, the drive's id. Its exits: 4 where millpond took the
@@ -52,7 +55,10 @@ initial = "sort"
 [kinds.curate.regions.main.states.sort]
 machine = "stage"
 params = { agents = [
-  { mode = "full", programs = { claude = { settings = { autoCompactWindow = 600000 } } } },
+  { mode = "full", tools = [
+    "search",
+    "fetch",
+  ], programs = { claude = { settings = { autoCompactWindow = 600000 } } } },
 ], deliverables = [
   "report:{{state}}/sorted.json",
 ], prompt = "prompts/sort.md", context = [

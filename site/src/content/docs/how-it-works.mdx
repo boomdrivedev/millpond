@@ -491,8 +491,9 @@ number. A refused file goes back to the agent once.
 The kind needs a flume that reads a stage's `context`. No release up to
 v0.73.0 does: it passes over the key with no word, and the agent then starts
 without its brief.
-The agent runs in the mode `full`, which asks for no permission, and it can
-read the web. Run it where that is acceptable.
+The agent runs in the mode `full`, which asks for no permission. The kind
+gives it flume's tools `search` and `fetch`, so it can search the web and
+read its pages. Run it where that is acceptable.
 
 | Move | What follows |
 |---|---|

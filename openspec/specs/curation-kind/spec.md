@@ -21,12 +21,12 @@ Millpond's Boomdrive plugin, `plugins/boomdrive/`, SHALL hold the kind in `flume
 
 ### Requirement: One agent sorts, and a command hands over
 
-The kind's region `main` SHALL start at `sort`, a stage of one agent that runs in full, sets Claude Code's `autoCompactWindow` to 600000 for itself alone, names no model, and delivers the report `sorted.json`. Its `context` SHALL list the goals, the intent and the brief, in that order, and no repository's rules. Its pass SHALL go to `hand`, a command stage. `hand` SHALL go to the final state `over`, or back to `sort` once.
+The kind's region `main` SHALL start at `sort`, a stage of one agent that runs in full, names the tools `search` and `fetch` for the web, sets Claude Code's `autoCompactWindow` to 600000 for itself alone, names no model, and delivers the report `sorted.json`. Its `context` SHALL list the goals, the intent and the brief, in that order, and no repository's rules. Its pass SHALL go to `hand`, a command stage. `hand` SHALL go to the final state `over`, or back to `sort` once.
 
 #### Scenario: The statechart
 
 - **WHEN** the package's statechart is read
-- **THEN** its states are `sort`, `hand` and `over`; `sort` has that agent, report and context; and `hand` goes to `over` on the exits 4 and 5 and on a failure, and to `sort` on the exit 3, with one send back at the most
+- **THEN** its states are `sort`, `hand` and `over`; `sort` has that agent with its two tools, report and context; and `hand` goes to `over` on the exits 4 and 5 and on a failure, and to `sort` on the exit 3, with one send back at the most
 
 ### Requirement: The sort reads by the run's own reading
 

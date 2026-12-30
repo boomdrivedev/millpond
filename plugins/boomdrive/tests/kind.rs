@@ -95,13 +95,14 @@ fn the_statechart_is_as_stated() {
     let states: Vec<&String> = main.states.keys().collect();
     assert_eq!(states, ["hand", "over", "sort"]);
 
-    // The whole table, so an agent that names a model fails it.
+    // The whole table, so an agent that names a model, or that
+    // loses a tool for the web, fails it.
     let sort = &main.states["sort"];
     assert_eq!(sort.machine.as_deref(), Some("stage"));
     assert_eq!(
         params(sort),
         value(
-            r#"{ agents = [{ mode = "full", programs = { claude = { settings = { autoCompactWindow = 600000 } } } }], deliverables = ["report:{{state}}/sorted.json"], prompt = "prompts/sort.md", context = ["goals", "intent", "brief"] }"#
+            r#"{ agents = [{ mode = "full", tools = ["search", "fetch"], programs = { claude = { settings = { autoCompactWindow = 600000 } } } }], deliverables = ["report:{{state}}/sorted.json"], prompt = "prompts/sort.md", context = ["goals", "intent", "brief"] }"#
         )
     );
     assert_eq!(ways(sort), [(ended("passed"), "hand")]);

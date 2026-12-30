@@ -144,7 +144,7 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | path | what |
 |---|---|
 | `site/` | the site, Astro with Starlight; its diagrams are drawn at build time (`site/README.md`) |
-| `plugins/boomdrive/` | millpond's Boomdrive plugin: the package of the kind `millpond/curate`, and its tests |
+| `plugins/boomdrive/` | millpond's Boomdrive plugin: the package of the kind `millpond/curate`, whose agent can search and read the web, and its tests |
 | `docs/diagrams/` | the README's diagram, generated from the site's |
 | `devenv.nix` | the shell: moon through proto, Vale, OpenSpec and `check-openspec`, bun, and Playwright with its Chromium |
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it, and the rule `root:commits` holds each commit's message to |

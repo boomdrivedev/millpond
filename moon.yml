@@ -29,6 +29,7 @@ tasks:
       - '!/.moon/cache/**/*'
       - '!/result'
       - '!/result/**/*'
+      - '!/.structure/**/*'
       - '!/site/node_modules/**/*'
       - '!/site/dist/**/*'
       - '!/site/.astro/**/*'
@@ -56,6 +57,12 @@ tasks:
     command: 'check-openspec'
     inputs: ['/openspec/**/*', '/devenv.nix', '/devenv.yaml', '/devenv.lock']
     tags: [check-openspec]
+    options: {runFromWorkspaceRoot: true}
+  # The drawing in structure/, over the shared part that devenv.lock pins.
+  lint-structure:
+    script: 'check-structure'
+    inputs: ['/structure/**/*', '/devenv.nix', '/devenv.lock']
+    tags: [check-static]
     options: {runFromWorkspaceRoot: true}
   # Each commit since the last v* tag, under cliff.toml's require_conventional.
   # The history it reads is no input, so it never replays.

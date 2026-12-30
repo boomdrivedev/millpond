@@ -181,6 +181,9 @@ let
     pkgs.bun;
 in
 {
+  # check-structure, likec4 and the viewer of the drawing in structure/.
+  imports = [ "${inputs.boomdrive}/nix/devenv/structure.nix" ];
+
   packages = [
     pkgs.git
     pkgs.jq

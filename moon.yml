@@ -43,7 +43,7 @@ tasks:
   # host's Cargo cache lacks.
   licenses:
     command: 'cargo deny --locked --workspace --config deny.toml check licenses'
-    inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
+    inputs: ['/deny.toml', '/Cargo.toml', '/Cargo.lock', '/crates/*/Cargo.toml', '/plugins/*/Cargo.toml', '/devenv.nix', '/devenv.lock']
     tags: [check-fast, check-static]
     options: {runFromWorkspaceRoot: true}
   prose:

@@ -1,0 +1,32 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-70123456789abcdef0123456789abcde#1", "intent": "the-shop-has-one-rule-for-late-parcels" }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-shop-has-one-rule-for-late-parcels",
+      "subject": "The shop has one rule for late parcels",
+      "brief": "> The shop has one rule for late parcels\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-70123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "Late parcels",
+      "kind": "ruling",
+      "intents": ["the-shop-has-one-rule-for-late-parcels"],
+      "claims": [],
+      "why": "The words ask for one rule and do not say which.",
+      "questions": [
+        {
+          "id": "late-parcel",
+          "text": "Your mails to buyers promise this today.\nWhat is the rule for a late parcel?",
+          "long": true,
+          "draft": "Where a parcel is late, the buyer writes to us. After ten days we send a new one, at no cost."
+        }
+      ]
+    }
+  ]
+}

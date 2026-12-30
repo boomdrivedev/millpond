@@ -1,0 +1,49 @@
+{
+  "joins": [],
+  "attaches": [
+    { "signal": "palette/dlv-80123456789abcdef0123456789abcde#1", "intent": "people-order-on-the-shops-page" },
+    { "signal": "palette/dlv-90123456789abcdef0123456789abcde#1", "intent": "the-shop-has-one-page" }
+  ],
+  "chores": [],
+  "others": [],
+  "intents": [],
+  "elaborations": [
+    {
+      "subject": "Orders by phone",
+      "kind": "ruling",
+      "intents": ["people-order-on-the-shops-page"],
+      "claims": ["the-shop-takes-orders-on-its-page-alone@1a2b3c4d5e6f"],
+      "why": "One of your rules says no to this today.",
+      "questions": [
+        {
+          "id": "phone-orders",
+          "text": "The shop takes orders on its page alone.\nShould it take them by phone too?",
+          "answer": "one",
+          "options": [
+            { "id": "yes", "label": "Yes", "detail": "People can order on the page and by phone." },
+            { "id": "no", "label": "No", "detail": "The page stays the one way to order." }
+          ]
+        },
+        { "id": "number", "text": "Which number do people call?", "only_if": { "question": "phone-orders", "option": "yes" } }
+      ]
+    },
+    {
+      "subject": "A second page",
+      "kind": "ruling",
+      "intents": ["the-shop-has-one-page"],
+      "claims": ["the-shop-has-one-page-rule@0a1b2c3d4e5f"],
+      "why": "One of your rules says no to this today.",
+      "questions": [
+        {
+          "id": "second-page",
+          "text": "The shop has one page today.\nShould it get a second one?",
+          "answer": "one",
+          "options": [
+            { "id": "yes", "label": "Yes", "detail": "The shop gets a second page." },
+            { "id": "no", "label": "No", "detail": "The shop keeps its one page." }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-50123456789abcdef0123456789abcde#1", "intent": "visitors-reach-the-shop-by-email" }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "visitors-reach-the-shop-by-email",
+      "subject": "Visitors reach the shop by email",
+      "brief": "> Visitors can reach the shop by email\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-50123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "The address visitors write to",
+      "kind": "ruling",
+      "intents": ["visitors-reach-the-shop-by-email"],
+      "claims": [],
+      "why": "The words say what must hold, and only the address is missing.",
+      "questions": [
+        { "id": "address", "text": "Which address do visitors write to?", "takes": "email" }
+      ]
+    }
+  ]
+}

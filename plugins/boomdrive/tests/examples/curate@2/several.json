@@ -1,0 +1,38 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-b0123456789abcdef0123456789abcde#1", "intent": "the-page-is-in-its-visitors-languages" }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-page-is-in-its-visitors-languages",
+      "subject": "The page is in the languages that its visitors speak",
+      "brief": "> The page is in the languages that our visitors speak\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-b0123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "Languages of the page",
+      "kind": "ruling",
+      "intents": ["the-page-is-in-its-visitors-languages"],
+      "claims": [],
+      "why": "The words do not say which languages the visitors speak.",
+      "questions": [
+        {
+          "id": "languages",
+          "text": "Most visitors read English, French or Dutch.\nWhich languages should the page be in?",
+          "answer": "several",
+          "least": 1,
+          "most": 3,
+          "options": [
+            { "id": "english", "label": "English", "detail": "The page as it is today." },
+            { "id": "french", "label": "French", "detail": "French visitors read the whole page." },
+            { "id": "dutch", "label": "Dutch", "detail": "Dutch visitors read the whole page." }
+          ]
+        }
+      ]
+    }
+  ]
+}

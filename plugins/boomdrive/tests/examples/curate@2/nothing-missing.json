@@ -1,0 +1,50 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-10123456789abcdef0123456789abcde#1", "intent": "the-shop-has-one-page" },
+    { "signal": "palette/dlv-20123456789abcdef0123456789abcde#1", "intent": "the-shop-feels-faster" }
+  ],
+  "attaches": [
+    { "signal": "palette/dlv-30123456789abcdef0123456789abcde#1", "intent": "visitors-reach-the-shop-by-email" },
+    { "signal": "palette/dlv-40123456789abcdef0123456789abcde#1", "intent": "visitors-reach-the-shop-by-email" }
+  ],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-shop-has-one-page",
+      "subject": "The shop has one page",
+      "brief": "> The shop has one page with its name and one line.\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-10123456789abcdef0123456789abcde#1"
+    },
+    {
+      "name": "the-shop-feels-faster",
+      "subject": "The shop feels faster",
+      "brief": "> The shop should feel faster\n\n<@mbr-01jz8q4x>, 2026-01-05 09:10 UTC, palette/dlv-20123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "What the shop's page holds",
+      "kind": "ruling",
+      "intents": ["the-shop-has-one-page"],
+      "claims": [],
+      "why": "The words say whole what the page holds.",
+      "questions": []
+    },
+    {
+      "subject": "A faster shop",
+      "kind": "research",
+      "intents": ["the-shop-feels-faster"],
+      "claims": [],
+      "why": "The words ask for a faster shop and do not say what is slow.",
+      "questions": []
+    },
+    {
+      "subject": "Answers in French",
+      "kind": "ruling",
+      "intents": ["visitors-reach-the-shop-by-email"],
+      "claims": [],
+      "why": "The words add which language an answer is in, and no rule says it yet.",
+      "questions": []
+    }
+  ]
+}

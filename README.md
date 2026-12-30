@@ -123,9 +123,10 @@ it, never a version.
 `.config/timber.toml` declares millpond to timber as one component of
 no output. A landing makes a version of millpond where it changes what
 millpond's flake builds its package from: its Rust's pin, the Cargo
-workspace and the flake. The version takes the prefix `v` and the bump
-that the file gives. A landing of the site, the specs, the models or the
-docs alone makes none.
+workspace and the flake. It makes one too where it changes the Boomdrive
+plugin, `plugins/boomdrive/`, which the same tag holds. The version takes
+the prefix `v` and the bump that the file gives. A landing of the site,
+the specs, the models or the docs alone makes none.
 
 The workflow `release`, at each push to main, publishes the landing
 through timber's own GitHub Action, and then follows each version that
@@ -143,10 +144,11 @@ millpond --version   # millpond revision <commit>, built by <rustc> for <target>
 | path | what |
 |---|---|
 | `site/` | the site, Astro with Starlight; its diagrams are drawn at build time (`site/README.md`) |
+| `plugins/boomdrive/` | millpond's Boomdrive plugin: the package of the kind `millpond/curate`, whose agent can search and read the web, and its tests |
 | `docs/diagrams/` | the README's diagram, generated from the site's |
 | `devenv.nix` | the shell: moon through proto, Vale, OpenSpec and `check-openspec`, bun, and Playwright with its Chromium |
 | `cliff.toml` | the template of millpond's notes, which timber's publish renders under it, and the rule `root:commits` holds each commit's message to |
-| `.config/timber.toml` | timber's policy for millpond: the component `millpond`, of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock` and `flake.nix`, with the prefix `v`; the component `site`, one archive with the prefix `site-v`; their bump; and the site's Worker, which follows beta |
+| `.config/timber.toml` | timber's policy for millpond: the component `millpond`, of no output, over `.prototools`, `Cargo.lock`, `Cargo.toml`, `crates/**`, `flake.lock`, `flake.nix` and `plugins/boomdrive/**`, the plugin that the same tag holds, with the prefix `v`; the component `site`, one archive with the prefix `site-v`; their bump; and the site's Worker, which follows beta |
 | `.config/sluice.toml` | sluice's gate: `#check-static`, `#check-openspec` and the site's archive, on the pool, on every branch. While nobody uses millpond, a merge checks format, lint, types and specs, and the tests, `#check-fast`, run by hand |
 | `.github/workflows/` | sluice's pool, `sluice.yml` and `sluice-pr.yml`, by sluice's action, and timber's one workflow, `timber.yml`, which `timber init actions` writes: at each push to main timber's publish and follow, and each apply the cloud dispatches, by one step of `boomdrivedev/timber-action` |
 | `deny.toml` | `root:licenses`, which the gate runs: cargo-deny fails a crate of millpond's build with no license, or one off its list |

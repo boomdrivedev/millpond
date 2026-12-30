@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/millpond"]
+members = ["crates/millpond", "plugins/boomdrive"]
 
 [workspace.package]
 # No manifest names millpond's version: git-cliff names it in timber's
@@ -36,6 +36,9 @@ weir-instance = { git = "https://github.com/boomdrivedev/weir", rev = "0b7ebf94d
 # What weir's check of a commit finds as a secret in words, asked before a
 # launch whose record it would refuse.
 weir-words = { git = "https://github.com/boomdrivedev/weir", rev = "0b7ebf94dbe857847322b3e70c6c20575d9bc6c3" }
+# weir's one reader of a kind's package, through which the plugin's tests
+# read millpond/curate as flume reads it.
+weir-kinds = { git = "https://github.com/boomdrivedev/weir", rev = "0b7ebf94dbe857847322b3e70c6c20575d9bc6c3" }
 # A host's attachment to the cloud: the accounts' host.toml, which names
 # the drives whose stores sync, and the host's key the sync's tokens are
 # asked with (a-hosts-attachment-lies-in-flumes-configuration-folder).

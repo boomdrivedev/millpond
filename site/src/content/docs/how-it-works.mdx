@@ -482,10 +482,12 @@ work starts. The answer names the batch, the signals that passed, the new
 intents and those that Boom now holds from it. A signal that the file
 leaves out stays unmoved, and the next `signals` lists it again.
 
-Boomdrive's cloud gives the flume kind that makes such a run,
+The Boomdrive plugin of millpond gives the flume kind that makes such a run,
 `millpond/curate`.
 Its one agent reads the signals and writes the file, and its program hands
-the file to `millpond curate`. A refused file goes back to the agent once.
+the file to `millpond curate`. The agent asks at most three questions for a
+piece of work. You answer each in words, by one pick, by several or with a
+number. A refused file goes back to the agent once.
 The kind needs a flume that reads a stage's `context`.
 
 | Move | What follows |

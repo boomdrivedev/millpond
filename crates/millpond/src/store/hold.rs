@@ -226,6 +226,15 @@ impl Held<'_> {
         }
     }
 
+    /// The events under the store's head, in its order, as the store's hash
+    /// tree reads them. No event that waits on the host's copy is among them.
+    pub fn history(&self) -> Result<Vec<weir_tree::Event>, String> {
+        match &self.by {
+            By::Alone(store) => store.history().map_err(|why| why.to_string()),
+            By::Host(led) => self.stores.block_on(led.history()),
+        }
+    }
+
     /// The inbox and the settings at the head of the host's copy.
     pub fn read(&self) -> Result<Read, String> {
         match &self.by {

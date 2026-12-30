@@ -45,7 +45,8 @@ A closed item with a brief and no send, of a rule that names a place kind
 and a repository and whose level has a number, SHALL be sent by `flume
 launch --json` with `--kind` the rule's kind, `--name <item>--1`, and
 `--repository` the folder of the rule's repository (52; C.5), unless it is
-an update that waits by `update-limit`.
+an update that waits by `update-limit`, or the settings may start no work by
+`inbox-settings`.
 
 #### Scenario: The family's item launched
 

@@ -249,6 +249,38 @@ impl Led {
         }
     }
 
+    /// The events of the store up to its settled number, after which an
+    /// event's number can still change.
+    pub async fn history(&self) -> Result<Vec<weir_tree::Event>, String> {
+        let ask = wire::Ask::After {
+            store: self.id.clone(),
+            after: 0,
+        };
+        let mut lines = self.lines.lock().await;
+        send(&mut lines, &ask).await?;
+        let mut events: Vec<weir_tree::Event> = Vec::new();
+        loop {
+            match next(&mut lines).await.map_err(Lost::words)? {
+                wire::Line::Event(event) => events.push(weir_tree::Event {
+                    number: event.number,
+                    parent: event.parent,
+                    name: event.name,
+                    args: event.args,
+                    client: event.client,
+                    session: event.session,
+                }),
+                // Each event after it follows as the log now holds it.
+                wire::Line::Renumbered(kept) => events.retain(|event| event.number <= kept),
+                wire::Line::At(at) => {
+                    events.retain(|event| event.number <= at.settled);
+                    return Ok(events);
+                }
+                wire::Line::Refused(refusal) => return Err(refusal.why),
+                _ => return Err("millpond host answered a read with another line".into()),
+            }
+        }
+    }
+
     /// The name of each host that the cloud shows connected to the store,
     /// asked of the cloud for at most `within`, or why that is not known. A
     /// resident of an older build does not know the ask.

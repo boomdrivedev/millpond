@@ -52,6 +52,8 @@ weir-ledger = { git = "https://github.com/boomdrivedev/weir", rev = "0b7ebf94dbe
 weir-tree = { git = "https://github.com/boomdrivedev/weir", rev = "0b7ebf94dbe857847322b3e70c6c20575d9bc6c3" }
 serde_json_canonicalizer = "0.4"
 sha2 = "0.11"
+# The form in which the ledger writes the root of a store's head.
+base64 = "0.22"
 # LiveStore's Rust client, its schema and its sync, at the source and
 # revision that weir's workspace names at the revision millpond takes weir
 # at, afterthought's livestore-contrib at e25663e6, so that a build holds

@@ -278,6 +278,25 @@ impl Accounts {
             .map(|account| account.host_toml)
     }
 
+    /// Whether an account holds `drive`, or why that is not known: a file that
+    /// does not read may be the one that names the drive's account.
+    pub fn holds(&self, drive: &DriveId) -> Result<bool, String> {
+        if drive.as_str() == LOCAL {
+            return Ok(false);
+        }
+        let listed = self.drives().map_err(|why| why.to_string())?;
+        if let Some(kept) = listed.drives.iter().find(|kept| kept.id == drive.as_str()) {
+            return Ok(kept.account.is_some());
+        }
+        match listed.unread.first() {
+            None => Ok(false),
+            Some(unread) => Err(format!(
+                "whether an account holds the drive {} is not known: {unread}",
+                drive.as_str()
+            )),
+        }
+    }
+
     /// What attaches `drive`'s store to its object, where a `host.toml`
     /// names it: none otherwise, and the store has no backend. weir syncs
     /// the store only where that file also lists millpond's store among

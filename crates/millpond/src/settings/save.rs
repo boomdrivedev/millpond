@@ -55,19 +55,8 @@ pub struct Save<'a> {
 /// not read save nothing.
 pub fn save(stores: &Stores, save: Save<'_>, owner: &Owner<'_>) -> Result<Value, String> {
     Settings::read(Some(save.text))?;
-    // A file that does not read may be the one that names the drive's account.
-    let drives = stores.accounts.drives().map_err(|why| why.to_string())?;
-    if stores.accounts.naming(save.drive).is_some() {
+    if stores.accounts.holds(save.drive)? {
         return signed(stores, save, owner);
-    }
-    let kept = |kept: &weir_attach::KeptDrive| kept.id == save.drive.as_str();
-    if let Some(unread) = drives.unread.first() {
-        if save.drive.as_str() != crate::store::drive::LOCAL && !drives.drives.iter().any(kept) {
-            return Err(format!(
-                "whether an account holds the drive {} is not known: {unread}",
-                save.drive.as_str()
-            ));
-        }
     }
     let held = stores.hold(save.drive)?;
     let answer = record(&held, save.drive.as_str(), save.text, save.host, save.at);

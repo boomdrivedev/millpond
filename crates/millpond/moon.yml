@@ -34,9 +34,11 @@ tasks:
     inputs: ['/devenv.nix', '/devenv.yaml', '/devenv.lock']
     options: {runFromWorkspaceRoot: true}
   # A script, so it takes no argument after `--` and always runs the whole suite.
+  # Its tests read the examples of the plugin's sort, and nothing else of the
+  # plugin.
   test:
     script: 'cargo test -p millpond'
-    inputs: ['/crates/millpond/**/*', '/devenv.yaml', 'examples/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
+    inputs: ['/crates/millpond/**/*', '/plugins/boomdrive/tests/examples/**/*', '/devenv.yaml', 'examples/**/*', '/Cargo.toml', '/Cargo.lock', '/devenv.nix', '/devenv.lock', '/.prototools']
     tags: [check-fast]
     options: {runFromWorkspaceRoot: true}
   # For a place at work, and no check: the tests named after `--`.

@@ -1,0 +1,49 @@
+{
+  "joins": [
+    {
+      "signal": "palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1",
+      "intent": "the-shop-reminds-a-buyer-whose-order-waits"
+    }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-shop-reminds-a-buyer-whose-order-waits",
+      "subject": "The shop reminds a buyer whose order waits too long at the counter",
+      "brief": "> The shop reminds a buyer whose order waits too long at the counter.\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "Reminders for waiting orders",
+      "kind": "ruling",
+      "intents": ["the-shop-reminds-a-buyer-whose-order-waits"],
+      "claims": [],
+      "why": "The words say what must hold, and leave open how long is too long and how the reminder reaches the buyer.",
+      "questions": [
+        {
+          "id": "days",
+          "text": "After how many days at the counter should the shop remind the buyer?",
+          "answer": "number",
+          "unit": "days",
+          "least": 1,
+          "most": 30,
+          "start": 3
+        },
+        {
+          "id": "channel",
+          "text": "The order form asks for an email address and a phone number.\nHow should the reminder reach the buyer?",
+          "answer": "several",
+          "least": 1,
+          "most": 2,
+          "options": [
+            { "id": "email", "label": "By email", "detail": "The buyer finds the reminder in their mail." },
+            { "id": "text-message", "label": "By text message", "detail": "The buyer gets the reminder on their phone." }
+          ]
+        }
+      ]
+    }
+  ]
+}

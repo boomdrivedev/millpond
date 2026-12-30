@@ -1,0 +1,36 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-d0123456789abcdef0123456789abcde#1", "intent": "the-shop-has-one-rule-on-phone-orders" },
+    { "signal": "mail/msg-e0123456789abcdef0123456789abcde#1", "intent": "the-shop-has-one-rule-on-phone-orders" }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-shop-has-one-rule-on-phone-orders",
+      "subject": "The shop has one rule on phone orders",
+      "brief": "> Take orders by phone\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-d0123456789abcdef0123456789abcde#1\n\n> Take no orders by phone\n\nshop@example.com, 2026-01-06 10:30 UTC, mail/msg-e0123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "Orders by phone",
+      "kind": "ruling",
+      "intents": ["the-shop-has-one-rule-on-phone-orders"],
+      "claims": [],
+      "why": "One note asks for orders by phone, and another asks for none.",
+      "questions": [
+        {
+          "id": "phone-orders",
+          "text": "Should the shop take orders by phone?",
+          "answer": "one",
+          "options": [
+            { "id": "take", "label": "Take orders by phone", "detail": "From the palette, on Monday 5 January." },
+            { "id": "none", "label": "Take no orders by phone", "detail": "From a mail, on Tuesday 6 January." }
+          ]
+        }
+      ]
+    }
+  ]
+}

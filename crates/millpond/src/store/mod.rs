@@ -14,6 +14,7 @@ pub(crate) mod fixture;
 pub mod hold;
 pub mod kept;
 pub mod led;
+pub mod ledger;
 pub mod open;
 pub mod read;
 pub mod synced;
@@ -111,8 +112,8 @@ pub const WRITTEN: &[(&str, &str)] = &[
     (v1::BatchPassed::NAME, "/elaborations/*/questions/*/unit"),
 ];
 
-/// Each field of [`SPEAKS`]'s events that holds a window's name, or a branch
-/// made from one: a rule's name with the time that its window closed at, a
+/// Each field of [`SPEAKS`]'s events that holds a hash or a signature, or a
+/// window's name, or a branch made from one: a rule's name with the time that its window closed at, a
 /// long run of mixed characters that is no secret
 /// ([`weir_resident::check::Fields::identifiers`]).
 pub const IDENTIFIERS: &[(&str, &str)] = &[
@@ -121,6 +122,10 @@ pub const IDENTIFIERS: &[(&str, &str)] = &[
     (v1::WindowSent::NAME, "/window"),
     (v1::SendLanded::NAME, "/window"),
     (v1::SendLanded::NAME, "/branch"),
+    (v1::SettingsSet::NAME, "/read_up_to/head"),
+    (v1::SettingsSet::NAME, "/replaces"),
+    (v1::SettingsSet::NAME, "/signature"),
+    (v1::SettingsSet::NAME, "/signers_last_act"),
 ];
 
 /// A store that speaks each event of [`crate::events::NAMES`], so a unit
@@ -233,7 +238,7 @@ mod spoken {
 /// The check of `millpond:schema-generated`, the example's own file.
 #[cfg(test)]
 #[path = "../../examples/schema-generated/check.rs"]
-mod check;
+pub(crate) mod check;
 
 /// The generated events are what weir's generator writes from the pinned
 /// published copy, decided by the one check `millpond:schema-generated`

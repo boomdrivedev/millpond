@@ -97,6 +97,17 @@ async fn answered(ask: &Ask, store: &Arc<OpenStore>, lines: &mut Writer<'_>) -> 
             write::settle(store).await;
             Line::Settled {}
         }
+        Ask::Head { .. } => {
+            let read = store.clone();
+            let head = tokio::task::spawn_blocking(move || read.head());
+            match head.await.map_err(io::Error::other)? {
+                Ok(head) => Line::Head(head.size, head.root),
+                Err(why) => {
+                    let why = why.to_string();
+                    Line::Refused(refusal(Code::Unreadable, why, Some(store.id())))
+                }
+            }
+        }
         Ask::Connected { within_ms, .. } => {
             match synced::connected_hosts(store, Duration::from_millis(*within_ms)).await {
                 Ok(hosts) => Line::Connected(hosts),

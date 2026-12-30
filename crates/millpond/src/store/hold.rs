@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use weir_resident::check::Spoken;
+use weir_resident::ledger_head::HeadAt;
 use weir_resident::store::{DriveId, OpenError, OpenStore, STORES};
 use weir_resident::sync::Attached;
 use weir_resident::tasks::Tasks;
@@ -38,7 +39,7 @@ pub const WAIT: Duration = Duration::from_secs(30);
 pub const PULL_WAIT: Duration = Duration::from_secs(30);
 
 /// How long an opening waits between its tries of a held store.
-const AGAIN: Duration = Duration::from_millis(250);
+pub(super) const AGAIN: Duration = Duration::from_millis(250);
 
 /// Opens the drive's store as [`open::open`] does, trying again while
 /// another process holds it, for up to [`WAIT`]; then refuses naming the
@@ -213,6 +214,15 @@ impl Held<'_> {
         match &self.by {
             By::Alone(store) => open::acts(store),
             By::Host(led) => Ok(self.stores.block_on(led.rows())?.acts),
+        }
+    }
+
+    /// The store's head: the number of the events that its source holds, and
+    /// the root of its hash tree over them.
+    pub fn head(&self) -> Result<HeadAt, String> {
+        match &self.by {
+            By::Alone(store) => store.head().map_err(|why| why.to_string()),
+            By::Host(led) => self.stores.block_on(led.head()),
         }
     }
 

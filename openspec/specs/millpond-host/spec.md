@@ -164,7 +164,7 @@ A drive whose store does not open or whose tick fails SHALL hold no other drive,
 
 ### Requirement: The program answers millpond's commands on one socket
 
-`millpond host` SHALL answer on one Unix socket in millpond's state folder, open to its own user alone: the events of a store it holds, a subscription and a commit, as weir's residents do; and the whole read of a drive's inbox, its sync, a wait until the copy has caught up, a wait until its events reached the cloud, and who the cloud shows connected to the store (`each-resident-serves-its-stores-to-a-caller-on-the-host`).
+`millpond host` SHALL answer on one Unix socket in millpond's state folder, open to its own user alone: the events of a store it holds, a subscription and a commit, as weir's residents do; and the whole read of a drive's inbox, its sync, a wait until the copy has caught up, a wait until its events reached the cloud, the store's head, and who the cloud shows connected to the store (`each-resident-serves-its-stores-to-a-caller-on-the-host`).
 
 #### Scenario: A read while the program runs
 

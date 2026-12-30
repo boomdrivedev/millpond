@@ -222,7 +222,7 @@ A commit that a command asks of `millpond host` SHALL name the last event
 of the inbox that it was formed on. Where the store holds a later one,
 nothing SHALL be written, and the command SHALL read again and form its
 write again, for up to 30 seconds, then refuse naming the store. An event
-that no read formed, as the settings', names none.
+that no read formed names none.
 
 #### Scenario: Another write between a read and its commit
 
@@ -236,7 +236,8 @@ that holds the drive, and open no store. Where none does, it SHALL open the
 store only to read or write it, and shut it before an adapter runs, flume
 launches a place or sluice answers; while another process holds the store it
 SHALL wait for it up to 30 seconds, then refuse naming the store (104; 4;
-`a-millpond-command-opens-its-store-only-to-read-or-write-it`).
+`a-millpond-command-opens-its-store-only-to-read-or-write-it`). A signed save
+of the settings opens its own copy.
 
 #### Scenario: A landing while the program runs
 
@@ -259,7 +260,7 @@ Where the store has a backend, a command that wrote SHALL wait for its
 events to reach the cloud, and a tick for every event of the host's copy,
 up to 30 seconds, before it shuts the store; an event not pushed by then
 SHALL stay on the host's copy, and the command SHALL answer as it would
-have.
+have. `inbox-settings` says what a signed save of the settings does.
 
 #### Scenario: A landing while the cloud does not answer
 

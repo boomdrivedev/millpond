@@ -470,13 +470,8 @@ repository = "~/Code/millpond"
 priority = "normal"
 window = "*/10 * * * *"
 "#;
-        let set = Event::SettingsSet(crate::events::v1::SettingsSet {
-            at: crate::events::v1::At("2026-12-15T08:00:00Z".into()),
-            host: crate::events::v1::Host("deneb".into()),
-            text: settings.into(),
-        });
         let held = scratch.stores.hold(&local()).unwrap();
-        held.commit(set).unwrap();
+        crate::settings::record(&held, "local", settings, "deneb", "2026-12-15T08:00:00Z").unwrap();
         held.shut();
         commit(&scratch, &[palette_offer()]);
         let (taken, errors) = take(&scratch);

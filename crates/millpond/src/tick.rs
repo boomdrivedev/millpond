@@ -1023,7 +1023,7 @@ fn unrecorded(target: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
@@ -1055,7 +1055,8 @@ mod tests {
 
     /// The object's words where it refuses a batch, as the cloud words a
     /// refusal: the event's name, then why.
-    const REFUSED: &str = "v1.BatchPassed is of no version that the cloud speaks for the store";
+    pub(crate) const REFUSED: &str =
+        "v1.BatchPassed is of no version that the cloud speaks for the store";
 
     /// The new intent of the tests' batch.
     const INTENT: &str = "the-shop-has-one-page";
@@ -1067,14 +1068,14 @@ mod tests {
     /// and, while it refuses, answers each push in the object's place that
     /// it is refused, as the cloud's object answers one that fails its
     /// checks. weir's fake cloud refuses no push.
-    struct Door {
-        origin: String,
+    pub(crate) struct Door {
+        pub(crate) origin: String,
         refuses: Arc<AtomicBool>,
     }
 
     impl Door {
         /// A door to `cloud`, which refuses each push until it is opened.
-        async fn before(cloud: &Cloud) -> Door {
+        pub(crate) async fn before(cloud: &Cloud) -> Door {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let origin = format!("http://{}", listener.local_addr().unwrap());
             let refuses = Arc::new(AtomicBool::new(true));

@@ -690,12 +690,7 @@ window = "*/10 * * * *"
     /// Records `text` as the scratch store's settings.
     fn set_settings(scratch: &Scratch, text: &str) {
         let held = scratch.stores.hold(&local()).unwrap();
-        held.commit(Event::SettingsSet(crate::events::v1::SettingsSet {
-            at: crate::events::v1::At("2026-12-09T11:00:00Z".into()),
-            host: crate::events::v1::Host("deneb".into()),
-            text: text.into(),
-        }))
-        .unwrap();
+        crate::settings::record(&held, "local", text, "deneb", "2026-12-09T11:00:00Z").unwrap();
         held.shut();
     }
 

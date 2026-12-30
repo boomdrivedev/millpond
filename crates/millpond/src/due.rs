@@ -198,7 +198,9 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::store::fixture::{capture_line, line, pass, signal, Host, FAMILY, ITEM, KEY};
+    use crate::store::fixture::{
+        capture_line, line, pass, settings_set, signal, Host, FAMILY, ITEM, KEY,
+    };
     use crate::store::read;
     use crate::store::synced::Cloud;
 
@@ -350,8 +352,7 @@ mod tests {
         let next = looked_on("vega", &events, &cloud(0), false, &answered);
         assert_eq!(next.due, []);
 
-        let set = json!({"text": "[policy]\nhost = \"vega\"\n", "host": "altair", "at": AT});
-        events.push(("v1.SettingsSet".to_string(), set));
+        events.push(settings_set("[policy]\nhost = \"vega\"\n", "altair", AT));
         let named = looked_on("vega", &events, &cloud(0), false, &answered);
         assert_eq!(named.due, [batch]);
         answered.ticked(named, false);
@@ -368,13 +369,13 @@ mod tests {
         let unnamed = family_on(None);
         // The item's window has come since its release was taken.
         let taken_at = "2026-11-19T10:03:00Z";
-        let set = json!({"text": unnamed, "host": "altair", "at": taken_at});
+        let set = settings_set(&unnamed, "altair", taken_at);
         let mut altair = Host::new("altair");
         let take = altair.take_line(&line("sluice", "0.97.0"), Some(&unnamed), taken_at);
         let words = altair.take_line(&capture_line("a", "palette"), None, AT);
         let joins = [("a#1", "the-shop-has-one-page")];
         let sorted = altair.pass(pass("curate--2027-01-04-a", &joins, &[], &[]), AT);
-        let mut events = vec![("v1.SettingsSet".to_string(), set), take, words, sorted];
+        let mut events = vec![set, take, words, sorted];
         let only_on_altair = |events: &[(String, Value)], due: Due| {
             for (machine, is_due) in [("altair", true), ("vega", false)] {
                 let look = looked_on(machine, events, &cloud(0), false, &Answered::default());
@@ -405,9 +406,9 @@ mod tests {
         let text =
             format!("{family}\n[adapters.releases]\nhost = \"vega\"\nschedule = \"0 * * * *\"\n");
         let at = "2026-11-19T10:03:00Z";
-        let set = json!({"text": text, "host": "altair", "at": at});
+        let set = settings_set(&text, "altair", at);
         let release = Host::new("altair").take_line(&line("sluice", "0.97.0"), Some(&family), at);
-        let events = [("v1.SettingsSet".to_string(), set), release];
+        let events = [set, release];
         for (machine, due) in [
             ("altair", vec![Due::Close(ITEM.into())]),
             ("vega", vec![Due::Adapter("releases".into())]),

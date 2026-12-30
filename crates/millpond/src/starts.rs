@@ -492,7 +492,7 @@ mod tests {
 
     use super::*;
     use crate::settings::Settings;
-    use crate::store::fixture::Host;
+    use crate::store::fixture::{settings_set, Host};
 
     /// The item of the rule `acme-patches` of versions taken at 10:03 on
     /// 2026-12-24.
@@ -657,8 +657,7 @@ window = "*/10 * * * *"
     /// The settings of the rule whose outcome is `outcome`, set as an event.
     fn set(outcome: &str) -> (String, Value) {
         let text = settings(outcome);
-        let args = json!({"text": text, "host": "deneb", "at": "2026-12-24T09:00:00Z"});
-        ("v1.SettingsSet".to_string(), args)
+        settings_set(&text, "deneb", "2026-12-24T09:00:00Z")
     }
 
     /// Each start of `host`'s items under its newest settings, by its item and

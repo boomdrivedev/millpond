@@ -1785,6 +1785,8 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "serde_json_canonicalizer",
+ "sha2 0.11.1",
  "tempfile",
  "time",
  "tokio",
@@ -1796,11 +1798,14 @@ dependencies = [
  "weir-capture",
  "weir-duration",
  "weir-instance",
+ "weir-ledger",
  "weir-pack",
  "weir-policy",
  "weir-resident",
  "weir-schema",
+ "weir-sign",
  "weir-signals",
+ "weir-tree",
  "weir-words",
 ]
 
@@ -3754,6 +3759,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "weir-ledger"
+version = "0.0.0"
+source = "git+https://github.com/boomdrivedev/weir?rev=0b7ebf94dbe857847322b3e70c6c20575d9bc6c3#0b7ebf94dbe857847322b3e70c6c20575d9bc6c3"
+dependencies = [
+ "base64 0.22.1",
+ "livestore-schema",
+ "serde",
+ "serde_json",
+ "ssh-key",
+ "time",
+ "weir-attach",
+ "weir-instance",
+ "weir-resident",
+ "weir-sign",
+ "weir-tree",
+]
+
+[[package]]
 name = "weir-pack"
 version = "0.0.0"
 source = "git+https://github.com/boomdrivedev/weir?rev=0b7ebf94dbe857847322b3e70c6c20575d9bc6c3#0b7ebf94dbe857847322b3e70c6c20575d9bc6c3"
@@ -3849,6 +3872,7 @@ version = "0.0.0"
 source = "git+https://github.com/boomdrivedev/weir?rev=0b7ebf94dbe857847322b3e70c6c20575d9bc6c3#0b7ebf94dbe857847322b3e70c6c20575d9bc6c3"
 dependencies = [
  "base64 0.22.1",
+ "ed25519-dalek",
  "p256",
  "sha2 0.11.1",
  "ssh-key",

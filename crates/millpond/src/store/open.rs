@@ -54,7 +54,7 @@ pub const STORE: &str = "millpond";
 
 /// The first word of each call the host signs to the cloud, as flume's
 /// attach names it.
-const HOST_CALLS_WORD: &str = "boomdrive";
+pub(super) const HOST_CALLS_WORD: &str = "boomdrive";
 
 /// The scheme of the header of each call the host signs to the cloud.
 const HOST_CALLS_SCHEME: &str = "BoomdriveHost";
@@ -566,7 +566,7 @@ pub fn folders(state: &Path) -> Folders {
 }
 
 /// The labels of each call that the host makes to the cloud.
-fn labels() -> CallLabels {
+pub(super) fn labels() -> CallLabels {
     CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
         .expect("the host's calls' labels are labels")
 }

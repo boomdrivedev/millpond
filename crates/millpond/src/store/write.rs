@@ -26,7 +26,7 @@ use crate::events::{v1, Event};
 pub const PUSH_WAIT: Duration = Duration::from_secs(30);
 
 /// How long the wait for the push sleeps between its looks at the sync.
-const LOOK: Duration = Duration::from_millis(250);
+pub(crate) const LOOK: Duration = Duration::from_millis(250);
 
 /// The move by which a capture's rule joined a signal to the rule's window:
 /// the capture's own, `<key>#1`, or, for a capture that answers a wait, the
@@ -329,7 +329,16 @@ pub fn event(act: Act, host: &str, at: &str, records: Vec<Record>) -> Event {
         Act::Pass(pass) => Event::BatchPassed(v1::BatchPassed {
             at,
             rules: pass.rules(),
-            attaches: pass.attaches,
+            // The run's file names no elaboration of an attach.
+            attaches: pass
+                .attaches
+                .into_iter()
+                .map(|attach| v1::Attach {
+                    elaboration: None,
+                    intent: attach.intent,
+                    signal: attach.signal,
+                })
+                .collect(),
             batch: v1::Batch(pass.batch),
             chores: pass.chores,
             elaborations: pass.elaborations,

@@ -13,12 +13,15 @@ use weir_capture::{
     Wrote,
 };
 use weir_policy::{People, Policy};
+use weir_resident::ledger_head::HeadAt;
 use weir_resident::store::OpenStore;
 use weir_signals::{ImportedCapture, InboxAt, Outcome, Write};
+use weir_tree::RightEdge;
 
 use super::read::{lay, Read};
 use super::write::{self, Act, Formed, Pass};
-use crate::events::v1;
+use crate::events::{v1, Event};
+use crate::settings::act::Base;
 
 /// The key of sluice 0.97.0's release.
 pub const KEY: &str = "release/github/boomdrivedev/sluice/0.97.0";
@@ -106,6 +109,21 @@ pub fn capture_line(key: &str, source: &str) -> String {
         },
     }})
     .to_string()
+}
+
+/// The settings `text`, which `host` saved at `at` as a drive with no account
+/// takes them, over an empty store.
+pub fn settings_set(text: &str, host: &str, at: &str) -> (String, Value) {
+    let base = Base {
+        replaces: None,
+        read_up_to: HeadAt {
+            size: 0,
+            root: RightEdge::default().root(),
+        },
+        signers_last_act: None,
+    };
+    let event = Event::SettingsSet(base.act("local", text, host, at));
+    (event.name().to_string(), event.args())
 }
 
 /// The own signal of the capture under `key`.

@@ -16,8 +16,10 @@ use serde_json::Value;
 use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
+use weir_resident::ledger_head::HeadAt;
 use weir_resident::serve::wire::{self, CallerHello, Code, NewEvent, Refusal};
 use weir_resident::serve::Connection;
+use weir_tree::TreeHash;
 
 use super::read::Offered;
 use super::synced::Synced;
@@ -55,6 +57,8 @@ pub enum Ask {
     CaughtUp { store: String, within_ms: u64 },
     /// Waits as a write waits for its push.
     Settle { store: String },
+    /// The store's head.
+    Head { store: String },
     /// Who is connected to the store, asked of the cloud for at most
     /// `within_ms`.
     Connected { store: String, within_ms: u64 },
@@ -68,6 +72,7 @@ impl Ask {
             | Ask::Sync { store }
             | Ask::CaughtUp { store, .. }
             | Ask::Settle { store }
+            | Ask::Head { store }
             | Ask::Connected { store, .. } => store,
         }
     }
@@ -87,6 +92,8 @@ pub enum Line {
     /// The copy did not catch up, in weir's words.
     Behind(String),
     Settled {},
+    /// The number of the store's events, and the root of its hash tree.
+    Head(u64, TreeHash),
     /// The name of each host that the cloud shows connected.
     Connected(Vec<String>),
     /// The cloud did not say who is connected, in weir's words.
@@ -224,6 +231,20 @@ impl Led {
         let store = self.id.clone();
         match self.one(&Ask::Settle { store }).await? {
             Line::Settled {} => Ok(()),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    /// The store's head. A resident of an older build does not know the ask.
+    pub async fn head(&self) -> Result<HeadAt, String> {
+        let store = self.id.clone();
+        match self.one(&Ask::Head { store }).await? {
+            Line::Head(size, root) => Ok(HeadAt { size, root }),
+            Line::Refused(refusal) if refusal.code == Code::Unread => Err(
+                "the millpond host that runs here is of an older build, which does not give the \
+                 store's head: restart it"
+                    .into(),
+            ),
             other => Err(unexpected(other)),
         }
     }

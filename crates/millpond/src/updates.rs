@@ -826,7 +826,7 @@ mod tests {
     use crate::host::Inbox;
     use crate::settings::Settings;
     use crate::store::drive::local;
-    use crate::store::fixture::{pass, Host};
+    use crate::store::fixture::{pass, settings_set, Host};
     use crate::store::Scratch;
 
     /// The rules `web-bumps` and `api-bumps`, each of one repository and
@@ -1339,10 +1339,7 @@ priority = "normal"
     fn trust_counts_from_when_it_is_given_until_it_is_taken() {
         let trusting = RULES.to_string();
         let without = RULES.replacen("advisories = true\n", "", 1);
-        let set = |text: &str| {
-            let args = json!({"text": text, "host": "deneb", "at": "2026-12-19T09:00:00Z"});
-            ("v1.SettingsSet".to_string(), args)
-        };
+        let set = |text: &str| settings_set(text, "deneb", "2026-12-19T09:00:00Z");
         let answered = |host: &Host| -> Vec<bool> {
             let settings = starts::settings_here(&host.read(), None).unwrap();
             let owed = starts::all_owed(&host.head(), &settings.keeper.unwrap());

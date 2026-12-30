@@ -70,6 +70,7 @@ model {
     command -[calls]-> boomdrive.boom 'takes notes, proposes intents'
     command -[calls]-> boomdrive.flume 'launches work with'
     command -[calls]-> boomdrive.sluice 'asks what landed'
+    command -[calls]-> boomdrive.timber 'asks which key signs'
     command -[calls]-> boomdrive.cloud 'syncs its store with'
     command -[calls]-> boomdrive.weir 'builds in'
     resident -[calls]-> command 'starts each tick of'

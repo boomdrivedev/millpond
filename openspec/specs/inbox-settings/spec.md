@@ -155,6 +155,68 @@ over an empty store would hold in any store of the drive that starts over.
 - **WHEN** settings are saved in a drive of an account whose inbox holds nothing yet
 - **THEN** the save is refused, saying to capture something first
 
+### Requirement: Work starts only by settings that a member signed
+
+In a drive of an account, a tick SHALL launch a place only where the newest
+settings carry a member's signature, made with a touch, whose key counts for
+them in the account's ledger as this host holds it. It SHALL look right before
+its first launch. A drive with no account SHALL be free of it
+(`an-act-counts-for-good-once-its-head-is-in-the-ledger-before-any-revocation`).
+
+#### Scenario: Unsigned settings
+
+- **WHEN** a rule's item closes in a drive of an account whose newest settings nobody signed
+- **THEN** flume is asked for no launch, and no send is recorded
+
+#### Scenario: Settings signed again
+
+- **WHEN** an owner then saves the settings with a touch
+- **THEN** the next tick launches the item's place
+
+#### Scenario: Work in a drive with no account
+
+- **WHEN** a rule's item closes in the drive `local`, whose settings are unsigned
+- **THEN** its place is launched, and no ledger is read
+
+#### Scenario: A key that was revoked
+
+- **WHEN** the key that signed the newest settings was revoked before a head of the store that holds the save entered the ledger
+- **THEN** no place is launched
+
+#### Scenario: A key that was revoked later
+
+- **WHEN** the key was revoked after such a head entered the ledger
+- **THEN** the place is launched
+
+### Requirement: An old signature starts no work
+
+A signature SHALL start work only where its save names the drive and replaces
+the settings before it. A save from before the signed form SHALL count as
+unsigned.
+
+#### Scenario: Settings of the earlier form
+
+- **WHEN** an earlier millpond saved the newest settings, with no signature, in a drive of an account
+- **THEN** no place is launched
+
+#### Scenario: A signature of another drive
+
+- **WHEN** the newest settings hold a signed save that names another drive
+- **THEN** no place is launched
+
+### Requirement: Settings that start no work stop nothing else
+
+Where the settings may start no work, or the ledger does not say who signed
+them, the tick's errors SHALL say so once, and in the first case that an owner
+saves the settings again. The starts SHALL count in no number of a day and as
+no refusal of flume's, and stay owed. The tick SHALL do everything else that it
+does.
+
+#### Scenario: Two starts by unsigned settings
+
+- **WHEN** two items are to start by settings that nobody signed, and two offers wait
+- **THEN** the tick takes both offers and closes the items, and gives one error, which names `millpond settings --set`
+
 ### Requirement: The settings are answered as recorded
 
 `millpond settings` SHALL answer, from the drive's store, the newest

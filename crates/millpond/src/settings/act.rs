@@ -7,7 +7,7 @@ use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use weir_ledger::{Held, Principal};
 use weir_resident::ledger_head::HeadAt;
-use weir_sign::{signing_key, verify, PublicKey};
+use weir_sign::{signing_key, verify, PublicKey, Touch};
 
 use crate::events::v1;
 
@@ -52,10 +52,17 @@ pub fn saves(acts: &[(u64, String, Value)], size: u64) -> Vec<&Value> {
         .collect()
 }
 
+/// Who signed a save, with which key, and whether a touch did.
+pub struct SignedBy {
+    pub key: PublicKey,
+    pub principal: Principal,
+    pub touch: Touch,
+}
+
 /// Who signed the save `args`: the holder of the key whose signature verifies
-/// over it, or none where nobody that the ledger held did
-/// (who-signed-is-read-from-the-key).
-fn signer(args: &Value, holders: &dyn Holders) -> Result<Option<Principal>, String> {
+/// over it, a revoked key's among them, or none where nobody that the ledger
+/// held did (who-signed-is-read-from-the-key).
+pub fn signed_by(args: &Value, holders: &dyn Holders) -> Result<Option<SignedBy>, String> {
     let Some(signature) = args[SIGNATURE].as_str() else {
         return Ok(None);
     };
@@ -65,8 +72,12 @@ fn signer(args: &Value, holders: &dyn Holders) -> Result<Option<Principal>, Stri
     let Some(held) = holders.holder(&key)? else {
         return Ok(None);
     };
-    let verified = verify(NAMESPACE, &key, &signed_part(args), signature).is_ok();
-    Ok(verified.then_some(held.principal))
+    let verified = verify(NAMESPACE, &key, &signed_part(args), signature);
+    Ok(verified.ok().map(|touch| SignedBy {
+        key,
+        principal: held.principal,
+        touch,
+    }))
 }
 
 /// What a save names of the store that it is made over.
@@ -101,7 +112,7 @@ impl Base {
     ) -> Result<Base, String> {
         let mut base = Base::unsigned(acts, head);
         for args in saves(acts, head.size).into_iter().rev() {
-            if signer(args, holders)?.as_ref() == Some(member) {
+            if signed_by(args, holders)?.is_some_and(|by| by.principal == *member) {
                 base.signers_last_act = Some(id(args));
                 break;
             }

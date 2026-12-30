@@ -12,6 +12,7 @@
 pub mod act;
 pub mod owner;
 pub mod save;
+pub mod signed;
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};

@@ -37,7 +37,13 @@ setup = "proto"
 # the tests, #check-fast, run by hand.
 # site:archive too, so a bolt's version carries the files a version of main does.
 [branches."bolt/*"]
-require = ["#check-static", "#check-openspec", "site:archive"]
+require = [
+  "#check-static",
+  "#check-openspec",
+  # Off since 30 December 2026, until GitHub's jobs run the Sluice that deneb
+  # runs. Then they come back here, all together.
+  # "site:archive",
+]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]
 parallel = 4
@@ -60,7 +66,9 @@ require = [
   # Off while no account outside our own holds data: until then main may pin a
   # set that is still beta. It comes back with the first such account.
   # "millpond:schema-stable",
-  "site:archive",
+  # Off since 30 December 2026, until GitHub's jobs run the Sluice that deneb
+  # runs. Then they come back here, all together.
+  # "site:archive",
 ]
 systems = ["macos-arm64"]
 trust = ["sessions", "forge"]

@@ -64,7 +64,7 @@ model {
       }
     }
     command -[calls]-> resident 'reaches the store through'
-    command -[calls]-> inbox 'reads and writes'
+    command -[calls]-> inbox 'opens where no host runs'
     command -[calls]-> bank 'keeps raw files in'
     command -[calls]-> progress 'reads and writes'
     command -[calls]-> boomdrive.boom 'takes notes, proposes intents'
@@ -73,7 +73,7 @@ model {
     command -[calls]-> boomdrive.cloud 'syncs its store with'
     command -[calls]-> boomdrive.weir 'builds in'
     resident -[calls]-> command 'starts each tick of'
-    resident -[calls]-> inbox 'leads'
+    resident -[calls]-> inbox 'opens, reads and writes'
     resident -[calls]-> progress 'reads and writes'
     resident -[calls]-> boomdrive.cloud 'syncs its store with'
     resident -[calls]-> boomdrive.weir 'builds in'
@@ -84,6 +84,7 @@ model {
   you -[calls]-> boomdrive.millpond.command 'runs'
   you -[calls]-> boomdrive.millpond.resident 'sets up'
   you -[calls]-> boomdrive.millpond.site 'reads'
+  claude -[calls]-> boomdrive.millpond.command 'sorts signals with'
 }
 
 views {

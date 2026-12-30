@@ -1,6 +1,6 @@
 # millpond packs no output: a host takes it through Boomdrive's flake at the
 # version's tag. Its paths are what millpond's flake builds its package from, and
-# its Boomdrive plugin, which a host takes at the same tag.
+# its Boomdrive plugin, which the same tag holds.
 [[component]]
 name = "millpond"
 outputs = []

@@ -41,4 +41,4 @@ Every agent that asks a person asks in one way: the same form, and the same few 
 ## Out of scope
 
 - Giving the plugin to a computer with Boomdrive's set, and launching the kind from it. Each is planned as a unit of its own, and until both are done a drive sorts as it does today.
-- A picture for each choice, what a choice costs, steps, files and asking back. They wait on the publish of the form that holds them.
+- Parts of the form that are not published yet.

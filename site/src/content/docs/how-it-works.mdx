@@ -488,7 +488,11 @@ Its one agent reads the signals and writes the file, and its program hands
 the file to `millpond curate`. The agent asks at most three questions for a
 piece of work. You answer each in words, by one pick, by several or with a
 number. A refused file goes back to the agent once.
-The kind needs a flume that reads a stage's `context`.
+The kind needs a flume that reads a stage's `context`. No release up to
+v0.73.0 does: it passes over the key with no word, and the agent then starts
+without its brief.
+The agent runs in the mode `full`, which asks for no permission, and it can
+read the web. Run it where that is acceptable.
 
 | Move | What follows |
 |---|---|

@@ -45,6 +45,10 @@ _: {
     # then reads the workflow as one it does not write.
     ".github/workflows/sluice.yml"
     ".github/workflows/sluice-pr.yml"
+    # The drawing of the structure: LikeC4's own formatter holds it, in
+    # root:lint-structure. No formatter here reads the JSON of its settings.
+    "*.c4"
+    "structure/likec4.config.json"
     # Build outputs and caches.
     "target/**"
     ".devenv/**"

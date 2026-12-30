@@ -60,6 +60,11 @@ as the decision that changes it.
 
 @docs/architecture/core.md
 
+## Structure
+
+The drawing of what runs in millpond and what it keeps, in C4, is `structure/millpond.c4`.
+A box or an arrow changes in the commit that changes its code, and `root:lint-structure` checks the drawing.
+
 ## Builds are the scarce thing
 
 An edit runs only the checks of its own part. That is a goal of this

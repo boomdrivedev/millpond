@@ -116,28 +116,34 @@ fn offered(world: &World, package: &str, version: &str, advisory: Option<&str>, 
     std::fs::write(world.path("adapters/offered"), format!("{line}\n")).unwrap();
 }
 
-/// Has `headwater` offer the [`release`] of these, and runs it as the host's
-/// own settings do. The binary takes those only from the home folder of the
-/// account that runs it, which no test writes, so
-/// [`headwater_runs_by_the_hosts_own_settings`] runs it in a process of its
-/// own, at the world's clock.
+/// Has `headwater` offer the [`release`] of these, and runs it with
+/// [`run_with_trust`].
 fn offers(world: &World, package: &str, version: &str, advisory: Option<&str>, now: &str) {
     offered(world, package, version, advisory, now);
+    run_with_trust(world, now, &[]);
+}
+
+/// Runs `headwater`, which offers one release, as the host's own settings do,
+/// with `envs` as [`World::millpond_with`] takes them. The binary takes those
+/// settings only from the home folder of the account that runs it, which no
+/// test writes, so [`headwater_runs_by_the_hosts_own_settings`] runs it in a
+/// process of its own, at the world's clock.
+fn run_with_trust(world: &World, now: &str, envs: &[(&str, Option<&str>)]) {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.args([
         "--ignored",
         "--exact",
         "updates::headwater_runs_by_the_hosts_own_settings",
     ]);
-    let output = world.placed(command, now, &[]).output().unwrap();
+    let output = world.placed(command, now, envs).output().unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{said}");
     assert!(said.contains("1 passed"), "{said}");
 }
 
-/// The run that [`offers`] starts, in the world that its environment names.
+/// The run that [`run_with_trust`] starts, in the world that its environment names.
 #[test]
-#[ignore = "offers starts it in a world"]
+#[ignore = "run_with_trust starts it in a world"]
 fn headwater_runs_by_the_hosts_own_settings() {
     let path = std::path::PathBuf::from(std::env::var_os(CONFIG).unwrap());
     let text = std::fs::read_to_string(&path).unwrap();
@@ -448,13 +454,15 @@ fn a_run_by_a_file_that_a_variable_names_has_no_trust() {
     );
 }
 
-/// A trusted adapter's run asks the tool that it names, though the one who
-/// started millpond has another program of that name first on PATH. It sees
-/// none of their variables but the few and those that its declaration names,
-/// and a program that it needs and that is not there is named with what to do
-/// (adapter-runs, "A program of the same name", "A program that is not there").
+/// Each adapter's run asks the tool that it names, though the one who started
+/// millpond has another program of that name first on PATH, and sees none of
+/// their variables but the few. What its declaration names in `pass_env`
+/// passes in a trusted adapter's run alone, and the line of another that is
+/// not complete names what did not pass. Its secrets reach each run
+/// (adapter-runs, "A program of the same name", "A variable that nobody
+/// named", "A variable that an adapter without trust names").
 #[test]
-fn a_trusted_adapters_run_gets_a_clean_environment() {
+fn each_adapters_run_gets_a_clean_environment() {
     let world = trusting(0);
     let other = world.script(
         "other/uname",
@@ -462,69 +470,112 @@ fn a_trusted_adapters_run_gets_a_clean_environment() {
     );
     let script = world.script(
         "adapters/headwater.sh",
-        "#!/bin/sh\nuname > /dev/null\nenv > seen\necho '{\"done\": {\"listed\": 0, \"failed\": []}}'\n",
+        "#!/bin/sh\nuname > /dev/null\nenv > seen\ncat offered\necho '{\"done\": {\"listed\": 1, \"failed\": []}}'\n[ ! -e fails ]\n",
     );
-    let declare = |more: &str| {
-        let text = format!(
-            "[adapter.headwater]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = []\n{more}\n",
+    std::fs::create_dir_all(world.path("secrets")).unwrap();
+    std::fs::write(world.path("secrets/ACME_KEY"), "made-up\n").unwrap();
+    std::fs::write(
+        world.path("adapters/adapter.toml"),
+        format!(
+            "[adapter.headwater]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = [\"ACME_KEY\"]\npass_env = [\"ACME_REGION\"]\nprograms = [\"uname\"]\n",
             script.display()
-        );
-        std::fs::write(world.path("adapters/adapter.toml"), text).unwrap();
-    };
+        ),
+    )
+    .unwrap();
     let path = format!(
         "{}:{}",
         other.parent().unwrap().display(),
         std::env::var("PATH").unwrap()
     );
+    let envs = [
+        ("PATH", Some(path.as_str())),
+        ("TMPDIR", world.dir.path().to_str()),
+        ("HTTPS_PROXY", Some("http://proxy.acme.example")),
+        ("ACME_REGION", Some("west")),
+        ("ACME_SITE", Some("east")),
+    ];
+    let saw = |region: Option<&str>| {
+        assert!(
+            !world.path("other-ran").exists(),
+            "another `uname` answered"
+        );
+        let seen = std::fs::read_to_string(world.path("adapters/seen")).unwrap();
+        std::fs::remove_file(world.path("adapters/seen")).unwrap();
+        let value = |name: &str| {
+            let mut lines = seen.lines().filter_map(|line| line.split_once('='));
+            lines
+                .find(|(held, _)| *held == name)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(value("ACME_REGION"), region);
+        assert_eq!(value("ACME_KEY"), Some("made-up"));
+        assert_eq!(value("HTTPS_PROXY"), Some("http://proxy.acme.example"));
+        for held_back in ["ACME_SITE", "MILLPOND_CONFIG", "XDG_STATE_HOME", "FAKE_OUT"] {
+            assert_eq!(value(held_back), None, "{held_back}");
+        }
+        assert!(value("CAPTURE_CONFIG").is_some());
+        assert!(value("HOME").is_some());
+        assert_ne!(value("HOME"), world.path("home").to_str());
+        assert!(value("TMPDIR").is_some());
+        assert_ne!(value("TMPDIR"), world.dir.path().to_str());
+    };
     let run = |now: &str| {
-        world.millpond_with(
-            &["run", "headwater"],
-            now,
-            "",
-            &[
-                ("PATH", Some(&path)),
-                ("TMPDIR", Some(world.dir.path().to_str().unwrap())),
-                ("HTTPS_PROXY", Some("http://proxy.acme.example")),
-                ("ACME_REGION", Some("west")),
-                ("ACME_SITE", Some("east")),
-            ],
-        )
+        let ran = world.millpond_with(&["run", "headwater"], now, "", &envs);
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{said}");
     };
 
-    declare("pass_env = [\"ACME_REGION\"]\nprograms = [\"uname\"]");
-    let ran = run("2026-12-19T10:00:00Z");
-    let said = String::from_utf8_lossy(&ran.stderr);
-    assert!(ran.status.success(), "{said}");
-    assert!(
-        !world.path("other-ran").exists(),
-        "another `uname` answered"
-    );
-    let seen = std::fs::read_to_string(world.path("adapters/seen")).unwrap();
-    let value = |name: &str| {
-        let mut lines = seen.lines().filter_map(|line| line.split_once('='));
-        lines
-            .find(|(held, _)| *held == name)
-            .map(|(_, value)| value)
-    };
-    assert_eq!(value("ACME_REGION"), Some("west"));
-    assert_eq!(value("HTTPS_PROXY"), Some("http://proxy.acme.example"));
-    for held_back in ["ACME_SITE", "MILLPOND_CONFIG", "XDG_STATE_HOME", "FAKE_OUT"] {
-        assert_eq!(value(held_back), None, "{held_back}");
-    }
-    assert!(value("CAPTURE_CONFIG").is_some());
-    assert_ne!(value("HOME"), world.path("home").to_str());
-    assert!(value("TMPDIR").is_some());
-    assert_ne!(value("TMPDIR"), world.dir.path().to_str());
+    // A trusted adapter's run, by the host's own settings.
+    offered(&world, "npm/vue", "3.6.1", None, "2026-12-19T10:00:00Z");
+    run_with_trust(&world, "2026-12-19T10:00:00Z", &envs);
+    saw(Some("west"));
 
-    declare("programs = [\"no-such-tool-of-acme\"]");
-    let ran = run("2026-12-19T10:01:00Z");
-    let said = String::from_utf8_lossy(&ran.stderr);
-    assert!(!ran.status.success());
-    assert!(
-        said.contains("the program `no-such-tool-of-acme`"),
-        "{said}"
-    );
-    assert!(said.contains("install it in one of them"), "{said}");
+    // The same adapter by a file that a variable names, which gives no trust.
+    run("2026-12-19T10:01:00Z");
+    saw(None);
+
+    // An adapter that the settings do not trust, whose run then fails.
+    let settings = std::fs::read_to_string(world.path("settings.toml")).unwrap();
+    world.set_settings(&settings.replace("advisories = true\n", ""));
+    run("2026-12-19T10:02:00Z");
+    saw(None);
+    std::fs::write(world.path("adapters/fails"), "").unwrap();
+    world.millpond_with(&["run", "headwater"], "2026-12-19T10:03:00Z", "", &envs);
+    saw(None);
+    let status = world.json(&["status"], "2026-12-19T10:03:00Z", "");
+    let last = &status["adapters"]["headwater"]["status"]["last_report"];
+    let last = last.as_str().unwrap();
+    assert!(last.contains("so ACME_REGION did not pass here"), "{last}");
+    assert!(!last.contains("west"), "{last}");
+}
+
+/// A program that an adapter needs and that is not there is named with what
+/// to do, whether the settings trust the adapter or not (adapter-runs, "A
+/// program that is not there").
+#[test]
+fn an_adapter_that_lacks_a_program_is_not_run() {
+    let world = trusting(0);
+    let declared = world.path("adapters/adapter.toml");
+    let text = std::fs::read_to_string(&declared).unwrap();
+    std::fs::write(
+        &declared,
+        format!("{text}programs = [\"no-such-tool-of-acme\"]\n"),
+    )
+    .unwrap();
+    let refused = |now: &str| {
+        let ran = world.millpond(&["run", "headwater"], now, "");
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(!ran.status.success());
+        assert!(
+            said.contains("the program `no-such-tool-of-acme`"),
+            "{said}"
+        );
+        assert!(said.contains("install it in one of them"), "{said}");
+    };
+    refused("2026-12-19T10:00:00Z");
+    let settings = std::fs::read_to_string(world.path("settings.toml")).unwrap();
+    world.set_settings(&settings.replace("advisories = true\n", ""));
+    refused("2026-12-19T10:01:00Z");
 }
 
 /// Takes what waits of `repository` at `now` on the host `vega`, whose

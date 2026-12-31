@@ -734,10 +734,11 @@ file that `MILLPOND_CONFIG` names, or a folder that `XDG_CONFIG_HOME` or
 brings, for a test or a trial. millpond says once for each run that it ran
 without trust, and why.
 
-### What a trusted adapter's run sees
+### What an adapter's run sees
 
-What a trusted adapter brings comes from the tools that it names. So its run
-gets none of the environment that millpond was started with but this:
+What an adapter brings comes from the tools that it names. So each run, of an
+adapter that you trust or of any other, gets none of the environment that
+millpond was started with but this:
 
 | variable | why it is there |
 |---|---|
@@ -757,9 +758,9 @@ gets none of the environment that millpond was started with but this:
 | `NO_PROXY` | the hosts that are reached without it, in capitals or small letters |
 | `CAPTURE_CONFIG` | the file that holds the adapter's configuration |
 
-It also sees each secret that its declaration names, and each variable that
-the declaration names in `pass_env`, a list of whole names. `programs` names
-the programs that the adapter runs:
+It also sees each secret that its declaration names. `programs` names the
+programs that the adapter runs, and `pass_env` further variables that it
+needs, each by its whole name:
 
 ```toml
 [adapter.headwater]
@@ -784,8 +785,12 @@ folders, or link it from one, such as `/usr/local/bin`. A program that
 
 If you set `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or a token such as `GH_TOKEN`
 for a tool that the adapter asks, name it in `pass_env`, or the tool looks in
-its usual place under `HOME`. An adapter that the settings do not trust sees
-the whole environment of millpond.
+its usual place under `HOME`.
+
+`pass_env` passes its variables only in a trusted adapter's run, one that the
+settings trust and your computer's own settings vouch for. In any other run
+it passes none. Where such a run fails, the last line of `last_report` in
+`millpond status` names each that did not pass.
 
 ### What trust does not stop
 

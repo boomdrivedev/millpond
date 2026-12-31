@@ -296,8 +296,8 @@ absolute path.
 
 ### Requirement: A run without trust takes its captures and says so
 
-A run of an adapter that the drive's settings trust, and that the host's own
-settings do not vouch for or that started before that trust, SHALL take its captures as any run, each recorded as
+A run of an adapter that the drive's settings trust and that the host's own
+settings do not vouch for SHALL take its captures as any run, each recorded as
 brought by `<adapter>/without-trust`, and their word for an advisory SHALL count
 as none. `millpond run` SHALL say why in one line on standard error, and a tick
 in `without_trust` of the adapter's entry in `ran`. The settings that trust the
@@ -307,11 +307,6 @@ adapter SHALL be read as the run's lines are taken.
 
 - **WHEN** the number is reached, `MILLPOND_CONFIG` names a file that gives the trusted host's name and a declaration of `headwater`, and `millpond run headwater` brings a version that states `["GHSA-35jh-r3h4-6jhm"]`
 - **THEN** the run takes it and says once that it ran without trust, the capture's adapter is `headwater/without-trust`, and its update waits
-
-#### Scenario: Trust given while an adapter runs
-
-- **WHEN** the settings trust `headwater` only after its run started, and before the run's lines are taken
-- **THEN** the captures' adapter is `headwater/without-trust`, and the run says that the settings did not trust it yet as it started
 
 ### Requirement: No command takes a trusted adapter's name
 

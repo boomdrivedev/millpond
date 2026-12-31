@@ -21,23 +21,22 @@ from the host's secrets folder and no others (20, 30; C.1).
 - **WHEN** the adapter `releases`, declared with a command and an empty schema and set to run on this host, is run
 - **THEN** its command is started with `--raw-dir` naming an empty folder, and the lines it prints are taken
 
-### Requirement: A trusted adapter's run sees only what it is given
+### Requirement: An adapter's run sees only what it is given
 
-A run of an adapter that the settings trust for advisories as it starts SHALL see
-a `PATH` of fixed folders, the home folder that the computer's list of users gives
-the account, an empty `TMPDIR` of its own, the host's variables of the locale, of
-certificates and of a proxy, as the reference lists them, those that its
-declaration names, and what the capture contract gives, and no other. Any other
-adapter's run SHALL see millpond's own environment.
+Each adapter's run SHALL see a `PATH` of fixed folders, the home folder that the
+computer's list of users gives the account, an empty `TMPDIR` of its own, the
+host's variables of the locale, of certificates and of a proxy, as the reference
+lists them, what the capture contract gives, and its secrets. It SHALL see no other
+variable of the host's but those that a trusted adapter's declaration names.
 
 #### Scenario: A program of the same name
 
-- **WHEN** millpond is started with a folder first on `PATH` that holds another `gh`, and the trusted adapter `headwater` runs `gh`
-- **THEN** the `gh` of the fixed folders answers, and the other is not run
+- **WHEN** millpond is started with a folder first on `PATH` that holds another `gh`, and the adapter `headwater` runs `gh`
+- **THEN** the `gh` of the fixed folders answers, and the other is not run, whether the settings trust `headwater` or not
 
 #### Scenario: A variable that nobody named
 
-- **WHEN** millpond is started with `ACME_REGION`, `ACME_SITE` and `HTTPS_PROXY` set, and the declaration of `headwater` names `pass_env = ["ACME_REGION"]`
+- **WHEN** millpond is started with `ACME_REGION`, `ACME_SITE` and `HTTPS_PROXY` set, and the declaration of the trusted adapter `headwater` names `pass_env = ["ACME_REGION"]`
 - **THEN** its run sees `ACME_REGION` and `HTTPS_PROXY`, and no `ACME_SITE`
 
 ### Requirement: A declaration names what its adapter needs
@@ -52,18 +51,29 @@ and each name beginning `CAPTURE_`, SHALL be refused, naming the key.
 - **WHEN** the declaration of `headwater` names `pass_env = ["GH_*"]`
 - **THEN** it is refused, naming `adapter.headwater.pass_env` and `GH_*`, and no program is run
 
-### Requirement: A trusted adapter that lacks a program is not run
+### Requirement: Only a trusted adapter's declaration passes a variable
 
-A trusted adapter whose own program, or one that `programs` names, is not found in
-the fixed folders or at its path SHALL NOT be run, and its status SHALL name the
-program and say what to do. A trusted adapter that names a secret `PATH`, `HOME`
-or `TMPDIR` SHALL NOT be run either. Where a trusted adapter's run is not complete,
-one line after its last report SHALL name `pass_env` and `programs`, and claim no
-cause.
+`pass_env` SHALL pass a variable only in a run that the settings trust as it starts
+and that the host's own settings vouch for (`update-limit`). In any other run it
+SHALL pass none. Where a run is not complete, one line after its last report SHALL
+name `programs` and `pass_env`, and each variable that `pass_env` names and that did
+not pass for want of trust. It SHALL give no value, and claim no cause.
+
+#### Scenario: A variable that an adapter without trust names
+
+- **WHEN** `ACME_REGION` is set, the declaration of `feeds`, which the settings do not trust, names `pass_env = ["ACME_REGION"]`, and its run fails
+- **THEN** the run saw no `ACME_REGION`, and its last report ends with a line that says that `ACME_REGION` did not pass
+
+### Requirement: An adapter that lacks a program is not run
+
+An adapter whose own program, or one that `programs` names, is not found in the
+fixed folders or at its path SHALL NOT be run, and its status SHALL name the
+program and say what to do. An adapter that names a secret `PATH`, `HOME` or
+`TMPDIR` SHALL NOT be run either.
 
 #### Scenario: A program that is not there
 
-- **WHEN** the declaration of the trusted adapter `headwater` names `programs = ["gh"]`, and no fixed folder holds `gh`
+- **WHEN** the declaration of the adapter `headwater` names `programs = ["gh"]`, and no fixed folder holds `gh`
 - **THEN** it is not run, and its status names `gh`, the folders, and says to install it in one of them or link it from one
 
 ### Requirement: An adapter lacking its configuration or secrets is not run

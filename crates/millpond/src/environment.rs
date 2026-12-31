@@ -1,7 +1,7 @@
-//! What the run of a trusted adapter sees: folders of programs, a home
-//! folder and a folder for passing files that millpond gives it, a few of the
-//! host's variables, those that its declaration names in `pass_env`, and
-//! nothing else of the environment that millpond itself was started with.
+//! What each adapter's run sees: folders of programs, a home folder and a
+//! folder for passing files that millpond gives it, a few of the host's
+//! variables, those that a trusted adapter's declaration names in `pass_env`,
+//! and nothing else of the environment that millpond itself was started with.
 //! The key and the few are timber's for its adapters, so a person learns them
 //! once.
 
@@ -19,8 +19,8 @@ pub const PASS_ENV: &str = "pass_env";
 /// The key of a declaration that names the programs its adapter runs.
 pub const PROGRAMS: &str = "programs";
 
-/// The variables of the host's that a trusted adapter's run sees where they
-/// are set; one that ends `*` is each variable that it begins. The page on how
+/// The variables of the host's that each adapter's run sees where they are
+/// set; one that ends `*` is each variable that it begins. The page on how
 /// millpond works says for each why it is here.
 const SEEN: [&str; 20] = [
     // The locale: how text is read, sorted and shown.
@@ -48,7 +48,7 @@ const SEEN: [&str; 20] = [
     "no_proxy",
 ];
 
-/// The variables that millpond gives a trusted adapter's run itself, which no
+/// The variables that millpond gives each adapter's run itself, which no
 /// declaration names.
 const GIVEN: [&str; 3] = ["PATH", "HOME", "TMPDIR"];
 
@@ -115,7 +115,7 @@ impl Needs {
     }
 }
 
-/// Where the run of a trusted adapter finds programs and its account's files.
+/// Where each adapter's run finds programs and its account's files.
 /// It comes from the computer's list of users, so no variable moves it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ground {
@@ -164,7 +164,7 @@ impl Ground {
         let mut secrets = declaration.secrets.iter();
         if let Some(secret) = secrets.find(|secret| GIVEN.contains(&secret.as_str())) {
             return Some(format!(
-                "its declaration names the secret `{secret}`, which millpond sets itself for an adapter that the settings trust: give the secret another name"
+                "its declaration names the secret `{secret}`, which millpond sets itself for each adapter: give the secret another name"
             ));
         }
         std::iter::once(&declaration.command[0])
@@ -189,19 +189,19 @@ impl Ground {
             .map(|dir| dir.display().to_string())
             .collect();
         Some(format!(
-            "it needs the program `{program}`, which is in none of the folders that an adapter that the settings trust finds programs in: install it in one of them, or link it from one: {}",
+            "it needs the program `{program}`, which is in none of the folders that an adapter finds programs in: install it in one of them, or link it from one: {}",
             folders.join(", ")
         ))
     }
 
-    /// The whole environment of a trusted adapter's run, before what the
-    /// capture contract and its secrets add: of `host`, millpond's own
-    /// variables, those of [`SEEN`] and of `needs`, and then [`GIVEN`], with
-    /// `passing` the folder for its passing files.
+    /// The whole environment of an adapter's run, before what the capture
+    /// contract and its secrets add: of `host`, millpond's own variables,
+    /// those of [`SEEN`] and of `passed`, and then [`GIVEN`], with `passing`
+    /// the folder for its passing files.
     pub fn variables(
         &self,
         host: impl IntoIterator<Item = (OsString, OsString)>,
-        needs: &Needs,
+        passed: &[String],
         passing: &Path,
     ) -> Result<Vec<(OsString, OsString)>, String> {
         let path = std::env::join_paths(&self.folders)
@@ -210,8 +210,7 @@ impl Ground {
             .into_iter()
             .filter(|(name, _)| {
                 name.to_str().is_some_and(|name| {
-                    SEEN.iter().any(|one| names(one, name))
-                        || needs.pass_env.iter().any(|one| one == name)
+                    SEEN.iter().any(|one| names(one, name)) || passed.iter().any(|one| one == name)
                 })
             })
             .collect();
@@ -230,9 +229,37 @@ fn names(pattern: &str, name: &str) -> bool {
     }
 }
 
-/// The line that follows the words of a trusted adapter whose run was not
-/// complete. It claims no cause.
-pub const HINT: &str = "millpond: an adapter that the settings trust sees few of the host's variables, and finds programs in fixed folders alone: name any other variable that it needs in `pass_env` of its declaration, and each program that it runs in `programs` (https://millpond.boomdrive.dev/how-it-works/#what-a-trusted-adapters-run-sees)";
+/// The page's part on what a run sees.
+const PAGE: &str = "https://millpond.boomdrive.dev/how-it-works/#what-an-adapters-run-sees";
+
+impl Needs {
+    /// The variables of the host's that a run passes on by the declaration's
+    /// word: those of `pass_env` where the run is a trusted adapter's, and
+    /// else none.
+    pub fn passed(&self, trusted: bool) -> &[String] {
+        match trusted {
+            true => &self.pass_env,
+            false => &[],
+        }
+    }
+
+    /// The line that follows the words of an adapter whose run was not
+    /// complete. It claims no cause, and names each variable of `pass_env`
+    /// that a run without trust did not pass on, never its value.
+    pub fn hint(&self, trusted: bool) -> String {
+        let begins = "millpond: an adapter sees few of the host's variables, and finds programs in fixed folders alone: name each program that it runs in `programs` of its declaration";
+        let variables = if trusted {
+            "and any other variable that it needs in `pass_env`".to_string()
+        } else {
+            let held = match self.pass_env.as_slice() {
+                [] => String::new(),
+                names => format!(", so {} did not pass here", names.join(", ")),
+            };
+            format!("and `pass_env` passes a variable only in a trusted adapter's run{held}")
+        };
+        format!("{begins}, {variables} ({PAGE})")
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -282,8 +309,8 @@ mod tests {
 
     /// Of the host's variables, a run sees the few and those that its
     /// declaration names, and its PATH, HOME and TMPDIR are millpond's own,
-    /// whatever the host's are (adapter-runs, "A trusted adapter's run sees
-    /// only what it is given").
+    /// whatever the host's are (adapter-runs, "An adapter's run sees only
+    /// what it is given").
     #[test]
     fn a_run_sees_the_few_and_those_that_are_named() {
         let ground = Ground::of("ada", Path::new("/home/ada"));
@@ -300,7 +327,7 @@ mod tests {
         .map(|(name, value)| (OsString::from(name), OsString::from(value)));
         let needs = declares("pass_env = [\"GH_HOST\", \"UNSET\"]").unwrap();
         let seen = ground
-            .variables(host, &needs, Path::new("/run/passing"))
+            .variables(host, &needs.pass_env, Path::new("/run/passing"))
             .unwrap();
         let seen: Vec<(&str, &str)> = seen
             .iter()
@@ -358,5 +385,22 @@ mod tests {
         assert!(said.contains("`/no/such/headwater`"), "{said}");
         let said = lacks("git", &[], &["PATH"]).unwrap();
         assert!(said.contains("the secret `PATH`"), "{said}");
+    }
+
+    /// `pass_env` passes its variables in a trusted adapter's run alone, and
+    /// the line of any other run names those that did not pass (adapter-runs,
+    /// "A variable that an adapter without trust names").
+    #[test]
+    fn a_run_without_trust_passes_no_variable_that_is_named() {
+        let needs = declares("pass_env = [\"GH_HOST\", \"ACME_REGION\"]").unwrap();
+        assert_eq!(needs.passed(true), needs.pass_env);
+        assert_eq!(needs.passed(false), [""; 0]);
+        let said = needs.hint(false);
+        assert!(
+            said.contains("so GH_HOST, ACME_REGION did not pass here"),
+            "{said}"
+        );
+        assert!(!needs.hint(true).contains("did not pass"));
+        assert!(!Needs::default().hint(false).contains("did not pass"));
     }
 }

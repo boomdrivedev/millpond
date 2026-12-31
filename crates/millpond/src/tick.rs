@@ -55,6 +55,7 @@ use crate::events::v1;
 use crate::host::HostConfig;
 use crate::intents;
 use crate::items;
+use crate::landings::Landings;
 use crate::notes;
 use crate::offers;
 use crate::refusals::{self, Refusals};
@@ -478,7 +479,7 @@ fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> 
                 Ok(ran) => {
                     let mut entry = json!({
                         "adapter": name,
-                        "report": serde_json::from_str::<Value>(&ran.report.to_json()).ok(),
+                        "report": ran.report.to_json().ok(),
                     });
                     if let Some(why) = ran.without_trust {
                         entry["without_trust"] = Value::String(why);
@@ -555,14 +556,17 @@ pub(crate) fn open_sends(read: &Read) -> Vec<OpenSend> {
 /// closes the send, so no later tick reads its branch again, and one that
 /// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
-/// of its open sends.
+/// of its open sends, and each branch's only where sluice changed them since
+/// the last tick read them ([`crate::landings`]).
 fn read_landings(
     taker: &Taker,
     folders: &mut Folders,
     errors: &mut Vec<String>,
 ) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
-    let mut records: HashMap<String, Result<Option<send::Landings>, String>> = HashMap::new();
+    let before = state::landings(&taker.inbox.state);
+    let mut kept = before.clone();
+    let mut records: HashMap<String, Result<Option<Landings>, String>> = HashMap::new();
     let mut found = Vec::new();
     for open in open_sends(&read) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
@@ -572,7 +576,7 @@ fn read_landings(
             records
                 .entry(repository.to_string())
                 .or_insert_with(|| match folders.of(repository) {
-                    Ok(dir) => send::Landings::read(dir).map(Some),
+                    Ok(dir) => Landings::read(dir, &mut kept).map(Some),
                     Err(NoFolder::NoClone(_)) => Ok(None),
                     Err(NoFolder::Unknown(why)) => Err(why),
                 });
@@ -584,6 +588,11 @@ fn read_landings(
             Ok(None) => {}
             Ok(Some(landing)) => found.push((open, landing)),
             Err(why) => errors.push(format!("{}'s landing: {why}", open.item)),
+        }
+    }
+    if kept != before {
+        if let Err(why) = state::keep_landings(&taker.inbox.state, &kept) {
+            errors.push(why);
         }
     }
     if found.is_empty() {
@@ -1106,10 +1115,9 @@ pub(crate) mod tests {
     use crate::store::open::{self, STORE};
     use crate::store::{write, Scratch};
 
-    /// The object's words where it refuses a batch, as the cloud words a
-    /// refusal: the event's name, then why.
-    pub(crate) const REFUSED: &str =
-        "v1.BatchPassed is of no version that the cloud speaks for the store";
+    /// Why the object refuses an event. The cloud words a refusal as the
+    /// event's name, then why.
+    pub(crate) const REFUSED: &str = "is of no version that the cloud speaks for the store";
 
     /// The new intent of the tests' batch.
     const INTENT: &str = "the-shop-has-one-page";
@@ -1188,16 +1196,18 @@ pub(crate) mod tests {
         }
     }
 
-    /// The object's refusal of the push that `frame` asks, none where it
-    /// asks no push.
+    /// The object's refusal of the push that `frame` asks, at its first
+    /// event, none where it asks no push. weir reads an answer as a refusal
+    /// only where its words begin with the name of an event of the push.
     fn refused(frame: &Message) -> Option<Message> {
         let asked: Value = serde_json::from_str(frame.to_text().ok()?).ok()?;
         if !asked["tag"].as_str()?.ends_with("Push") {
             return None;
         }
+        let event = asked["payload"]["batch"][0]["name"].as_str()?;
         let error = json!({
             "_tag": "UnknownError",
-            "cause": {"name": "PushRefused", "message": REFUSED},
+            "cause": {"name": "PushRefused", "message": format!("{event} {REFUSED}")},
         });
         let answer = json!({
             "_tag": "Exit",
@@ -1335,7 +1345,8 @@ pub(crate) mod tests {
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), Vec::<String>::new());
             assert_eq!(errors.len(), 1, "{errors:?}");
-            for word in ["2027-01-04-a", "`v1.BatchPassed`", REFUSED] {
+            let reason = format!("v1.BatchPassed {REFUSED}");
+            for word in ["2027-01-04-a", "`v1.BatchPassed`", &reason] {
                 assert!(errors[0].contains(word), "{errors:?}");
             }
             assert!(!said.exists(), "boom was asked to propose");

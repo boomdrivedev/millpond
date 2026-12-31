@@ -43,7 +43,7 @@ fn located(named: Option<OsString>, path: Option<OsString>) -> Option<PathBuf> {
 }
 
 /// Whether `path` is a file this host may run.
-fn runnable(path: &Path) -> bool {
+pub(crate) fn runnable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path)
         .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)

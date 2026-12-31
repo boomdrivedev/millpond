@@ -10,21 +10,25 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use weir_capture::declaration::{CAPTURE_CONFIG, CAPTURE_TRIGGER};
-use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
+use weir_capture::declaration::CAPTURE_CONFIG;
+use weir_capture::{check_config, read_declarations, CameIn, Declaration};
 
 use crate::clock;
+use crate::environment::{Ground, Needs};
 use crate::host::{own_place, HostConfig};
+use crate::secret;
 use crate::settings::Settings;
 use crate::state::{self, AdapterState, Status};
-use crate::take::Taker;
+use crate::take::{Report, Taker};
 
 /// How many lines of what a failed adapter reported its status keeps.
 const TAIL: usize = 20;
 
-/// A declaration and the folder its schema lies in.
+/// A declaration, what it says that its adapter needs of the host, and the
+/// folder its schema lies in.
 pub struct Declared {
     pub declaration: Declaration,
+    pub needs: Needs,
     pub beside: PathBuf,
 }
 
@@ -48,10 +52,17 @@ pub fn declared(path: &Path, name: Option<&str>) -> Result<Option<Declared>, Str
             }
         },
     };
-    Ok(found.map(|declaration| Declared {
-        declaration,
-        beside,
-    }))
+    found
+        .map(|declaration| {
+            let needs = Needs::read(&text, &declaration.name)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            Ok(Declared {
+                declaration,
+                needs,
+                beside,
+            })
+        })
+        .transpose()
 }
 
 /// The declaration of the adapter `name` among the host's: its command,
@@ -148,6 +159,7 @@ pub fn configured(
         host.secrets.as_deref(),
         settings.lock_stale,
         vouched(host, taker.machine, &declared),
+        trusts(settings, name),
     )
 }
 
@@ -175,6 +187,7 @@ pub fn by_hand(
         host.secrets.as_deref(),
         settings.lock_stale,
         Err("a command handed in its declaration".into()),
+        false,
     )
 }
 
@@ -186,6 +199,11 @@ pub fn by_hand(
 /// vouches for the run, and the drive's settings trust the adapter as its
 /// lines are taken, its captures name it [`WITHOUT_TRUST`]. The settings are
 /// read then, so trust given while an adapter ran says nothing of that run.
+///
+/// It is started with the environment of [`Ground::variables`] alone, and not
+/// at all where its own program is not found there. What its
+/// declaration names in `pass_env` passes only where `trusted` says that the
+/// settings trust the adapter as it starts, and the run is vouched for.
 pub fn run(
     taker: &Taker,
     declared: &Declared,
@@ -193,6 +211,7 @@ pub fn run(
     secrets: Option<&Path>,
     stale_after: std::time::Duration,
     vouched: Result<(), String>,
+    trusted: bool,
 ) -> Result<Ran, String> {
     let name = &declared.declaration.name;
     let dir = &taker.inbox.state;
@@ -236,6 +255,19 @@ pub fn run(
             }
         }
     }
+    let passing = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let trusted = trusted && vouched.is_ok();
+    let clean = Ground::of_this_account().and_then(|ground| {
+        match ground.lacks(&declared.declaration, &declared.beside) {
+            Some(why) => Err(why),
+            None => ground.variables(
+                std::env::vars_os(),
+                declared.needs.passed(trusted),
+                passing.path(),
+            ),
+        }
+    });
+    let clean = clean.map_err(|why| not_run(&mut kept, why))?;
     let raw = tempfile::tempdir().map_err(|error| error.to_string())?;
     let config_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let config_file = config_dir.path().join("config.json");
@@ -247,10 +279,11 @@ pub fn run(
     // one, whatever millpond's own environment holds.
     let mut command = Command::new(&invocation.args[0]);
     command
+        .env_clear()
+        .envs(clean)
         .args(&invocation.args[1..])
         .current_dir(&declared.beside)
         .env(CAPTURE_CONFIG, &config_file)
-        .env_remove(CAPTURE_TRIGGER)
         .stdin(Stdio::null());
     for (secret, value) in &values {
         command.env(secret, value);
@@ -277,12 +310,16 @@ pub fn run(
         let said = String::from_utf8_lossy(&output.stderr);
         let lines: Vec<&str> = said.lines().collect();
         let tail = lines[lines.len().saturating_sub(TAIL)..].join("\n");
-        values
+        let mut said = values
             .iter()
             .filter(|(_, value)| !value.is_empty())
             .fold(tail, |tail, (secret, value)| {
                 tail.replace(value, &format!("[{secret}]"))
-            })
+            });
+        said = secret::masked(&said);
+        said.extend((!said.is_empty()).then_some('\n'));
+        said.push_str(&declared.needs.hint(trusted));
+        said
     });
     if report.complete {
         if let Some(cursor) = &report.cursor {
@@ -293,7 +330,7 @@ pub fn run(
         ran_at,
         complete: report.complete,
         not_run: None,
-        report: serde_json::from_str(&report.to_json()).ok(),
+        report: report.to_json().ok(),
         last_report,
     });
     state::write(dir, name, &kept)?;
@@ -331,6 +368,7 @@ mod tests {
                 secrets: Vec::new(),
                 trigger: None,
             },
+            needs: Needs::default(),
             beside: beside.into(),
         };
         let full = declared("/etc/headwater", "/opt/headwater");

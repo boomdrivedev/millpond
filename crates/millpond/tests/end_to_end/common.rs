@@ -410,7 +410,8 @@ esac
 
     /// Writes sluice's records for the fake sluice: the overview naming
     /// each branch, in order, and each branch's submissions as `sluice
-    /// status <branch> --all --json` gives them.
+    /// status <branch> --all --json` gives them. Each write moves every
+    /// branch's version, as a write of sluice's moves the branch's.
     pub fn sluice_records(&self, branches: &[(&str, Value)]) {
         self.write_sluice_records(self.path("out/sluice"), branches);
     }
@@ -422,11 +423,14 @@ esac
     }
 
     fn write_sluice_records(&self, out: PathBuf, branches: &[(&str, Value)]) {
+        fs::create_dir_all(&out).unwrap();
+        let before = fs::read_to_string(out.join("version")).unwrap_or_default();
+        let version = before.parse::<u64>().unwrap_or_default() + 1;
+        fs::write(out.join("version"), version.to_string()).unwrap();
         let listed: Vec<Value> = branches
             .iter()
-            .map(|(branch, _)| serde_json::json!({"branch": branch}))
+            .map(|(branch, _)| serde_json::json!({"branch": branch, "version": version}))
             .collect();
-        fs::create_dir_all(&out).unwrap();
         fs::write(
             out.join("overview.json"),
             serde_json::json!({"schema": "sluice/overview@1", "branches": listed}).to_string(),

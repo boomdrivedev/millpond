@@ -9,7 +9,8 @@
 //! offer of a member's words in the drive's store, `pack` holds the binary
 //! to weir's conformance pack as a host, `reads` asks each read of a
 //! drive that the host keeps, and of one that it does not, `repositories`
-//! starts a rule's work in each repository that uses a version, and
+//! starts a rule's work in each repository that uses a version, `secrets`
+//! refuses a capture that holds a secret at each way in, and
 //! `updates` holds a drive's rules to the updates that a repository takes in
 //! a day.
 
@@ -23,4 +24,5 @@ mod offers;
 mod pack;
 mod reads;
 mod repositories;
+mod secrets;
 mod updates;

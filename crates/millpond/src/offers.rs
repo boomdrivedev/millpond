@@ -31,6 +31,7 @@ use serde_json::json;
 use weir_capture::{CameIn, Key};
 
 use crate::notes::Line;
+use crate::secret;
 use crate::store::read::Offered;
 use crate::take::Taker;
 
@@ -60,8 +61,12 @@ fn assertion(offer: &Offered) -> String {
 /// own under `raw`, the folder of its key; and its capture-contract line,
 /// keyed `<surface>/<delivery>`, its source the surface, its event time
 /// the offer's, with no title or link, the own excerpt of the words, and
-/// the fact [`FACT`].
+/// the fact [`FACT`]. An offer that holds a secret is refused with its place
+/// in the offer, and nothing of it is written.
 pub fn form(offer: &Offered, raw: &Path) -> Result<Line, String> {
+    if let Some(found) = secret::first_in(&offer.fields()) {
+        return Err(found.why("the offer"));
+    }
     let place = raw.join(&offer.key);
     let text = serde_json::to_string_pretty(&offer.fields()).map_err(|e| e.to_string())? + "\n";
     std::fs::create_dir_all(&place)

@@ -2,8 +2,8 @@
 //! file per adapter under the inbox's state folder, written whole by
 //! replacing it, and a lock beside it so an adapter never runs twice at
 //! once. Beside them lie the time when this host began to start the drive's
-//! work, each repository that it has no clone of, and each start that its
-//! flume refused. Losing it loses no
+//! work, each repository that it has no clone of, each start that its
+//! flume refused, and what its sluice last said landed in each repository. Losing it loses no
 //! record of the inbox: the next run starts with no cursor.
 
 use std::collections::BTreeMap;
@@ -16,6 +16,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::clock;
+use crate::landings::Kept;
 use crate::refusals::Refusal;
 
 /// One adapter's state on this host.
@@ -77,6 +78,10 @@ const NO_CLONE: &str = ".no-clone";
 /// The file of a drive's folder that names each start that this host's flume
 /// refused.
 const REFUSED: &str = ".refused";
+
+/// The file of a drive's folder that holds what this host's sluice last said
+/// landed in each repository.
+const LANDINGS: &str = ".landings";
 
 /// When this host began to start work of the drive whose folder is `dir`:
 /// `now`, written once, where no time is kept yet. An earlier millpond kept
@@ -166,6 +171,21 @@ pub fn keep_refusals(
         })
         .collect();
     write_whole(dir, REFUSED, &kept)
+}
+
+/// What this host's sluice last said landed, as [`keep_landings`] kept it in
+/// `dir`: nothing where none is kept or it does not read, so the next tick
+/// reads sluice's records whole once.
+pub fn landings(dir: &Path) -> Kept {
+    fs::read_to_string(dir.join(LANDINGS))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Keeps `landings` in `dir`, whole.
+pub fn keep_landings(dir: &Path, landings: &Kept) -> Result<(), String> {
+    write_whole(dir, LANDINGS, landings)
 }
 
 /// Writes `kept` as the file `name` of `dir`, by replacing it.

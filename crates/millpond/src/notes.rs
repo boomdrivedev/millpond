@@ -35,7 +35,7 @@ use std::time::Instant;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use weir_capture::{take, Bank, CameIn, Inbox as TakeInbox, Key, Refusal, Taken, Wrote};
+use weir_capture::{Bank, CameIn, Inbox as TakeInbox, Key, Refusal, Taken, Wrote};
 use weir_signals::InboxAt;
 
 use crate::bank::FolderBank;
@@ -414,7 +414,7 @@ fn take_send_at(
     let mut keys = Vec::new();
     let mut refused = None;
     for line in &formed.lines {
-        let report = take([&line.line], Some(&line.raw), &how, &mut inbox, bank);
+        let report = crate::take::take([&line.line], Some(&line.raw), &how, &mut inbox, bank);
         if let Some(refusal) = report.refused.first() {
             refused = Some(format!(
                 "the capture of the note {} is refused: {}",
@@ -897,6 +897,25 @@ window = "*/10 * * * *"
             .path()
             .join("bank/note/capture-design/3f0c2a9b71de");
         assert!(!banked.exists(), "{}", banked.display());
+    }
+
+    /// A note that holds a secret stops its send as any refused note does, and
+    /// is named by its place alone (note-intake, "A note refused stops its
+    /// send").
+    #[test]
+    fn a_note_that_holds_a_secret_is_named_without_its_words() {
+        let scratch = Scratch::speaking(SPEAKS_EVERY_EVENT);
+        let secret = crate::secret::tests::token();
+        let mut held = note("0b1c2d3e4f5a", "capture-plan", None);
+        held.words = format!("use {secret} there");
+        let why = take_into(&scratch, &send_of(42, vec![held])).unwrap_err();
+        assert!(why.contains("note/capture-plan/0b1c2d3e4f5a"), "{why}");
+        assert!(why.contains("`/capture/excerpt/text`"), "{why}");
+        for from in 0..=secret.len() - 8 {
+            assert!(!why.contains(&secret[from..from + 8]));
+        }
+        assert!(scratch.events().is_empty());
+        assert!(!scratch.dir.path().join("bank").exists());
     }
 
     /// A send read by a store that speaks no `v1.SendRead`, as every build

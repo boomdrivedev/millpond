@@ -134,7 +134,7 @@ fn place_landed(world: &World, repository: &str, n: i64, revision: &str) {
     let place = format!("update/{ITEM}--{n}");
     let record = json!([{
         "branch": "main",
-        "from": {"head": place, "worktree": place},
+        "from": {"worktree": place},
         "state": "landed",
         "landed_as": revision,
     }]);

@@ -23,6 +23,8 @@ model {
           'crates/millpond/src/questions.rs',
           'crates/millpond/src/refusals.rs',
           'crates/millpond/src/run.rs',
+          'crates/millpond/src/secret.rs',
+          'crates/millpond/src/landings.rs',
           'crates/millpond/src/send.rs',
           'crates/millpond/src/settings/**',
           'crates/millpond/src/starts.rs',

@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 
 use crate::curation::{self, Unmoved};
 use crate::offers;
+use crate::secret;
 use crate::state;
 use crate::store::kept::Kept;
 use crate::store::read::{Offered, Read};
@@ -30,6 +31,10 @@ pub const WITHIN: Duration = Duration::from_secs(60);
 
 /// How long it waits between its looks while a tick has the turn.
 const AGAIN: Duration = Duration::from_millis(500);
+
+/// What stands in an answer for words that hold a secret
+/// (no-tool-repeats-a-secret-or-a-private-name).
+const UNSHOWN: &str = "(words that hold a secret, not shown)";
 
 /// The most characters of a member's words that a sentence quotes.
 const QUOTED: usize = 80;
@@ -141,7 +146,7 @@ fn answer(
                 "key": offer.key,
                 "at": offer.at,
                 "asserted_by": offer.member,
-                "words": offer.words,
+                "words": secret::shown(&offer.words).unwrap_or(UNSHOWN),
                 "computer": machine,
                 "state": state,
                 "why": why,
@@ -165,7 +170,7 @@ fn answer(
                 "key": key,
                 "at": at,
                 "asserted_by": by,
-                "words": words,
+                "words": secret::shown(words).unwrap_or(UNSHOWN),
                 "why": format!("{quoted} came after the press, and is for the next sort"),
             }));
         }
@@ -187,8 +192,12 @@ fn answer(
     })
 }
 
-/// The first line of `words` in quotes, cut at [`QUOTED`] characters.
+/// The first line of `words` in quotes, cut at [`QUOTED`] characters, or
+/// [`UNSHOWN`] where they hold a secret.
 fn quote(words: &str) -> String {
+    let Some(words) = secret::shown(words) else {
+        return UNSHOWN.to_string();
+    };
     let line = words.trim().lines().next().unwrap_or_default();
     let cut: String = line.chars().take(QUOTED).collect();
     let more = if cut.len() < words.trim().len() {
@@ -301,6 +310,47 @@ mod tests {
         assert_eq!(said.len(), 1, "{said:?}");
         for word in ["Globex asked", "altair refused it", "bank"] {
             assert!(said[0].contains(word), "{said:?}");
+        }
+    }
+
+    /// An offer that holds a secret, which a store of another build can hold,
+    /// is named by its key and its place, and its words stand nowhere, whether
+    /// it was refused, waits or came after the press (curation, "An offer that
+    /// holds a secret"; offer-intake, "An offer that holds a secret").
+    #[test]
+    fn an_offer_that_holds_a_secret_is_named_without_its_words() {
+        let scratch = Scratch::new();
+        let inbox = inbox(&scratch, local());
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "altair",
+            limit: None,
+        };
+        let secret = crate::secret::tests::token();
+        offer(&scratch, &[palette_offer()]);
+        let mut read = scratch.stores.read(&local()).unwrap();
+        read.offers[0].words = format!("Für 🛒:\nuse {secret} there");
+        let why = offers::form(read.waiting()[0], &inbox.bank).unwrap_err();
+        assert!(!inbox.bank.exists(), "the offer was banked");
+        for word in ["`/words`", "line 2", "a token with a known opening"] {
+            assert!(why.contains(word), "{why}");
+        }
+        let refused = BTreeMap::from([(PALETTE.to_string(), why)]);
+        let before = Some("2026-12-15T08:00:00Z".parse().unwrap());
+        for (list, pressed, refused) in [
+            ("untaken", None, &refused),
+            ("untaken", None, &BTreeMap::new()),
+            ("next", before, &BTreeMap::new()),
+        ] {
+            let answer = answer(&taker, &read, pressed, WITHIN, None, refused);
+            assert_eq!(each(&answer, list, "key"), [PALETTE]);
+            assert_eq!(each(&answer, list, "words"), [UNSHOWN]);
+            assert!(said(&answer)[0].starts_with(UNSHOWN), "{answer}");
+            let text = answer.to_string();
+            for from in 0..=secret.len() - 8 {
+                assert!(!text.contains(&secret[from..from + 8]), "{list}");
+            }
         }
     }
 

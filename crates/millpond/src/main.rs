@@ -294,7 +294,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                     .take_lines(&stdin_lines()?, raw_dir.as_deref(), CameIn::Intake)?
                     .finish(true)
             };
-            Ok(serde_json::from_str(&report.to_json()).map_err(|e| e.to_string())?)
+            report.to_json()
         }
         Command::Run { adapter, which } => {
             let (inbox, host, machine) = reach(&which)?;
@@ -309,7 +309,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             if let Some(why) = &ran.without_trust {
                 eprintln!("millpond: `{adapter}` ran without trust: {why}");
             }
-            Ok(serde_json::from_str(&ran.report.to_json()).map_err(|e| e.to_string())?)
+            ran.report.to_json()
         }
         Command::Tick { which } => {
             let (inbox, host, machine) = reach(&which)?;

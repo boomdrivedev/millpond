@@ -21,6 +21,61 @@ from the host's secrets folder and no others (20, 30; C.1).
 - **WHEN** the adapter `releases`, declared with a command and an empty schema and set to run on this host, is run
 - **THEN** its command is started with `--raw-dir` naming an empty folder, and the lines it prints are taken
 
+### Requirement: An adapter's run sees only what it is given
+
+Each adapter's run SHALL see a `PATH` of fixed folders, the home folder that the
+computer's list of users gives the account, an empty `TMPDIR` of its own, the
+host's variables of the locale, of certificates and of a proxy, as the reference
+lists them, what the capture contract gives, and its secrets. It SHALL see no other
+variable of the host's but those that a trusted adapter's declaration names.
+
+#### Scenario: A program of the same name
+
+- **WHEN** millpond is started with a folder first on `PATH` that holds another `gh`, and the adapter `headwater` runs `gh`
+- **THEN** the `gh` of the fixed folders answers, and the other is not run, whether the settings trust `headwater` or not
+
+#### Scenario: A variable that nobody named
+
+- **WHEN** millpond is started with `ACME_REGION`, `ACME_SITE` and `HTTPS_PROXY` set, and the declaration of the trusted adapter `headwater` names `pass_env = ["ACME_REGION"]`
+- **THEN** its run sees `ACME_REGION` and `HTTPS_PROXY`, and no `ACME_SITE`
+
+### Requirement: A declaration names the variables that its adapter needs
+
+A declaration's table MAY name `pass_env`, a list of the host's variables, each by
+its whole name. A value of another form, and in it `PATH`, `HOME`, `TMPDIR` and
+each name beginning `CAPTURE_`, SHALL be refused, naming the key.
+
+#### Scenario: A prefix
+
+- **WHEN** the declaration of `headwater` names `pass_env = ["GH_*"]`
+- **THEN** it is refused, naming `adapter.headwater.pass_env` and `GH_*`, and no program is run
+
+### Requirement: Only a trusted adapter's declaration passes a variable
+
+`pass_env` SHALL pass a variable only in a run that the settings trust as it starts
+and that the host's own settings vouch for (`update-limit`). In any other run it
+SHALL pass none. Where a run is not complete, one line after its last report SHALL
+say that programs are found in fixed folders alone, and name `pass_env` and each
+variable of it that did not pass for want of trust. It SHALL give no value, and
+claim no cause.
+
+#### Scenario: A variable that an adapter without trust names
+
+- **WHEN** `ACME_REGION` is set, the declaration of `feeds`, which the settings do not trust, names `pass_env = ["ACME_REGION"]`, and its run fails
+- **THEN** the run saw no `ACME_REGION`, and its last report ends with a line that says that `ACME_REGION` did not pass
+
+### Requirement: An adapter whose own program is not found is not run
+
+An adapter whose own program, the first word of its command, is not found in the
+fixed folders or at its path SHALL NOT be run, and its status SHALL name the
+program and say what to do. An adapter that names a secret `PATH`, `HOME` or
+`TMPDIR` SHALL NOT be run either.
+
+#### Scenario: A program that is not there
+
+- **WHEN** the declaration of the adapter `headwater` gives the command `["headwater", "capture"]`, and no fixed folder holds `headwater`
+- **THEN** it is not run, and its status names the program, the folders, and says to install it in one of them or link it from one
+
 ### Requirement: An adapter lacking its configuration or secrets is not run
 
 An adapter whose configuration does not fit its declaration's schema, or
@@ -74,6 +129,19 @@ replaced by its name (26, 75, 86 to 88; C.3).
 
 - **WHEN** an adapter holding a secret prints that secret's value on its standard error and exits with failure
 - **THEN** its status is not complete, and its last report names the secret in place of its value
+
+### Requirement: A run names what it could not take for a secret
+
+A record that a run brings with a secret SHALL be refused as any that it
+cannot take: the run goes on, a complete run moves the cursor, and its answer
+and its status name the record by its source, its key and the place. A token
+or a private key in the words of an adapter's failures, or in the lines that
+a failed run reported, SHALL be replaced by the name of its form.
+
+#### Scenario: A mail that holds a token
+
+- **WHEN** an adapter offers a clean mail, one whose excerpt holds a made-up token, the cursor `2` and a completion whose failure repeats the token
+- **THEN** the clean mail is taken, the other is refused naming the source `mail`, its key and `/capture/excerpt/text`, the cursor is `2`, and no eight letters of the token stand in the tick's answer, in status or in a file of the host
 
 ### Requirement: A tick runs each due adapter of its host
 

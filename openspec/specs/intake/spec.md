@@ -69,6 +69,60 @@ by its number and each capture the import refuses by its line (60 to 63,
 - **WHEN** three import lines are imported, the third's key beginning with `moves`, and the same lines are imported again
 - **THEN** the first import takes two captures in one `CapturesImported` and refuses line 3 with why, and the second takes none, counts two held and commits no event (weir's pack, `an-import-written-as-read-and-again`)
 
+### Requirement: A capture that holds a secret is refused before anything is kept
+
+Each way in, the intake, a run, an import, an offer, a note and a line of
+millpond's own, SHALL refuse a capture that holds a secret in any text that
+its record would keep, by one look with weir's forms alone, before anything
+is banked or written. It SHALL look at the whole text, past the limit that
+cuts an excerpt, and SHALL stop no other line. An offer whose key the inbox
+holds SHALL be counted as held
+(`a-capability-is-built-once-in-the-context-responsible-for-it`).
+
+#### Scenario: A secret in the words, the title, the link or the note
+
+- **WHEN** the intake is given a mail with a made-up token, a mixed run or a private key in its excerpt, its title, its link or its assertion, and then a release
+- **THEN** the report refuses the mail and takes the release, and the bank holds nothing of the mail
+
+#### Scenario: A secret behind the cut
+
+- **WHEN** the intake is given, with `--limit 512`, an excerpt whose token stands after 2,000 characters
+- **THEN** the report refuses it, and nothing is banked
+
+#### Scenario: An import line that holds a secret
+
+- **WHEN** `millpond land --import` is given two lines, the first with a token in its title
+- **THEN** the report refuses line 1, and the second is written
+
+#### Scenario: Words that only look like a secret
+
+- **WHEN** the intake is given excerpts that hold a commit's hash, a labelled digest, an address, a UUID, a branch's name and a name that ends in a time
+- **THEN** each is taken
+
+### Requirement: The refusal for a secret names its place
+
+A refusal for a secret, and no other, SHALL have `secret` as Boom's module
+gives it: `field`, the JSON Pointer in the line, `line`, from 1, `from` and
+`to`, the letters that hold it, as JavaScript's `slice` counts them, and
+`form`, the form's name. The letters SHALL take in each whole word that holds
+a part of the secret.
+
+#### Scenario: The letters of a secret
+
+- **WHEN** a secret stands on the second line of a field, behind letters of two UTF-16 units
+- **THEN** `secret` names the field, line 2 and the form, and `slice` of the field's text by `from` and `to` is the secret
+
+### Requirement: No part of a secret is repeated
+
+No part of a refused secret SHALL stand in an answer, an error, a log line,
+the bank or an adapter's status. A key or a source that holds one SHALL not
+name its capture (`no-tool-repeats-a-secret-or-a-private-name`).
+
+#### Scenario: A key, a source and a wrong value that hold a secret
+
+- **WHEN** the intake is given four lines with a token as a part of the key, as the source, as the event time and as the excerpt's kind
+- **THEN** each refusal names the field, the first gives no `key`, and no eight letters of the token stand in the output or in a file of the host
+
 ### Requirement: The keys under updates are millpond's own
 
 A run, the intake and an import SHALL refuse a capture whose key's first segment

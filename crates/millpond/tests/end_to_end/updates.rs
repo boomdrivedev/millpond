@@ -163,7 +163,7 @@ fn headwater_runs_by_the_hosts_own_settings() {
     let settings = taker.settings().unwrap();
     let ran = run::configured(&taker, &host, &settings, "headwater").unwrap();
     assert_eq!(ran.without_trust, None);
-    let report: Value = serde_json::from_str(&ran.report.to_json()).unwrap();
+    let report: Value = ran.report.to_json().unwrap();
     assert_eq!(report["taken"].as_array().unwrap().len(), 1, "{report}");
     assert!(stores.end().is_ok());
 }

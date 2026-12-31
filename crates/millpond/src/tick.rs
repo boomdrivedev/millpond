@@ -479,7 +479,7 @@ fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> 
                 Ok(ran) => {
                     let mut entry = json!({
                         "adapter": name,
-                        "report": serde_json::from_str::<Value>(&ran.report.to_json()).ok(),
+                        "report": ran.report.to_json().ok(),
                     });
                     if let Some(why) = ran.without_trust {
                         entry["without_trust"] = Value::String(why);

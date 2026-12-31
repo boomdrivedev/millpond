@@ -39,6 +39,7 @@ mod questions;
 pub mod refusals;
 pub mod resident;
 pub mod run;
+pub mod secret;
 pub mod send;
 pub mod settings;
 pub mod starts;

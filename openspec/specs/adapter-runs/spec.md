@@ -130,6 +130,19 @@ replaced by its name (26, 75, 86 to 88; C.3).
 - **WHEN** an adapter holding a secret prints that secret's value on its standard error and exits with failure
 - **THEN** its status is not complete, and its last report names the secret in place of its value
 
+### Requirement: A run names what it could not take for a secret
+
+A record that a run brings with a secret SHALL be refused as any that it
+cannot take: the run goes on, a complete run moves the cursor, and its answer
+and its status name the record by its source, its key and the place. A token
+or a private key in the words of an adapter's failures, or in the lines that
+a failed run reported, SHALL be replaced by the name of its form.
+
+#### Scenario: A mail that holds a token
+
+- **WHEN** an adapter offers a clean mail, one whose excerpt holds a made-up token, the cursor `2` and a completion whose failure repeats the token
+- **THEN** the clean mail is taken, the other is refused naming the source `mail`, its key and `/capture/excerpt/text`, the cursor is `2`, and no eight letters of the token stand in the tick's answer, in status or in a file of the host
+
 ### Requirement: A tick runs each due adapter of its host
 
 `millpond tick` SHALL run every adapter of the inbox that names the tick's

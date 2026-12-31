@@ -11,14 +11,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use weir_capture::declaration::CAPTURE_CONFIG;
-use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
+use weir_capture::{check_config, read_declarations, CameIn, Declaration};
 
 use crate::clock;
 use crate::environment::{Ground, Needs};
 use crate::host::{own_place, HostConfig};
+use crate::secret;
 use crate::settings::Settings;
 use crate::state::{self, AdapterState, Status};
-use crate::take::Taker;
+use crate::take::{Report, Taker};
 
 /// How many lines of what a failed adapter reported its status keeps.
 const TAIL: usize = 20;
@@ -315,6 +316,7 @@ pub fn run(
             .fold(tail, |tail, (secret, value)| {
                 tail.replace(value, &format!("[{secret}]"))
             });
+        said = secret::masked(&said);
         said.extend((!said.is_empty()).then_some('\n'));
         said.push_str(&declared.needs.hint(trusted));
         said
@@ -328,7 +330,7 @@ pub fn run(
         ran_at,
         complete: report.complete,
         not_run: None,
-        report: serde_json::from_str(&report.to_json()).ok(),
+        report: report.to_json().ok(),
         last_report,
     });
     state::write(dir, name, &kept)?;

@@ -1115,10 +1115,9 @@ pub(crate) mod tests {
     use crate::store::open::{self, STORE};
     use crate::store::{write, Scratch};
 
-    /// The object's words where it refuses a batch, as the cloud words a
-    /// refusal: the event's name, then why.
-    pub(crate) const REFUSED: &str =
-        "v1.BatchPassed is of no version that the cloud speaks for the store";
+    /// Why the object refuses an event. The cloud words a refusal as the
+    /// event's name, then why.
+    pub(crate) const REFUSED: &str = "is of no version that the cloud speaks for the store";
 
     /// The new intent of the tests' batch.
     const INTENT: &str = "the-shop-has-one-page";
@@ -1197,16 +1196,18 @@ pub(crate) mod tests {
         }
     }
 
-    /// The object's refusal of the push that `frame` asks, none where it
-    /// asks no push.
+    /// The object's refusal of the push that `frame` asks, at its first
+    /// event, none where it asks no push. weir reads an answer as a refusal
+    /// only where its words begin with the name of an event of the push.
     fn refused(frame: &Message) -> Option<Message> {
         let asked: Value = serde_json::from_str(frame.to_text().ok()?).ok()?;
         if !asked["tag"].as_str()?.ends_with("Push") {
             return None;
         }
+        let event = asked["payload"]["batch"][0]["name"].as_str()?;
         let error = json!({
             "_tag": "UnknownError",
-            "cause": {"name": "PushRefused", "message": REFUSED},
+            "cause": {"name": "PushRefused", "message": format!("{event} {REFUSED}")},
         });
         let answer = json!({
             "_tag": "Exit",
@@ -1344,7 +1345,8 @@ pub(crate) mod tests {
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), Vec::<String>::new());
             assert_eq!(errors.len(), 1, "{errors:?}");
-            for word in ["2027-01-04-a", "`v1.BatchPassed`", REFUSED] {
+            let reason = format!("v1.BatchPassed {REFUSED}");
+            for word in ["2027-01-04-a", "`v1.BatchPassed`", &reason] {
                 assert!(errors[0].contains(word), "{errors:?}");
             }
             assert!(!said.exists(), "boom was asked to propose");

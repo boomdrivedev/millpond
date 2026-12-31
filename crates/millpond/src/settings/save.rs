@@ -432,7 +432,8 @@ mod tests {
         let key = SoftKey::new(Made::Ed25519Sk, 1);
         let members = Members(vec![(key, "mbr-a", None)]);
         let why = saved(&scratch.stores, &members, key, "limit = 4096\n", &|| {}).unwrap_err();
-        assert!(why.contains("not saved") && why.contains(REFUSED), "{why}");
+        let refused = format!("v1.SettingsSet {REFUSED}");
+        assert!(why.contains("not saved") && why.contains(&refused), "{why}");
         assert_eq!(own_copy(&scratch.stores), (Vec::new(), 0));
     }
 

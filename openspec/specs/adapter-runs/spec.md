@@ -39,12 +39,11 @@ variable of the host's but those that a trusted adapter's declaration names.
 - **WHEN** millpond is started with `ACME_REGION`, `ACME_SITE` and `HTTPS_PROXY` set, and the declaration of the trusted adapter `headwater` names `pass_env = ["ACME_REGION"]`
 - **THEN** its run sees `ACME_REGION` and `HTTPS_PROXY`, and no `ACME_SITE`
 
-### Requirement: A declaration names what its adapter needs
+### Requirement: A declaration names the variables that its adapter needs
 
 A declaration's table MAY name `pass_env`, a list of the host's variables, each by
-its whole name, and `programs`, a list of programs, each by its name or an
-absolute path. A value of another form, and in `pass_env` `PATH`, `HOME`, `TMPDIR`
-and each name beginning `CAPTURE_`, SHALL be refused, naming the key.
+its whole name. A value of another form, and in it `PATH`, `HOME`, `TMPDIR` and
+each name beginning `CAPTURE_`, SHALL be refused, naming the key.
 
 #### Scenario: A prefix
 
@@ -56,25 +55,26 @@ and each name beginning `CAPTURE_`, SHALL be refused, naming the key.
 `pass_env` SHALL pass a variable only in a run that the settings trust as it starts
 and that the host's own settings vouch for (`update-limit`). In any other run it
 SHALL pass none. Where a run is not complete, one line after its last report SHALL
-name `programs` and `pass_env`, and each variable that `pass_env` names and that did
-not pass for want of trust. It SHALL give no value, and claim no cause.
+say that programs are found in fixed folders alone, and name `pass_env` and each
+variable of it that did not pass for want of trust. It SHALL give no value, and
+claim no cause.
 
 #### Scenario: A variable that an adapter without trust names
 
 - **WHEN** `ACME_REGION` is set, the declaration of `feeds`, which the settings do not trust, names `pass_env = ["ACME_REGION"]`, and its run fails
 - **THEN** the run saw no `ACME_REGION`, and its last report ends with a line that says that `ACME_REGION` did not pass
 
-### Requirement: An adapter that lacks a program is not run
+### Requirement: An adapter whose own program is not found is not run
 
-An adapter whose own program, or one that `programs` names, is not found in the
+An adapter whose own program, the first word of its command, is not found in the
 fixed folders or at its path SHALL NOT be run, and its status SHALL name the
 program and say what to do. An adapter that names a secret `PATH`, `HOME` or
 `TMPDIR` SHALL NOT be run either.
 
 #### Scenario: A program that is not there
 
-- **WHEN** the declaration of the adapter `headwater` names `programs = ["gh"]`, and no fixed folder holds `gh`
-- **THEN** it is not run, and its status names `gh`, the folders, and says to install it in one of them or link it from one
+- **WHEN** the declaration of the adapter `headwater` gives the command `["headwater", "capture"]`, and no fixed folder holds `headwater`
+- **THEN** it is not run, and its status names the program, the folders, and says to install it in one of them or link it from one
 
 ### Requirement: An adapter lacking its configuration or secrets is not run
 

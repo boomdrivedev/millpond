@@ -200,7 +200,7 @@ pub fn by_hand(
 /// read then, so trust given while an adapter ran says nothing of that run.
 ///
 /// It is started with the environment of [`Ground::variables`] alone, and not
-/// at all where a program that it needs is not found there. What its
+/// at all where its own program is not found there. What its
 /// declaration names in `pass_env` passes only where `trusted` says that the
 /// settings trust the adapter as it starts, and the run is vouched for.
 pub fn run(
@@ -257,7 +257,7 @@ pub fn run(
     let passing = tempfile::tempdir().map_err(|error| error.to_string())?;
     let trusted = trusted && vouched.is_ok();
     let clean = Ground::of_this_account().and_then(|ground| {
-        match ground.lacks(&declared.declaration, &declared.needs, &declared.beside) {
+        match ground.lacks(&declared.declaration, &declared.beside) {
             Some(why) => Err(why),
             None => ground.variables(
                 std::env::vars_os(),

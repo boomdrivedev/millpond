@@ -758,9 +758,8 @@ millpond was started with but this:
 | `NO_PROXY` | the hosts that are reached without it, in capitals or small letters |
 | `CAPTURE_CONFIG` | the file that holds the adapter's configuration |
 
-It also sees each secret that its declaration names. `programs` names the
-programs that the adapter runs, and `pass_env` further variables that it
-needs, each by its whole name:
+It also sees each secret that its declaration names. `pass_env` names
+further variables that it needs, each by its whole name:
 
 ```toml
 [adapter.headwater]
@@ -768,7 +767,6 @@ command = ["/run/current-system/sw/bin/headwater", "capture"]
 config = "config.schema.json"
 secrets = []
 pass_env = ["XDG_STATE_HOME"]
-programs = ["git", "gh"]
 ```
 
 The folders of `PATH` are, in this order:
@@ -778,10 +776,11 @@ The folders of `PATH` are, in this order:
 2. `/opt/homebrew/bin` and `/usr/local/bin`
 3. `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`
 
-Where a program that `programs` names is in none of them, millpond does not
-run the adapter, and says which program it is. Install it in one of the
-folders, or link it from one, such as `/usr/local/bin`. A program that
-`programs` does not name fails in the adapter's own words.
+Where the adapter's own program is in none of them, or not at the path that
+its declaration gives, millpond does not run the adapter, and says so.
+Install the program in one of the folders, or link it from one, such as
+`/usr/local/bin`. Where the adapter runs another program that is not there,
+it says so in its own words, and the same mends it.
 
 If you set `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or a token such as `GH_TOKEN`
 for a tool that the adapter asks, name it in `pass_env`, or the tool looks in

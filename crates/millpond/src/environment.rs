@@ -16,9 +16,6 @@ use crate::boom::runnable;
 /// The key of a declaration that names further variables of the host's.
 pub const PASS_ENV: &str = "pass_env";
 
-/// The key of a declaration that names the programs its adapter runs.
-pub const PROGRAMS: &str = "programs";
-
 /// The variables of the host's that each adapter's run sees where they are
 /// set; one that ends `*` is each variable that it begins. The page on how
 /// millpond works says for each why it is here.
@@ -61,32 +58,28 @@ const CAPTURE: &str = "CAPTURE_";
 pub struct Needs {
     /// Variables of the host's, each by its whole name.
     pub pass_env: Vec<String>,
-    /// Programs, each by its name or by an absolute path.
-    pub programs: Vec<String>,
 }
 
 impl Needs {
     /// What the table `[adapter.<name>]` of `text`, a declaration's file,
-    /// names under [`PASS_ENV`] and [`PROGRAMS`], each empty where it is left
-    /// out.
+    /// names under [`PASS_ENV`], empty where it is left out.
     pub fn read(text: &str, name: &str) -> Result<Needs, String> {
         let table: toml::Table = text
             .parse()
             .map_err(|error: toml::de::Error| error.to_string())?;
         let adapter = table.get("adapter").and_then(|all| all.get(name));
-        let list = |key: &str, of: &str| -> Result<Vec<String>, String> {
-            let Some(value) = adapter.and_then(|adapter| adapter.get(key)) else {
-                return Ok(Vec::new());
-            };
-            let items = value.as_array().and_then(|items| {
-                let items = items.iter().map(|item| item.as_str().map(str::to_string));
-                items.collect::<Option<Vec<String>>>()
-            });
-            items.ok_or_else(|| {
-                format!("`adapter.{name}.{key}` is no list of strings: {key} names {of}")
-            })
+        let pass_env = match adapter.and_then(|adapter| adapter.get(PASS_ENV)) {
+            None => Vec::new(),
+            Some(value) => value
+                .as_array()
+                .and_then(|items| {
+                    let items = items.iter().map(|item| item.as_str().map(str::to_string));
+                    items.collect::<Option<Vec<String>>>()
+                })
+                .ok_or_else(|| {
+                    format!("`adapter.{name}.{PASS_ENV}` is no list of strings: {PASS_ENV} names variables of the host's, each by its whole name")
+                })?,
         };
-        let pass_env = list(PASS_ENV, "variables of the host's, each by its whole name")?;
         for variable in &pass_env {
             let why = if variable.is_empty()
                 || variable.contains(['=', '\0', '*'])
@@ -102,16 +95,7 @@ impl Needs {
                 "`adapter.{name}.{PASS_ENV}` names {variable:?}, and {why}"
             ));
         }
-        let programs = list(PROGRAMS, "programs, each by its name or an absolute path")?;
-        let odd = programs.iter().find(|program| {
-            program.is_empty() || (program.contains('/') && !Path::new(program).is_absolute())
-        });
-        if let Some(program) = odd {
-            return Err(format!(
-                "`adapter.{name}.{PROGRAMS}` names {program:?}, and {PROGRAMS} names programs, each by its name or an absolute path"
-            ));
-        }
-        Ok(Needs { pass_env, programs })
+        Ok(Needs { pass_env })
     }
 }
 
@@ -156,20 +140,17 @@ impl Ground {
         }
     }
 
-    /// Why `declaration`'s adapter, which needs `needs`, cannot run here, with
-    /// what to do; none where each of its programs is found, and none of its
-    /// secrets has the name of a variable that millpond gives. `beside` is the
-    /// folder that it runs in.
-    pub fn lacks(&self, declaration: &Declaration, needs: &Needs, beside: &Path) -> Option<String> {
+    /// Why `declaration`'s adapter cannot run here, with what to do; none
+    /// where its own program is found, and none of its secrets has the name of
+    /// a variable that millpond gives. `beside` is the folder that it runs in.
+    pub fn lacks(&self, declaration: &Declaration, beside: &Path) -> Option<String> {
         let mut secrets = declaration.secrets.iter();
         if let Some(secret) = secrets.find(|secret| GIVEN.contains(&secret.as_str())) {
             return Some(format!(
                 "its declaration names the secret `{secret}`, which millpond sets itself for each adapter: give the secret another name"
             ));
         }
-        std::iter::once(&declaration.command[0])
-            .chain(&needs.programs)
-            .find_map(|program| self.misses(program, beside))
+        self.misses(&declaration.command[0], beside)
     }
 
     /// Why `program` is not found, with what to do; none where it is.
@@ -247,15 +228,15 @@ impl Needs {
     /// complete. It claims no cause, and names each variable of `pass_env`
     /// that a run without trust did not pass on, never its value.
     pub fn hint(&self, trusted: bool) -> String {
-        let begins = "millpond: an adapter sees few of the host's variables, and finds programs in fixed folders alone: name each program that it runs in `programs` of its declaration";
+        let begins = "millpond: an adapter sees few of the host's variables, and finds programs in fixed folders alone: install one that it lacks in one of them";
         let variables = if trusted {
-            "and any other variable that it needs in `pass_env`".to_string()
+            "and name any other variable that it needs in `pass_env` of its declaration".to_string()
         } else {
             let held = match self.pass_env.as_slice() {
                 [] => String::new(),
                 names => format!(", so {} did not pass here", names.join(", ")),
             };
-            format!("and `pass_env` passes a variable only in a trusted adapter's run{held}")
+            format!("and `pass_env` of its declaration passes a variable only in a trusted adapter's run{held}")
         };
         format!("{begins}, {variables} ({PAGE})")
     }
@@ -270,17 +251,16 @@ mod tests {
         Needs::read(&format!("[adapter.headwater]\n{more}\n"), "headwater")
     }
 
-    /// `pass_env` and `programs` are lists of whole names, and each other
-    /// value is refused naming it (adapter-runs, "A declaration names what its
+    /// `pass_env` is a list of whole names, and each other value is refused
+    /// naming it (adapter-runs, "A declaration names the variables that its
     /// adapter needs").
     #[test]
-    fn a_declaration_names_whole_variables_and_programs() {
+    fn a_declaration_names_whole_variables() {
         assert_eq!(declares(""), Ok(Needs::default()));
         assert_eq!(
-            declares("pass_env = [\"GH_HOST\"]\nprograms = [\"git\", \"/opt/x/gh\"]"),
+            declares("pass_env = [\"GH_HOST\"]"),
             Ok(Needs {
                 pass_env: vec!["GH_HOST".into()],
-                programs: vec!["git".into(), "/opt/x/gh".into()],
             })
         );
         for (more, words) in [
@@ -297,9 +277,6 @@ mod tests {
                 "pass_env = [\"CAPTURE_TRIGGER\"]",
                 "CAPTURE_TRIGGER is millpond's to set",
             ),
-            ("programs = \"git\"", "programs` is no list of strings"),
-            ("programs = [\"\"]", "by its name or an absolute path"),
-            ("programs = [\"bin/git\"]", "\"bin/git\", and programs"),
         ] {
             let said = declares(more).unwrap_err();
             assert!(said.contains(words), "{more}: {said}");
@@ -349,9 +326,8 @@ mod tests {
         );
     }
 
-    /// A program that is in none of the folders is named with what to do, the
-    /// adapter's own and each that its declaration names (adapter-runs, "A
-    /// program that is not there").
+    /// An adapter's own program that is in none of the folders is named with
+    /// what to do (adapter-runs, "A program that is not there").
     #[test]
     fn a_program_that_is_not_there_is_named() {
         let dir = tempfile::tempdir().unwrap();
@@ -360,7 +336,7 @@ mod tests {
             home: dir.path().to_path_buf(),
             folders: vec![dir.path().to_path_buf()],
         };
-        let lacks = |command: &str, programs: &[&str], secrets: &[&str]| {
+        let lacks = |command: &str, secrets: &[&str]| {
             let owned = |names: &[&str]| names.iter().map(|name| (*name).to_string()).collect();
             let declaration = Declaration {
                 name: "headwater".into(),
@@ -369,21 +345,17 @@ mod tests {
                 secrets: owned(secrets),
                 trigger: None,
             };
-            let needs = Needs {
-                pass_env: Vec::new(),
-                programs: owned(programs),
-            };
-            ground.lacks(&declaration, &needs, dir.path())
+            ground.lacks(&declaration, dir.path())
         };
-        assert_eq!(lacks("git", &["git"], &["GH_TOKEN"]), None);
-        assert_eq!(lacks("./git", &[], &[]), None);
-        let said = lacks("git", &["git", "gh"], &[]).unwrap();
+        assert_eq!(lacks("git", &["GH_TOKEN"]), None);
+        assert_eq!(lacks("./git", &[]), None);
+        let said = lacks("gh", &[]).unwrap();
         assert!(said.contains("the program `gh`"), "{said}");
         assert!(said.contains("install it in one of them"), "{said}");
         assert!(said.contains(dir.path().to_str().unwrap()), "{said}");
-        let said = lacks("/no/such/headwater", &[], &[]).unwrap();
+        let said = lacks("/no/such/headwater", &[]).unwrap();
         assert!(said.contains("`/no/such/headwater`"), "{said}");
-        let said = lacks("git", &[], &["PATH"]).unwrap();
+        let said = lacks("git", &["PATH"]).unwrap();
         assert!(said.contains("the secret `PATH`"), "{said}");
     }
 

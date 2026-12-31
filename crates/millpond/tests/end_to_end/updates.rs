@@ -477,7 +477,7 @@ fn each_adapters_run_gets_a_clean_environment() {
     std::fs::write(
         world.path("adapters/adapter.toml"),
         format!(
-            "[adapter.headwater]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = [\"ACME_KEY\"]\npass_env = [\"ACME_REGION\"]\nprograms = [\"uname\"]\n",
+            "[adapter.headwater]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = [\"ACME_KEY\"]\npass_env = [\"ACME_REGION\"]\n",
             script.display()
         ),
     )
@@ -549,17 +549,15 @@ fn each_adapters_run_gets_a_clean_environment() {
     assert!(!last.contains("west"), "{last}");
 }
 
-/// A program that an adapter needs and that is not there is named with what
-/// to do, whether the settings trust the adapter or not (adapter-runs, "A
-/// program that is not there").
+/// An adapter whose own program is not there is not run, and the program is
+/// named with what to do, whether the settings trust the adapter or not
+/// (adapter-runs, "A program that is not there").
 #[test]
-fn an_adapter_that_lacks_a_program_is_not_run() {
+fn an_adapter_whose_program_is_not_there_is_not_run() {
     let world = trusting(0);
-    let declared = world.path("adapters/adapter.toml");
-    let text = std::fs::read_to_string(&declared).unwrap();
     std::fs::write(
-        &declared,
-        format!("{text}programs = [\"no-such-tool-of-acme\"]\n"),
+        world.path("adapters/adapter.toml"),
+        "[adapter.headwater]\ncommand = [\"no-such-tool-of-acme\"]\nconfig = \"config.schema.json\"\nsecrets = []\n",
     )
     .unwrap();
     let refused = |now: &str| {

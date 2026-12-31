@@ -31,6 +31,7 @@ pub mod due;
 pub mod host;
 pub mod intents;
 pub mod items;
+pub mod landings;
 pub mod notes;
 pub mod offers;
 mod questions;

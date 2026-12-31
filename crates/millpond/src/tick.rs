@@ -55,6 +55,7 @@ use crate::events::v1;
 use crate::host::HostConfig;
 use crate::intents;
 use crate::items;
+use crate::landings::Landings;
 use crate::notes;
 use crate::offers;
 use crate::refusals::{self, Refusals};
@@ -555,14 +556,17 @@ pub(crate) fn open_sends(read: &Read) -> Vec<OpenSend> {
 /// closes the send, so no later tick reads its branch again, and one that
 /// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
-/// of its open sends.
+/// of its open sends, and each branch's only where sluice changed them since
+/// the last tick read them ([`crate::landings`]).
 fn read_landings(
     taker: &Taker,
     folders: &mut Folders,
     errors: &mut Vec<String>,
 ) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
-    let mut records: HashMap<String, Result<Option<send::Landings>, String>> = HashMap::new();
+    let before = state::landings(&taker.inbox.state);
+    let mut kept = before.clone();
+    let mut records: HashMap<String, Result<Option<Landings>, String>> = HashMap::new();
     let mut found = Vec::new();
     for open in open_sends(&read) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
@@ -572,7 +576,7 @@ fn read_landings(
             records
                 .entry(repository.to_string())
                 .or_insert_with(|| match folders.of(repository) {
-                    Ok(dir) => send::Landings::read(dir).map(Some),
+                    Ok(dir) => Landings::read(dir, &mut kept).map(Some),
                     Err(NoFolder::NoClone(_)) => Ok(None),
                     Err(NoFolder::Unknown(why)) => Err(why),
                 });
@@ -584,6 +588,11 @@ fn read_landings(
             Ok(None) => {}
             Ok(Some(landing)) => found.push((open, landing)),
             Err(why) => errors.push(format!("{}'s landing: {why}", open.item)),
+        }
+    }
+    if kept != before {
+        if let Err(why) = state::keep_landings(&taker.inbox.state, &kept) {
+            errors.push(why);
         }
     }
     if found.is_empty() {

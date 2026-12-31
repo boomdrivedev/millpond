@@ -1,0 +1,170 @@
+{
+  "worktree": {
+    "after": [],
+    "attempt": 1,
+    "branch": "bolt/web-next",
+    "drive": "local",
+    "from": {
+      "agent": "update/web-20261230T101000Z--1",
+      "host": "host-a",
+      "path": "/srv/places/update--web-20261230T101000Z--1",
+      "worktree": "update/web-20261230T101000Z--1"
+    },
+    "head": "ba2c7e647fe42eeba182f32c3f84ae7d69f776ab",
+    "id": 95,
+    "landed_as": "5e3fd817885954d47c89cc46c962a74a1f70fc21",
+    "notice": "[sluice] #95 landed on bolt/web-next as 5e3fd81.",
+    "priority": 0,
+    "result": "passed",
+    "schema": "sluice/submission@1",
+    "state": "landed",
+    "submitted": "2026-12-30T17:45:49Z",
+    "tested": {
+      "combination": "d4d8ccf7ed8a2aefc71e88263f1204231b67866e",
+      "on": "1f7e7c6086c76e3e71e34c7732f6200244a121c7",
+      "submissions": [
+        95
+      ]
+    },
+    "under_test_ms": 99000
+  },
+  "pull_request": {
+    "after": [],
+    "attempt": 1,
+    "branch": "main",
+    "from": {
+      "agent": "update/web-20261230T101000Z--2",
+      "head": "update/web-20261230T101000Z--2",
+      "host": "host-a",
+      "worktree": "pull/348"
+    },
+    "head": "7122dbaa8a5e8a3596df27596c8c71fe86d896f0",
+    "id": 310,
+    "landed_as": "d616c4cbb516be014aa13b20bc19b096f0ee47fb",
+    "notice": "[sluice] #310 landed on main as d616c4c.",
+    "priority": 0,
+    "result": "passed",
+    "schema": "sluice/submission@1",
+    "state": "landed",
+    "subject": "chore(deps): lodash 4.17.21",
+    "submitted": "2026-12-30T22:33:07Z",
+    "tested": {
+      "combination": "62b11329c5d99f1f00e4e11069738fe355c68ccd",
+      "on": "d9eea54899962c294acde4432c3f773bffa5c768",
+      "submissions": [
+        310
+      ]
+    },
+    "under_test_ms": 434000
+  },
+  "by_name": {
+    "after": [],
+    "attempt": 1,
+    "branch": "main",
+    "from": {
+      "agent": "update/web-20261230T101000Z--3",
+      "head": "update/web-20261230T101000Z--3",
+      "host": "host-a",
+      "worktree": "update/web-20261230T101000Z--3"
+    },
+    "head": "7122dbaa8a5e8a3596df27596c8c71fe86d896f0",
+    "id": 310,
+    "landed_as": "d616c4cbb516be014aa13b20bc19b096f0ee47fb",
+    "notice": "[sluice] #310 landed on main as d616c4c.",
+    "priority": 0,
+    "result": "passed",
+    "schema": "sluice/submission@1",
+    "state": "landed",
+    "subject": "chore(deps): lodash 4.17.21",
+    "submitted": "2026-12-30T22:33:07Z",
+    "tested": {
+      "combination": "62b11329c5d99f1f00e4e11069738fe355c68ccd",
+      "on": "d9eea54899962c294acde4432c3f773bffa5c768",
+      "submissions": [
+        310
+      ]
+    },
+    "under_test_ms": 434000
+  },
+  "sent_back": {
+    "after": [],
+    "attempt": 1,
+    "branch": "bolt/web-next",
+    "drive": "local",
+    "failed": [
+      {
+        "hash": "af9b8e1e544b2de1d0f3dd200ac37dfd427dd67e57894bcfe32924733d548b85",
+        "log": "/srv/sluice/web:test.log",
+        "system": "macos-arm64",
+        "task": "web:test"
+      }
+    ],
+    "from": {
+      "agent": "update/web-20261230T101000Z--4",
+      "host": "host-a",
+      "path": "/srv/places/update--web-20261230T101000Z--4",
+      "worktree": "update/web-20261230T101000Z--4"
+    },
+    "head": "03ca5acac56b6d6c4c426d17c788ba4374ef1777",
+    "id": 308,
+    "priority": 0,
+    "result": "failed",
+    "run_logs": [
+      {
+        "log": "/srv/sluice/run.out",
+        "system": "macos-arm64"
+      }
+    ],
+    "schema": "sluice/submission@1",
+    "sent_back": {
+      "at": "2026-12-30T21:47:53Z",
+      "name": "blamed"
+    },
+    "state": "withdrawn",
+    "submitted": "2026-12-30T21:39:29Z",
+    "tested": {
+      "combination": "3b00cec257a1884352fd043a2ea456af903da492",
+      "on": "5c268c148c3c4542cfea844cda9f6e80123b4140",
+      "submissions": [
+        308
+      ]
+    },
+    "under_test_ms": 502000,
+    "withdrawn": {
+      "at": "2026-12-30T22:14:26Z",
+      "by": "resubmission"
+    }
+  },
+  "withdrawn": {
+    "after": [],
+    "attempt": 1,
+    "branch": "bolt/web-next",
+    "from": {
+      "agent": "update/web-20261230T101000Z--5",
+      "host": "host-a",
+      "path": "/srv/places/update--web-20261230T101000Z--5",
+      "session": "session-a",
+      "worktree": "update/web-20261230T101000Z--5"
+    },
+    "head": "0e1285b0758e0645fea582865433ac4417c7ae56",
+    "id": 492,
+    "priority": 0,
+    "runs_with_no_outcome": 2,
+    "schema": "sluice/submission@1",
+    "state": "withdrawn",
+    "subject": "chore(deps): lodash 4.17.21",
+    "submitted": "2026-12-30T17:52:10Z",
+    "tested": {
+      "combination": "ad1e221e0252abec646016067d29e70398d3c9da",
+      "on": "ee9d01e7f166ff76502c153ebed605fd8a0449e4",
+      "submissions": [
+        492
+      ]
+    },
+    "under_test_ms": 236000,
+    "withdrawn": {
+      "at": "2026-12-30T17:56:08Z",
+      "by": "operator"
+    }
+  }
+}

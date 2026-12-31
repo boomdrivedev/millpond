@@ -40,6 +40,8 @@ _: {
     # The table of cases that every judge of a question shares, copied byte
     # for byte (a-question-has-one-form-in-each-store-and-on-each-page).
     "crates/millpond/src/questions/cases.json"
+    # sluice's own records, laid out as sluice prints them.
+    "crates/millpond/src/landings/records.json"
     # Whole files of a sort, each example in them laid out as the
     # instructions of millpond/curate show it, so that the two compare by eye.
     "plugins/boomdrive/tests/examples/**"

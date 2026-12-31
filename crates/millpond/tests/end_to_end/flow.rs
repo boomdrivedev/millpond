@@ -173,12 +173,12 @@ fn a_tick_records_the_places_landing_from_sluice() {
     assert_eq!(tick["landed"], serde_json::json!([]));
 }
 
-/// A submission sluice landed, as `sluice status <branch> --all --json`
-/// gives it.
-fn landed_from(head: &str, branch: &str, revision: &str) -> Value {
+/// A worktree's own submission that sluice landed, as `sluice status
+/// <branch> --all --json` gives it.
+fn landed_from(worktree: &str, branch: &str, revision: &str) -> Value {
     serde_json::json!({
         "branch": branch,
-        "from": {"head": head, "worktree": head},
+        "from": {"worktree": worktree},
         "state": "landed",
         "landed_as": revision,
     })
@@ -218,6 +218,37 @@ fn a_tick_records_a_landing_on_a_bolts_branch() {
             "overview --json",
             "status main --all --json",
             &format!("status {bolt} --all --json"),
+        ]
+    );
+}
+
+/// While a send waits, a later tick, a process of its own, asks sluice for the
+/// records of no branch that did not change (rule-sends, "Records that did
+/// not change are not read again").
+#[test]
+fn a_later_tick_reads_no_record_that_did_not_change() {
+    let world = landed();
+    world.json(&["tick"], "2026-11-19T10:10:30Z", "");
+    let other = landed_from("fix/main--another-place", "main", "1111111");
+    world.sluice_records(&[("main", serde_json::json!([other]))]);
+    for at in ["2026-11-19T10:20:30Z", "2026-11-19T10:30:30Z"] {
+        let tick = world.json(&["tick"], at, "");
+        assert_eq!(tick["landed"], serde_json::json!([]), "{tick}");
+        assert_eq!(tick["errors"], serde_json::json!([]), "{tick}");
+    }
+    let place = landed_from(&format!("update/{ITEM}--1"), "main", "abc1234");
+    world.sluice_records(&[("main", serde_json::json!([other, place]))]);
+    let tick = world.json(&["tick"], "2026-11-19T10:40:30Z", "");
+    assert_eq!(tick["landed"][0]["revision"], "abc1234", "{tick}");
+    let calls = world.out("sluice/calls").unwrap();
+    assert_eq!(
+        calls.lines().collect::<Vec<_>>(),
+        [
+            "overview --json",
+            "status main --all --json",
+            "overview --json",
+            "overview --json",
+            "status main --all --json",
         ]
     );
 }

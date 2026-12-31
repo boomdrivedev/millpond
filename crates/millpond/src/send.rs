@@ -1,5 +1,4 @@
-//! A send to a place, which flume makes and starts, and the merge queue's
-//! record of the place's branch, which sluice keeps.
+//! A send to a place, which flume makes and starts.
 //!
 //! The launch is `flume launch` with the rule's kind in the folder of one
 //! repository, the place named `<item>--<n>`, the brief of the versions that
@@ -10,12 +9,8 @@
 //! (flume-hosts-clone-is-the-hosts-one-clone-of-a-repository). A launch
 //! whose send no one recorded is found again among flume's places by its
 //! item and the repository that its mark names. The program is `flume` on PATH, or the one
-//! `MILLPOND_FLUME` names. The record is
-//! sluice's of every branch in the repository: the branches `sluice
-//! overview --json` names, and each one's submissions by `sluice status
-//! <branch> --all --json`, so a place that landed on a bolt's branch is
-//! found as one that landed on main is. sluice is the program on PATH, or
-//! the one `MILLPOND_SLUICE` names.
+//! `MILLPOND_FLUME` names. Where the place's work landed is
+//! [`crate::landings`]'s to read.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,9 +21,6 @@ use weir_resident::store::DriveId;
 
 /// The variable naming the program run in place of `flume`.
 pub const FLUME: &str = "MILLPOND_FLUME";
-
-/// The variable naming the program run in place of `sluice`.
-pub const SLUICE: &str = "MILLPOND_SLUICE";
 
 /// One launch of a place for an item's send.
 #[derive(Clone, Debug, PartialEq)]
@@ -355,110 +347,6 @@ fn clone_in(answer: &Value, repository: &str) -> Result<PathBuf, NoFolder> {
                  write a folder as ~/Code/web or /srv/web"
             ))
         })
-}
-
-/// sluice's records in one repository, read once for a tick: each branch
-/// sluice holds state for, as `sluice overview --json` names it, gone ones
-/// among them, and each one's submissions, as `sluice status <branch>
-/// --all --json` gives them. A place's landing is read from them, never
-/// inferred from where a branch stands.
-pub struct Landings {
-    /// Each branch read, in the overview's order, with its submissions.
-    read: Vec<(String, Vec<Value>)>,
-    /// Each branch sluice could not read, with what it said.
-    unread: Vec<(String, String)>,
-    /// The repository's folder, for what a refusal says.
-    dir: PathBuf,
-}
-
-impl Landings {
-    /// Reads every branch's record in the repository at `dir`, or why sluice
-    /// could not name the branches.
-    pub fn read(dir: PathBuf) -> Result<Landings, String> {
-        let overview = sluice(&dir, &["overview", "--json"]).map_err(|why| {
-            format!(
-                "sluice could not name the branches in {}: {why}",
-                dir.display()
-            )
-        })?;
-        let Some(branches) = overview["branches"].as_array() else {
-            return Err(format!(
-                "sluice's overview in {} names no branches",
-                dir.display()
-            ));
-        };
-        let mut landings = Landings {
-            read: Vec::new(),
-            unread: Vec::new(),
-            dir,
-        };
-        for branch in branches.iter().filter_map(|b| b["branch"].as_str()) {
-            match sluice(&landings.dir, &["status", branch, "--all", "--json"]) {
-                Ok(record) => {
-                    let submissions = record["submissions"].as_array().cloned();
-                    landings
-                        .read
-                        .push((branch.to_string(), submissions.unwrap_or_default()));
-                }
-                Err(why) => landings.unread.push((branch.to_string(), why)),
-            }
-        }
-        Ok(landings)
-    }
-
-    /// The branch the place `name` landed onto and the landing's revision,
-    /// on whichever branch sluice landed it, or none while no branch shows
-    /// it. The place's branch is `<prefix>/<name>`, its kind's prefix; its
-    /// submission is the one from that branch. Where no branch read shows
-    /// the landing and a branch could not be read, the place may have
-    /// landed there, so the answer is what sluice said of each.
-    pub fn of(&self, name: &str) -> Result<Option<(String, String)>, String> {
-        let suffix = format!("/{name}");
-        let found = self
-            .read
-            .iter()
-            .flat_map(|(_, s)| s)
-            .find_map(|submission| {
-                let head = submission["from"]["head"].as_str()?;
-                if submission["state"] != "landed" || !head.ends_with(&suffix) {
-                    return None;
-                }
-                Some((
-                    submission["branch"].as_str()?.to_string(),
-                    submission["landed_as"].as_str()?.to_string(),
-                ))
-            });
-        if found.is_some() || self.unread.is_empty() {
-            return Ok(found);
-        }
-        let said: Vec<String> = self
-            .unread
-            .iter()
-            .map(|(branch, why)| format!("{branch}'s record: {why}"))
-            .collect();
-        Err(format!(
-            "sluice could not read every branch in {}: {}",
-            self.dir.display(),
-            said.join("; ")
-        ))
-    }
-}
-
-/// What sluice printed for `args` in `dir`, one JSON document, or what it
-/// said when it refused.
-fn sluice(dir: &Path, args: &[&str]) -> Result<Value, String> {
-    let program = std::env::var(SLUICE).unwrap_or_else(|_| "sluice".into());
-    let output = Command::new(&program)
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{program} could not be run: {error}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-    serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("sluice's answer is not JSON: {error}"))
 }
 
 #[cfg(test)]

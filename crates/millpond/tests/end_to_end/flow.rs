@@ -313,7 +313,8 @@ fn a_configured_adapter_runs_and_keeps_its_cursor() {
     let script = world.script(
         "adapters/releases.sh",
         &format!(
-            "#!/bin/sh\necho \"${{CAPTURE_TRIGGER-none}}\" > \"$FAKE_OUT/trigger\"\nraw=\"$2\"\nmkdir -p \"$raw/release/github/boomdrivedev/sluice/0.97.0\"\nprintf '## sluice v0.97.0\\n\\n- what changed\\n' > \"$raw/release/github/boomdrivedev/sluice/0.97.0/notes.md\"\ncat <<'LINES'\n{}\n{{\"cursor\": \"2026-11-19\"}}\n{{\"done\": {{\"listed\": 1, \"failed\": []}}}}\nLINES\n",
+            "#!/bin/sh\necho \"${{CAPTURE_TRIGGER-none}}\" > '{}'\nraw=\"$2\"\nmkdir -p \"$raw/release/github/boomdrivedev/sluice/0.97.0\"\nprintf '## sluice v0.97.0\\n\\n- what changed\\n' > \"$raw/release/github/boomdrivedev/sluice/0.97.0/notes.md\"\ncat <<'LINES'\n{}\n{{\"cursor\": \"2026-11-19\"}}\n{{\"done\": {{\"listed\": 1, \"failed\": []}}}}\nLINES\n",
+            world.path("out/trigger").display(),
             release_line("sluice", "0.97.0", "0.95.1", "2026-11-19T09:58:00Z")
         ),
     );

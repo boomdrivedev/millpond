@@ -1138,7 +1138,9 @@ pub(crate) mod tests {
     fn a_store_opened_again_keeps_its_events() {
         kit::run(Setup::default(), |kit| async move {
             let store = opened(&kit, &local(), None).await;
-            store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
+            let settings = example("v1.SettingsSet");
+            let written = settings.args().clone();
+            store.commit(vec![settings]).await.unwrap();
             assert_eq!(acts(&store).unwrap().len(), 1);
             store.shut().await.unwrap();
             drop(store);
@@ -1149,8 +1151,7 @@ pub(crate) mod tests {
             let (seq, name, args) = &kept[0];
             assert_eq!(*seq, 1);
             assert_eq!(name, "v1.SettingsSet");
-            assert_eq!(args["text"], "limit = 4096\n");
-            assert_eq!(args["host"], "deneb");
+            assert_eq!(args, &written);
         });
     }
 

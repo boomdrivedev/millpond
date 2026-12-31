@@ -734,6 +734,61 @@ file that `MILLPOND_CONFIG` names, or a folder that `XDG_CONFIG_HOME` or
 brings, for a test or a trial. millpond says once for each run that it ran
 without trust, and why.
 
+### What a trusted adapter's run sees
+
+What a trusted adapter brings comes from the tools that it names. So its run
+gets none of the environment that millpond was started with but this:
+
+| variable | why it is there |
+|---|---|
+| `PATH` | the adapter's programs are found on it, in the fixed folders below |
+| `HOME` | programs keep their settings and sign-ins in it: your account's home folder, as the computer's list of users gives it |
+| `TMPDIR` | where a program writes its passing files: an empty folder that goes when the run ends |
+| `LANG`, `LANGUAGE`, `LC_*` | how a program reads and prints text |
+| `LOCALE_ARCHIVE` | where a program that Nix built finds its locales |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | the certificates that OpenSSL and most programs trust |
+| `NIX_SSL_CERT_FILE` | those that Nix and its programs trust |
+| `NODE_EXTRA_CA_CERTS` | those that Node.js and bun trust beside their own |
+| `CURL_CA_BUNDLE` | those that curl trusts |
+| `REQUESTS_CA_BUNDLE` | those that a Python program trusts |
+| `GIT_SSL_CAINFO` | those that git trusts |
+| `AWS_CA_BUNDLE` | those that AWS's tools trust |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` | the proxy that leads out of the network, in capitals or small letters |
+| `NO_PROXY` | the hosts that are reached without it, in capitals or small letters |
+| `CAPTURE_CONFIG` | the file that holds the adapter's configuration |
+
+It also sees each secret that its declaration names, and each variable that
+the declaration names in `pass_env`, a list of whole names. `programs` names
+the programs that the adapter runs:
+
+```toml
+[adapter.headwater]
+command = ["/run/current-system/sw/bin/headwater", "capture"]
+config = "config.schema.json"
+secrets = []
+pass_env = ["XDG_STATE_HOME"]
+programs = ["git", "gh"]
+```
+
+The folders of `PATH` are, in this order:
+
+1. `~/.nix-profile/bin`, `/etc/profiles/per-user/<you>/bin`,
+   `/run/current-system/sw/bin` and `/nix/var/nix/profiles/default/bin`
+2. `/opt/homebrew/bin` and `/usr/local/bin`
+3. `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`
+
+Where a program that `programs` names is in none of them, millpond does not
+run the adapter, and says which program it is. Install it in one of the
+folders, or link it from one, such as `/usr/local/bin`. A program that
+`programs` does not name fails in the adapter's own words.
+
+If you set `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or a token such as `GH_TOKEN`
+for a tool that the adapter asks, name it in `pass_env`, or the tool looks in
+its usual place under `HOME`. An adapter that the settings do not trust sees
+the whole environment of millpond.
+
+### What trust does not stop
+
 This stops a mistake and a borrowed name. It does not stop a program that runs
 as you and changes these files, the drive's settings or millpond's store.
 

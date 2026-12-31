@@ -448,6 +448,85 @@ fn a_run_by_a_file_that_a_variable_names_has_no_trust() {
     );
 }
 
+/// A trusted adapter's run asks the tool that it names, though the one who
+/// started millpond has another program of that name first on PATH. It sees
+/// none of their variables but the few and those that its declaration names,
+/// and a program that it needs and that is not there is named with what to do
+/// (adapter-runs, "A program of the same name", "A program that is not there").
+#[test]
+fn a_trusted_adapters_run_gets_a_clean_environment() {
+    let world = trusting(0);
+    let other = world.script(
+        "other/uname",
+        "#!/bin/sh\necho ran > \"$(dirname \"$0\")/../other-ran\"\n",
+    );
+    let script = world.script(
+        "adapters/headwater.sh",
+        "#!/bin/sh\nuname > /dev/null\nenv > seen\necho '{\"done\": {\"listed\": 0, \"failed\": []}}'\n",
+    );
+    let declare = |more: &str| {
+        let text = format!(
+            "[adapter.headwater]\ncommand = [\"{}\"]\nconfig = \"config.schema.json\"\nsecrets = []\n{more}\n",
+            script.display()
+        );
+        std::fs::write(world.path("adapters/adapter.toml"), text).unwrap();
+    };
+    let path = format!(
+        "{}:{}",
+        other.parent().unwrap().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let run = |now: &str| {
+        world.millpond_with(
+            &["run", "headwater"],
+            now,
+            "",
+            &[
+                ("PATH", Some(&path)),
+                ("TMPDIR", Some(world.dir.path().to_str().unwrap())),
+                ("HTTPS_PROXY", Some("http://proxy.acme.example")),
+                ("ACME_REGION", Some("west")),
+                ("ACME_SITE", Some("east")),
+            ],
+        )
+    };
+
+    declare("pass_env = [\"ACME_REGION\"]\nprograms = [\"uname\"]");
+    let ran = run("2026-12-19T10:00:00Z");
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(ran.status.success(), "{said}");
+    assert!(
+        !world.path("other-ran").exists(),
+        "another `uname` answered"
+    );
+    let seen = std::fs::read_to_string(world.path("adapters/seen")).unwrap();
+    let value = |name: &str| {
+        let mut lines = seen.lines().filter_map(|line| line.split_once('='));
+        lines
+            .find(|(held, _)| *held == name)
+            .map(|(_, value)| value)
+    };
+    assert_eq!(value("ACME_REGION"), Some("west"));
+    assert_eq!(value("HTTPS_PROXY"), Some("http://proxy.acme.example"));
+    for held_back in ["ACME_SITE", "MILLPOND_CONFIG", "XDG_STATE_HOME", "FAKE_OUT"] {
+        assert_eq!(value(held_back), None, "{held_back}");
+    }
+    assert!(value("CAPTURE_CONFIG").is_some());
+    assert_ne!(value("HOME"), world.path("home").to_str());
+    assert!(value("TMPDIR").is_some());
+    assert_ne!(value("TMPDIR"), world.dir.path().to_str());
+
+    declare("programs = [\"no-such-tool-of-acme\"]");
+    let ran = run("2026-12-19T10:01:00Z");
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(!ran.status.success());
+    assert!(
+        said.contains("the program `no-such-tool-of-acme`"),
+        "{said}"
+    );
+    assert!(said.contains("install it in one of them"), "{said}");
+}
+
 /// Takes what waits of `repository` at `now` on the host `vega`, whose
 /// tick closes and sends nothing of the drive.
 fn take(world: &World, repository: &str, now: &str) -> std::process::Output {

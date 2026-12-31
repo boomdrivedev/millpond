@@ -21,6 +21,51 @@ from the host's secrets folder and no others (20, 30; C.1).
 - **WHEN** the adapter `releases`, declared with a command and an empty schema and set to run on this host, is run
 - **THEN** its command is started with `--raw-dir` naming an empty folder, and the lines it prints are taken
 
+### Requirement: A trusted adapter's run sees only what it is given
+
+A run of an adapter that the settings trust for advisories as it starts SHALL see
+a `PATH` of fixed folders, the home folder that the computer's list of users gives
+the account, an empty `TMPDIR` of its own, the host's variables of the locale, of
+certificates and of a proxy, as the reference lists them, those that its
+declaration names, and what the capture contract gives, and no other. Any other
+adapter's run SHALL see millpond's own environment.
+
+#### Scenario: A program of the same name
+
+- **WHEN** millpond is started with a folder first on `PATH` that holds another `gh`, and the trusted adapter `headwater` runs `gh`
+- **THEN** the `gh` of the fixed folders answers, and the other is not run
+
+#### Scenario: A variable that nobody named
+
+- **WHEN** millpond is started with `ACME_REGION`, `ACME_SITE` and `HTTPS_PROXY` set, and the declaration of `headwater` names `pass_env = ["ACME_REGION"]`
+- **THEN** its run sees `ACME_REGION` and `HTTPS_PROXY`, and no `ACME_SITE`
+
+### Requirement: A declaration names what its adapter needs
+
+A declaration's table MAY name `pass_env`, a list of the host's variables, each by
+its whole name, and `programs`, a list of programs, each by its name or an
+absolute path. A value of another form, and in `pass_env` `PATH`, `HOME`, `TMPDIR`
+and each name beginning `CAPTURE_`, SHALL be refused, naming the key.
+
+#### Scenario: A prefix
+
+- **WHEN** the declaration of `headwater` names `pass_env = ["GH_*"]`
+- **THEN** it is refused, naming `adapter.headwater.pass_env` and `GH_*`, and no program is run
+
+### Requirement: A trusted adapter that lacks a program is not run
+
+A trusted adapter whose own program, or one that `programs` names, is not found in
+the fixed folders or at its path SHALL NOT be run, and its status SHALL name the
+program and say what to do. A trusted adapter that names a secret `PATH`, `HOME`
+or `TMPDIR` SHALL NOT be run either. Where a trusted adapter's run is not complete,
+one line after its last report SHALL name `pass_env` and `programs`, and claim no
+cause.
+
+#### Scenario: A program that is not there
+
+- **WHEN** the declaration of the trusted adapter `headwater` names `programs = ["gh"]`, and no fixed folder holds `gh`
+- **THEN** it is not run, and its status names `gh`, the folders, and says to install it in one of them or link it from one
+
 ### Requirement: An adapter lacking its configuration or secrets is not run
 
 An adapter whose configuration does not fit its declaration's schema, or

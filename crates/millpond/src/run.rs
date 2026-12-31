@@ -14,6 +14,7 @@ use weir_capture::declaration::{CAPTURE_CONFIG, CAPTURE_TRIGGER};
 use weir_capture::{check_config, read_declarations, CameIn, Declaration, Report};
 
 use crate::clock;
+use crate::environment::{Ground, Needs, HINT};
 use crate::host::{own_place, HostConfig};
 use crate::settings::Settings;
 use crate::state::{self, AdapterState, Status};
@@ -22,9 +23,11 @@ use crate::take::Taker;
 /// How many lines of what a failed adapter reported its status keeps.
 const TAIL: usize = 20;
 
-/// A declaration and the folder its schema lies in.
+/// A declaration, what it says that its adapter needs of the host, and the
+/// folder its schema lies in.
 pub struct Declared {
     pub declaration: Declaration,
+    pub needs: Needs,
     pub beside: PathBuf,
 }
 
@@ -48,10 +51,17 @@ pub fn declared(path: &Path, name: Option<&str>) -> Result<Option<Declared>, Str
             }
         },
     };
-    Ok(found.map(|declaration| Declared {
-        declaration,
-        beside,
-    }))
+    found
+        .map(|declaration| {
+            let needs = Needs::read(&text, &declaration.name)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            Ok(Declared {
+                declaration,
+                needs,
+                beside,
+            })
+        })
+        .transpose()
 }
 
 /// The declaration of the adapter `name` among the host's: its command,
@@ -148,6 +158,7 @@ pub fn configured(
         host.secrets.as_deref(),
         settings.lock_stale,
         vouched(host, taker.machine, &declared),
+        trusts(settings, name),
     )
 }
 
@@ -175,6 +186,7 @@ pub fn by_hand(
         host.secrets.as_deref(),
         settings.lock_stale,
         Err("a command handed in its declaration".into()),
+        false,
     )
 }
 
@@ -186,6 +198,11 @@ pub fn by_hand(
 /// vouches for the run, and the drive's settings trust the adapter as its
 /// lines are taken, its captures name it [`WITHOUT_TRUST`]. The settings are
 /// read then, so trust given while an adapter ran says nothing of that run.
+///
+/// Where the settings trust the adapter as it starts, which `trusted` says, it
+/// is started with the environment of [`Ground::variables`] alone, and not at
+/// all where a program that it needs is not found there. Any other is started
+/// with millpond's own environment, and so counts as no trusted adapter's.
 pub fn run(
     taker: &Taker,
     declared: &Declared,
@@ -193,6 +210,7 @@ pub fn run(
     secrets: Option<&Path>,
     stale_after: std::time::Duration,
     vouched: Result<(), String>,
+    trusted: bool,
 ) -> Result<Ran, String> {
     let name = &declared.declaration.name;
     let dir = &taker.inbox.state;
@@ -236,6 +254,18 @@ pub fn run(
             }
         }
     }
+    let passing = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let clean = if trusted {
+        let clean = Ground::of_this_account().and_then(|ground| {
+            match ground.lacks(&declared.declaration, &declared.needs, &declared.beside) {
+                Some(why) => Err(why),
+                None => ground.variables(std::env::vars_os(), &declared.needs, passing.path()),
+            }
+        });
+        Some(clean.map_err(|why| not_run(&mut kept, why))?)
+    } else {
+        None
+    };
     let raw = tempfile::tempdir().map_err(|error| error.to_string())?;
     let config_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let config_file = config_dir.path().join("config.json");
@@ -246,6 +276,9 @@ pub fn run(
     // No trigger started the run, so its environment holds no number of
     // one, whatever millpond's own environment holds.
     let mut command = Command::new(&invocation.args[0]);
+    if let Some(clean) = clean {
+        command.env_clear().envs(clean);
+    }
     command
         .args(&invocation.args[1..])
         .current_dir(&declared.beside)
@@ -262,6 +295,10 @@ pub fn run(
         .lines()
         .map(str::to_string)
         .collect();
+    let vouched = vouched.and_then(|()| match trusted {
+        true => Ok(()),
+        false => Err("the drive's settings did not trust it yet as it started".into()),
+    });
     let without_trust = match vouched {
         Err(why) if trusts(&taker.settings()?, name) => Some(why),
         _ => None,
@@ -277,12 +314,17 @@ pub fn run(
         let said = String::from_utf8_lossy(&output.stderr);
         let lines: Vec<&str> = said.lines().collect();
         let tail = lines[lines.len().saturating_sub(TAIL)..].join("\n");
-        values
+        let mut said = values
             .iter()
             .filter(|(_, value)| !value.is_empty())
             .fold(tail, |tail, (secret, value)| {
                 tail.replace(value, &format!("[{secret}]"))
-            })
+            });
+        if trusted {
+            said.extend((!said.is_empty()).then_some('\n'));
+            said.push_str(HINT);
+        }
+        said
     });
     if report.complete {
         if let Some(cursor) = &report.cursor {
@@ -331,6 +373,7 @@ mod tests {
                 secrets: Vec::new(),
                 trigger: None,
             },
+            needs: Needs::default(),
             beside: beside.into(),
         };
         let full = declared("/etc/headwater", "/opt/headwater");
@@ -434,5 +477,64 @@ secrets = []
         assert!(report.complete, "{report:?}");
         assert!(ran.exists());
         assert!(!lock.exists());
+    }
+
+    /// Trust given after an adapter started, and before its lines are taken,
+    /// says nothing of that run: it had millpond's own environment
+    /// (update-limit, "Trust given while an adapter runs").
+    #[test]
+    fn trust_given_while_an_adapter_runs_is_not_that_runs() {
+        let scratch = Scratch::new();
+        let table = "[adapters.headwater]\nhost = \"deneb\"\nschedule = \"0 * * * *\"\n";
+        let record = |text: &str, at: &str| {
+            let held = scratch.stores.hold(&local()).unwrap();
+            settings::record(&held, "local", text, "deneb", at).unwrap();
+            held.shut();
+        };
+        record(table, "2026-11-19T09:00:00Z");
+        let beside = scratch.dir.path().join("adapters");
+        fs::create_dir_all(&beside).unwrap();
+        fs::write(beside.join("config.schema.json"), "{}\n").unwrap();
+        let declared = Declared {
+            declaration: Declaration {
+                name: "headwater".into(),
+                command: vec![
+                    "/bin/sh".into(),
+                    "-c".into(),
+                    r#"echo '{"done": {"listed": 0, "failed": []}}'"#.into(),
+                ],
+                config: "config.schema.json".into(),
+                secrets: Vec::new(),
+                trigger: None,
+            },
+            needs: Needs::default(),
+            beside,
+        };
+        let inbox = Inbox {
+            drive: local(),
+            bank: scratch.dir.path().join("bank"),
+            state: scratch.dir.path().join("adapters-state"),
+        };
+        fs::create_dir_all(&inbox.state).unwrap();
+        let taker = Taker {
+            inbox: &inbox,
+            stores: &scratch.stores,
+            machine: "deneb",
+            limit: None,
+        };
+        let started = trusts(&taker.settings().unwrap(), "headwater");
+        record(
+            &format!("{table}advisories = true\n"),
+            "2026-11-19T09:01:00Z",
+        );
+        let ran = |trusted: bool| {
+            let config = serde_json::json!({});
+            let stale = Duration::from_secs(3600);
+            run(&taker, &declared, &config, None, stale, Ok(()), trusted).unwrap()
+        };
+        let why = ran(started).without_trust.unwrap();
+        assert!(why.contains("did not trust it yet"), "{why}");
+        let next = trusts(&taker.settings().unwrap(), "headwater");
+        assert_eq!(ran(next).without_trust, None);
     }
 }

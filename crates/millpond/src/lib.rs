@@ -28,6 +28,7 @@ pub mod cut;
 #[rustfmt::skip]
 pub mod events;
 pub mod due;
+pub mod environment;
 pub mod host;
 pub mod intents;
 pub mod items;

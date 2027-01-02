@@ -115,8 +115,8 @@ and the tests run by hand. No slow tier is in any gate: the user,
 
 | tag | what | who requires it |
 |---|---|---|
-| `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt and its Clippy, which is its type check too; the models' allium check | every bolt and main |
-| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint (Clippy, its type check too) and tests, weir's conformance pack among them; the models' allium check; the site's prose (Vale) and its build | no branch: run by hand |
+| `check-static` | each project's format, lint and typecheck: the root's format (treefmt), the license of each crate the build resolves (cargo-deny, `deny.toml`) and each commit's message since the last `v*` tag (git-cliff, `cliff.toml`); the crate's rustfmt and its Clippy, which is its type check too; the plugin's rustfmt and its Clippy; the models' allium check | every bolt and main |
+| `check-fast` | the root's format (treefmt), its license check (cargo-deny), its check of the commits' messages (git-cliff) and the README's prose (Vale); the crate's format, lint (Clippy, its type check too) and tests, weir's conformance pack among them; the plugin's format, lint (Clippy) and tests; the models' allium check; the site's prose (Vale) and its build | no branch: run by hand |
 | `check-openspec` | the root's `openspec`: plugin-openspec's program `check-openspec`, pinned in `devenv.yaml`, over the specs and each open change, validated as it would archive | every bolt and main |
 | none: `millpond:schema-stable` | the pinned set of `boomdrivedev/schemas` marks each version of millpond's store stable (`each-tool-offers-only-schema-versions-the-cloud-speaks`) | no branch, while no account outside our own holds data, so main may pin a beta set (`until-an-outside-account-holds-data-each-tool-reads-only-the-newest-format`); main alone from the first such account, and a bolt may still pin a beta set |
 
@@ -150,7 +150,8 @@ Run the gate's layers through sluice, so the agents on this host take
 turns under its bound: once your work is committed, `sluice exec main`
 for the gate's checks, no test among them, and `sluice exec main -- moon run
 <project>:<task>` for one task. The projects are those `.moon/workspace.yml` lists:
-`millpond` (`crates/millpond`), `site`
+`millpond` (`crates/millpond`), `plugin` (`plugins/boomdrive`, Millpond's
+Boomdrive plugin: the package of the kind `millpond/curate`), `site`
 (`site/`, timber's component `site`), `models` (`models/`) and `root`.
 `sluice exec main -- moon run :#check-static` runs the static layer,
 `sluice exec main -- check-fast` the fast layer, with the tests

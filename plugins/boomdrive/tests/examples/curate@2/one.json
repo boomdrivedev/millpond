@@ -1,0 +1,35 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-a0123456789abcdef0123456789abcde#1", "intent": "the-page-says-when-the-shop-is-closed" }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-page-says-when-the-shop-is-closed",
+      "subject": "The page says when the shop is closed for a holiday",
+      "brief": "> The page says when the shop is closed for a holiday\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-a0123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "Holidays on the page",
+      "kind": "ruling",
+      "intents": ["the-page-says-when-the-shop-is-closed"],
+      "claims": [],
+      "why": "The words leave open how early the page says it.",
+      "questions": [
+        {
+          "id": "how-early",
+          "text": "How early should the page say it?",
+          "answer": "one",
+          "options": [
+            { "id": "week-before", "label": "A week before", "detail": "People can still come before you close." },
+            { "id": "same-day", "label": "On the day itself", "detail": "The page stays short until then." }
+          ]
+        }
+      ]
+    }
+  ]
+}

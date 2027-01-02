@@ -129,6 +129,17 @@ also write each sentence on standard error
 - **WHEN** a tick of the drive on `altair` runs a source for the whole bound, and an offer waits
 - **THEN** the reading answers once the bound ends, and `untaken` names the offer with `altair`, `waits` and the bound
 
+### Requirement: A run's reading repeats no words that hold a secret
+
+Where the words of an entry of `untaken` or `next` hold a secret, its `words`
+and its `why` SHALL say so in place of them
+(`no-tool-repeats-a-secret-or-a-private-name`).
+
+#### Scenario: An offer that holds a secret
+
+- **WHEN** an offer whose words hold a made-up token is refused, waits, or came after the press, and a run reads
+- **THEN** its entry names its key, and no eight letters of the token stand in the answer
+
 ### Requirement: A run's reading says where the copy is behind the cloud
 
 Where the host's copy does not hold in time what the cloud holds, the run's

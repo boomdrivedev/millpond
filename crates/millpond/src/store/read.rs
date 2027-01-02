@@ -180,9 +180,9 @@ pub struct Batch {
 
 /// The signal of each move of `batch`, in the order of its four lists.
 fn signals_of(batch: &v1::BatchPassed) -> impl Iterator<Item = &str> {
-    let moves = batch.joins.iter().chain(&batch.attaches);
-    moves
-        .map(|moved| moved.signal.as_str())
+    let joins = batch.joins.iter().map(|join| join.signal.as_str());
+    joins
+        .chain(batch.attaches.iter().map(|attach| attach.signal.as_str()))
         .chain(batch.chores.iter().map(|chore| chore.signal.as_str()))
         .chain(batch.others.iter().map(|other| other.signal.as_str()))
 }

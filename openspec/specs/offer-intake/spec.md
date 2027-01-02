@@ -146,6 +146,18 @@ tick takes it again (8).
 - **WHEN** that bank can be written again, and the next tick runs
 - **THEN** the tick's `offers` names `palette/dlv-3f9c2a7e5b1d4c8a9e0f6b2d7a4c1e85`, and its errors name none
 
+### Requirement: An offer that holds a secret is refused by its place
+
+An offer that holds a secret SHALL be refused as the intake refuses one,
+before anything of it is banked. Its error SHALL name the offer's key, the
+field of the offer, the line and the form, and no part of the words. It waits
+as any refused offer does.
+
+#### Scenario: An offer that holds a secret
+
+- **WHEN** the store holds the palette's offer whose words hold a made-up token on their second line, and it is taken
+- **THEN** the refusal names `/words`, line 2 and the form, nothing is banked, and no eight letters of the token stand in it
+
 ### Requirement: Only a tick and a run's reading take an offer
 
 No command of millpond's but `tick` and a curation run's reading, `signals

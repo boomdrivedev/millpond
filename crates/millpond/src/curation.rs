@@ -1201,6 +1201,26 @@ mod tests {
         }
     }
 
+    /// Each whole file of a sort that the plugin shows its agent is one that
+    /// `millpond curate` reads.
+    #[test]
+    fn each_example_of_the_sort_is_read() {
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../plugins/boomdrive/tests/examples/curate@2"
+        );
+        let mut read = 0;
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            if let Err(why) = File::read(&text) {
+                panic!("{} is refused: {why}", path.display());
+            }
+            read += 1;
+        }
+        assert!(read > 0, "{folder} holds no example");
+    }
+
     #[test]
     fn file_of_another_form_is_refused_by_its_place() {
         let mut lacks: Value = serde_json::from_str(&text(json!({}))).unwrap();

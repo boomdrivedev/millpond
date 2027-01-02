@@ -29,7 +29,9 @@
 //! (a-rules-item-sends-a-place-to-each-repository-that-takes-its-releases),
 //! but an update that its repository's number of a day, or its open line,
 //! holds until a person takes it
-//! (instant-updates-have-brakes-alerts-and-an-off-switch). On any other host
+//! (instant-updates-have-brakes-alerts-and-an-off-switch). In a drive of an
+//! account it launches a place only by settings that a member signed
+//! ([`signed`]). On any other host
 //! it says what waits for the policy's host while the cloud does not show
 //! that one connected. It holds the drive's store only to read it or to
 //! write, never while an adapter, flume, sluice or boom runs, and after its
@@ -42,23 +44,28 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use jiff::{Timestamp, Zoned};
+use livestore_schema::Event as _;
 use serde_json::{json, Value};
 use weir_cadence::is_due;
 use weir_resident::store::DriveId;
 use weir_signals::{InboxAt, Outcome};
 
 use crate::clock;
+use crate::events::v1;
 use crate::host::HostConfig;
 use crate::intents;
 use crate::items;
+use crate::landings::Landings;
 use crate::notes;
 use crate::offers;
 use crate::refusals::{self, Refusals};
 use crate::run;
 use crate::send::{self, Launch, NoFolder, Place, Places};
+use crate::settings::signed::{self, Standing as LedgerStanding};
 use crate::settings::{AdapterSetting, ItemsGo, Keeper, Settings};
 use crate::starts::{self, Held, Start};
 use crate::state;
+use crate::store::ledger;
 use crate::store::open::Stores;
 use crate::store::read::{self, Batch, Read};
 use crate::store::synced::{PushRefused, Synced};
@@ -70,6 +77,21 @@ use crate::updates::{self, Judged, Standing, Waiting};
 /// JSON. It is refused, with nothing done, where the drive's store
 /// is not read from its source.
 pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Value, String> {
+    let ledger = || {
+        let ledger = ledger::read(taker.stores, &taker.inbox.drive)?;
+        Ok(Box::new(ledger) as Box<dyn LedgerStanding>)
+    };
+    tick_by(taker, host, boom, &ledger)
+}
+
+/// One tick, as [`tick`] runs it, which reads the account's ledger by
+/// `ledger`, only where it is about to launch.
+fn tick_by(
+    taker: &Taker,
+    host: &HostConfig,
+    boom: Option<&Path>,
+    ledger: &signed::Read<'_>,
+) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
     let mut folders = Folders::new(&taker.inbox.state);
     let settings = taker.settings_from_source()?;
@@ -100,7 +122,15 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
         intents = propose_held(taker.stores, drive, boom, &batches, &mut errors);
         closed = close_due(taker, settings, &mut errors)?;
         if settings.items_go == ItemsGo::Sends {
-            (sent, waiting) = send_closed(taker, settings, &closed, &mut folders, &mut errors)?;
+            let may_start = || signed::check(taker.stores, drive, &batches.saves, ledger);
+            (sent, waiting) = send_closed(
+                taker,
+                settings,
+                &may_start,
+                &closed,
+                &mut folders,
+                &mut errors,
+            )?;
         }
     } else {
         let mut left = unproposed(drive, boom, &batches, &mut errors);
@@ -136,6 +166,9 @@ pub fn tick(taker: &Taker, host: &HostConfig, boom: Option<&Path>) -> Result<Val
 /// of the copy's push, where one stands.
 pub(crate) struct Batches {
     settings: Settings,
+    /// The number and the arguments of each save of the settings, in the
+    /// store's order: `settings` are the last one's.
+    saves: Vec<(u64, Value)>,
     inbox: InboxAt,
     /// Those the cloud holds, or all of a store with no backend.
     held: Vec<Batch>,
@@ -189,8 +222,14 @@ pub(crate) fn batches(
     let read = read::lay(acts)?;
     let settings = starts::settings_here(&read, began)?;
     let (waiting, held) = standing(acts, read.batches, sync);
+    let saves = acts
+        .iter()
+        .filter(|(_, name, _)| name == v1::SettingsSet::NAME)
+        .map(|(number, _, args)| (*number, args.clone()))
+        .collect();
     Ok(Batches {
         settings,
+        saves,
         inbox: read.inbox,
         held,
         waiting,
@@ -440,7 +479,7 @@ fn run_due(taker: &Taker, host: &HostConfig, settings: &Settings) -> Vec<Value> 
                 Ok(ran) => {
                     let mut entry = json!({
                         "adapter": name,
-                        "report": serde_json::from_str::<Value>(&ran.report.to_json()).ok(),
+                        "report": ran.report.to_json().ok(),
                     });
                     if let Some(why) = ran.without_trust {
                         entry["without_trust"] = Value::String(why);
@@ -517,14 +556,17 @@ pub(crate) fn open_sends(read: &Read) -> Vec<OpenSend> {
 /// closes the send, so no later tick reads its branch again, and one that
 /// would not close it is refused by the write and named in `errors`. Each
 /// repository's records are read once for the tick, whatever the number
-/// of its open sends.
+/// of its open sends, and each branch's only where sluice changed them since
+/// the last tick read them ([`crate::landings`]).
 fn read_landings(
     taker: &Taker,
     folders: &mut Folders,
     errors: &mut Vec<String>,
 ) -> Result<Vec<Value>, String> {
     let read = taker.stores.read(&taker.inbox.drive)?;
-    let mut records: HashMap<String, Result<Option<send::Landings>, String>> = HashMap::new();
+    let before = state::landings(&taker.inbox.state);
+    let mut kept = before.clone();
+    let mut records: HashMap<String, Result<Option<Landings>, String>> = HashMap::new();
     let mut found = Vec::new();
     for open in open_sends(&read) {
         let Some((_, name, repository)) = send::place_of(&open.target) else {
@@ -534,7 +576,7 @@ fn read_landings(
             records
                 .entry(repository.to_string())
                 .or_insert_with(|| match folders.of(repository) {
-                    Ok(dir) => send::Landings::read(dir).map(Some),
+                    Ok(dir) => Landings::read(dir, &mut kept).map(Some),
                     Err(NoFolder::NoClone(_)) => Ok(None),
                     Err(NoFolder::Unknown(why)) => Err(why),
                 });
@@ -546,6 +588,11 @@ fn read_landings(
             Ok(None) => {}
             Ok(Some(landing)) => found.push((open, landing)),
             Err(why) => errors.push(format!("{}'s landing: {why}", open.item)),
+        }
+    }
+    if kept != before {
+        if let Err(why) = state::keep_landings(&taker.inbox.state, &kept) {
+            errors.push(why);
         }
     }
     if found.is_empty() {
@@ -670,11 +717,16 @@ fn close_due(
 /// it holds, nothing is launched, and while it does not say who asked for a place that is named
 /// for an item, nothing of that item is.
 ///
+/// `may_start` says whether work may start by `settings`, or why not. It is asked
+/// once, right before the first launch. Where it refuses, `errors` says why
+/// once, and no start is launched, counted or refused.
+///
 /// A text that an item states as an advisory and that is none is said by the
 /// tick that closed the item, one of `closed`, and so once.
 fn send_closed(
     taker: &Taker,
     settings: &Settings,
+    may_start: &dyn Fn() -> Result<(), String>,
     closed: &[String],
     folders: &mut Folders,
     errors: &mut Vec<String>,
@@ -702,6 +754,7 @@ fn send_closed(
     refusals.forget_settled(&owed);
     // The repositories with a start that this tick could not ask flume for.
     let mut unknown: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut may_launch: Option<bool> = None;
     for start in owed {
         let item = &start.item;
         if closed.contains(item) {
@@ -765,6 +818,12 @@ fn send_closed(
             }
         };
         if refusals.hold(&start, now) {
+            continue;
+        }
+        let may_launch =
+            *may_launch.get_or_insert_with(|| may_start().map_err(|why| errors.push(why)).is_ok());
+        if !may_launch {
+            unknown.insert(send::expand(&start.repository));
             continue;
         }
         let held = numbers.entry(item.clone()).or_insert_with(|| {
@@ -1023,7 +1082,7 @@ fn unrecorded(target: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
@@ -1036,16 +1095,19 @@ mod tests {
     use tokio_util::sync::CancellationToken;
     use tokio_util::task::TaskTracker;
     use weir_attach::{ConnectedHost, HostFacts};
+    use weir_ledger::Counted;
     use weir_resident::health::SyncHealth;
     use weir_resident::kit::cloud::{HOST, TOKEN};
     use weir_resident::kit::Cloud;
     use weir_resident::store::OpenStore;
     use weir_resident::sync::Attached;
+    use weir_sign::soft::{Made, SoftKey};
 
     use super::*;
     use crate::boom::tests::script;
     use crate::events::Event;
     use crate::host::Inbox;
+    use crate::settings::signed::tests::{member, saved, Keys};
     use crate::store::drive::local;
     use crate::store::fixture::{self, palette_offer, signal, PALETTE};
     use crate::store::hold::hold;
@@ -1053,9 +1115,9 @@ mod tests {
     use crate::store::open::{self, STORE};
     use crate::store::{write, Scratch};
 
-    /// The object's words where it refuses a batch, as the cloud words a
-    /// refusal: the event's name, then why.
-    const REFUSED: &str = "v1.BatchPassed is of no version that the cloud speaks for the store";
+    /// Why the object refuses an event. The cloud words a refusal as the
+    /// event's name, then why.
+    pub(crate) const REFUSED: &str = "is of no version that the cloud speaks for the store";
 
     /// The new intent of the tests' batch.
     const INTENT: &str = "the-shop-has-one-page";
@@ -1067,14 +1129,14 @@ mod tests {
     /// and, while it refuses, answers each push in the object's place that
     /// it is refused, as the cloud's object answers one that fails its
     /// checks. weir's fake cloud refuses no push.
-    struct Door {
-        origin: String,
+    pub(crate) struct Door {
+        pub(crate) origin: String,
         refuses: Arc<AtomicBool>,
     }
 
     impl Door {
         /// A door to `cloud`, which refuses each push until it is opened.
-        async fn before(cloud: &Cloud) -> Door {
+        pub(crate) async fn before(cloud: &Cloud) -> Door {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let origin = format!("http://{}", listener.local_addr().unwrap());
             let refuses = Arc::new(AtomicBool::new(true));
@@ -1134,16 +1196,18 @@ mod tests {
         }
     }
 
-    /// The object's refusal of the push that `frame` asks, none where it
-    /// asks no push.
+    /// The object's refusal of the push that `frame` asks, at its first
+    /// event, none where it asks no push. weir reads an answer as a refusal
+    /// only where its words begin with the name of an event of the push.
     fn refused(frame: &Message) -> Option<Message> {
         let asked: Value = serde_json::from_str(frame.to_text().ok()?).ok()?;
         if !asked["tag"].as_str()?.ends_with("Push") {
             return None;
         }
+        let event = asked["payload"]["batch"][0]["name"].as_str()?;
         let error = json!({
             "_tag": "UnknownError",
-            "cause": {"name": "PushRefused", "message": REFUSED},
+            "cause": {"name": "PushRefused", "message": format!("{event} {REFUSED}")},
         });
         let answer = json!({
             "_tag": "Exit",
@@ -1281,7 +1345,8 @@ mod tests {
             let mut errors = Vec::new();
             assert_eq!(propose(&stand, &mut errors), Vec::<String>::new());
             assert_eq!(errors.len(), 1, "{errors:?}");
-            for word in ["2027-01-04-a", "`v1.BatchPassed`", REFUSED] {
+            let reason = format!("v1.BatchPassed {REFUSED}");
+            for word in ["2027-01-04-a", "`v1.BatchPassed`", &reason] {
                 assert!(errors[0].contains(word), "{errors:?}");
             }
             assert!(!said.exists(), "boom was asked to propose");
@@ -1328,6 +1393,7 @@ mod tests {
         };
         let said = waits(&Batches {
             settings: Settings::read(None).unwrap(),
+            saves: Vec::new(),
             inbox: read::lay(&[]).unwrap().inbox,
             held: Vec::new(),
             waiting: vec![Batch { seq: 2, passed }],
@@ -1357,6 +1423,7 @@ mod tests {
         let waiting = stand.split_off(hosts.len() - waiting);
         Batches {
             settings: Settings::read(Some(settings)).unwrap(),
+            saves: Vec::new(),
             inbox: read::lay(&[]).unwrap().inbox,
             held: stand,
             waiting,
@@ -1473,6 +1540,15 @@ mod tests {
 
     /// One tick of `drive` on the host deneb, which has no boom.
     fn ticked(scratch: &Scratch, drive: DriveId) -> Result<Value, String> {
+        ticked_by(scratch, drive, &|| panic!("the ledger was read"))
+    }
+
+    /// One tick as [`ticked`] runs it, by the ledger that `ledger` gives.
+    fn ticked_by(
+        scratch: &Scratch,
+        drive: DriveId,
+        ledger: &signed::Read<'_>,
+    ) -> Result<Value, String> {
         let inbox = Inbox {
             drive,
             bank: scratch.dir.path().join("bank"),
@@ -1484,7 +1560,7 @@ mod tests {
             machine: "deneb",
             limit: None,
         };
-        tick(&taker, &HostConfig::default(), None)
+        tick_by(&taker, &HostConfig::default(), None, ledger)
     }
 
     /// The first tick of a fresh copy takes the offer that the cloud holds,
@@ -1497,6 +1573,84 @@ mod tests {
         assert_eq!(answer["offers"], json!([PALETTE]), "{answer}");
         assert_eq!(answer["errors"], json!([]), "{answer}");
         assert_eq!(cloud.log().len(), 2, "{:?}", cloud.log());
+    }
+
+    /// Work starts in a drive of an account only by settings that a member
+    /// signed (inbox-settings, "Work starts only by settings that a member
+    /// signed"). The ticks launch by the flume that the environment names, so
+    /// [`ticks_by_unsigned_and_signed_settings`] runs them in a process of
+    /// its own.
+    #[test]
+    fn no_place_is_launched_by_settings_that_nobody_signed() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir(home.path().join("web")).unwrap();
+        let flume = script(
+            home.path(),
+            "flume",
+            r#"case "$1" in
+  list) echo '{"list":{"places":[]}}' ;;
+  *) echo "$1" >> "$HOME/launched"; echo '{"place":"made"}' ;;
+esac"#,
+        );
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "tick::tests::ticks_by_unsigned_and_signed_settings",
+            ])
+            .env("HOME", home.path())
+            .env(send::FLUME, flume)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "{said}");
+    }
+
+    /// The ticks that [`no_place_is_launched_by_settings_that_nobody_signed`]
+    /// starts, in the home folder that its environment names.
+    #[test]
+    #[ignore = "no_place_is_launched_by_settings_that_nobody_signed starts it"]
+    fn ticks_by_unsigned_and_signed_settings() {
+        let launched = PathBuf::from(std::env::var_os("HOME").unwrap()).join("launched");
+        let mut text = String::from("[policy]\nhost = \"deneb\"\n\n[priorities]\nnormal = 20\n");
+        for source in ["palette", "mcp"] {
+            text += &format!(
+                "\n[[rules]]\nname = \"{source}\"\nmatch = {{ source = \"{source}\" }}\n\
+                 kind = \"chore\"\nrepository = \"~/web\"\npriority = \"normal\"\n"
+            );
+        }
+        let (scratch, cloud) = family();
+        let (name, args) = fixture::mcp_offer();
+        cloud.write(&name, args);
+        let unsigned = saved(FAMILY, &text, None, None);
+        cloud.write(v1::SettingsSet::NAME, unsigned.clone());
+
+        let drive = DriveId::new(FAMILY).unwrap();
+        let key = SoftKey::new(Made::Ed25519Sk, 1);
+        let ledger = || {
+            let keys = Keys(vec![(key, member(), Counted::HostOnly)]);
+            Ok(Box::new(keys) as Box<dyn LedgerStanding>)
+        };
+        let answer = ticked_by(&scratch, drive.clone(), &ledger).unwrap();
+        assert!(!launched.exists(), "{answer}");
+        assert_eq!(answer["sent"], json!([]), "{answer}");
+        // The rest of the tick goes on, and two starts give one error.
+        assert_eq!(answer["offers"].as_array().unwrap().len(), 2, "{answer}");
+        assert_eq!(answer["closed"].as_array().unwrap().len(), 2, "{answer}");
+        let errors = answer["errors"].as_array().unwrap();
+        assert_eq!(errors.len(), 1, "{answer}");
+        let error = errors[0].as_str().unwrap();
+        assert!(error.contains("nobody signed"), "{error}");
+        assert!(error.contains("millpond settings --set"), "{error}");
+
+        let signed = saved(FAMILY, &text, Some(&unsigned), Some(key));
+        cloud.write(v1::SettingsSet::NAME, signed);
+        let answer = ticked_by(&scratch, drive, &ledger).unwrap();
+        assert_eq!(answer["errors"], json!([]), "{answer}");
+        assert_eq!(answer["sent"].as_array().unwrap().len(), 2, "{answer}");
+        let launched = std::fs::read_to_string(launched).unwrap();
+        assert_eq!(launched, "launch\nlaunch\n");
     }
 
     /// A tick whose first pull never ends is refused once its wait ends,

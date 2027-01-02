@@ -6,12 +6,14 @@
 //! is held for the lines of one take alone, after the adapter's process has
 //! ended (a-millpond-command-opens-its-store-only-to-read-or-write-it).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Deref;
 use std::path::Path;
 
+use serde_json::Value;
 use weir_capture::{
-    read_import_line, take, Bank, CameIn, Inbox as TakeInbox, Key, RawFile, Refusal, Refused,
-    Report, RuleOutcome, Take, Taken, Wrote,
+    read_import_line, Bank, CameIn, Inbox as TakeInbox, Key, RawFile, Refusal, Refused,
+    RuleOutcome, Take, Taken, Wrote,
 };
 use weir_policy::Policy;
 use weir_signals::{ImportedCapture, InboxAt, NewMove, Write};
@@ -19,6 +21,7 @@ use weir_signals::{ImportedCapture, InboxAt, NewMove, Write};
 use crate::bank::FolderBank;
 use crate::clock;
 use crate::host::Inbox;
+use crate::secret::{self, Found, HeldBack};
 use crate::settings::{Settings, LIMIT};
 use crate::state;
 use crate::store::hold::Held;
@@ -45,6 +48,98 @@ pub fn is_own(key: &str) -> bool {
 /// writer.
 fn not_theirs(key: &str) -> String {
     format!("`{key}` is a key under `{OWN}/`, where millpond alone writes")
+}
+
+/// weir's report of a take or an import, with the place of the secret of each
+/// line that was refused for one.
+#[derive(Clone, Debug, Default)]
+pub struct Report {
+    of: weir_capture::Report,
+    /// By the line's number.
+    secrets: BTreeMap<usize, Found>,
+}
+
+impl Deref for Report {
+    type Target = weir_capture::Report;
+
+    fn deref(&self) -> &weir_capture::Report {
+        &self.of
+    }
+}
+
+impl Report {
+    /// The report of a run that has ended, as weir finishes it.
+    pub fn finish(self, exited_ok: bool) -> Report {
+        Report {
+            of: self.of.finish(exited_ok),
+            secrets: self.secrets,
+        }
+    }
+
+    /// weir's report as a host prints it, each refusal for a secret with its
+    /// place in `secret`. weir's reader passes over the field.
+    pub fn to_json(&self) -> Result<Value, String> {
+        let mut report: Value =
+            serde_json::from_str(&self.of.to_json()).map_err(|error| error.to_string())?;
+        // weir writes the refusals in the order of `refused`.
+        let written = report["refused"].as_array_mut().into_iter().flatten();
+        for (written, refused) in written.zip(&self.of.refused) {
+            if let Some(found) = self.secrets.get(&refused.line) {
+                written["secret"] = found.json();
+            }
+        }
+        Ok(report)
+    }
+
+    /// Adds the refusal of the line `line`, which holds a secret.
+    fn hold_back(&mut self, line: usize, held: HeldBack) {
+        self.of.refused.push(Refused {
+            line,
+            reason: held.why(),
+            key: held.key,
+        });
+        self.secrets.insert(line, held.found);
+    }
+}
+
+/// weir's take of `lines`, the one that each way in calls: a line that holds
+/// a secret is refused before weir reads it, so nothing of it is banked or
+/// written, and it stops no other line. What an adapter said of its failures
+/// is kept with no token and no private key in it
+/// (no-tool-repeats-a-secret-or-a-private-name).
+pub(crate) fn take<L: AsRef<str>>(
+    lines: impl IntoIterator<Item = L>,
+    raw_place: Option<&Path>,
+    how: &Take,
+    inbox: &mut impl TakeInbox,
+    bank: &mut impl Bank,
+) -> Report {
+    let mut report = Report::default();
+    let (mut numbers, mut rest) = (Vec::new(), Vec::new());
+    for (number, line) in (1..).zip(lines) {
+        match secret::in_line(line.as_ref(), |key| inbox.holds(key)) {
+            Some(held) => report.hold_back(number, held),
+            None => {
+                numbers.push(number);
+                rest.push(line);
+            }
+        }
+    }
+    let held_back = std::mem::take(&mut report.of.refused);
+    report.of = weir_capture::take(rest, raw_place, how, inbox, bank);
+    for refused in &mut report.of.refused {
+        refused.line = numbers[refused.line - 1];
+    }
+    report.of.refused.extend(held_back);
+    report.of.refused.sort_by_key(|refused| refused.line);
+    for failure in &mut report.of.failed {
+        failure.what = secret::masked(&failure.what);
+        failure.why = secret::masked(&failure.why);
+    }
+    for left in &mut report.of.not_taken {
+        left.why = secret::masked(&left.why);
+    }
+    report
 }
 
 /// The host's bank as a run and the intake have it: it banks nothing under
@@ -351,22 +446,27 @@ impl Taker<'_> {
         let how = Take::new(self.machine, clock::offset(), LIMIT, CameIn::Intake)
             .map_err(|error| error.to_string())?;
         let report = take([line], None, &how, &mut inbox, &mut bank);
-        match report.refused.into_iter().next() {
-            Some(refused) => Err(refused.reason),
+        match report.refused.first() {
+            Some(refused) => Err(refused.reason.clone()),
             None if report.held > 0 => Ok(Wrote::Held),
             None => Ok(Wrote::Taken),
         }
     }
 
     /// The import of `lines` as one event, formed and checked at the head:
-    /// a line that is no import line, or whose key is millpond's own,
-    /// refused by its number, and each capture the import refuses by its line; an import that takes no
+    /// a line that is no import line, that holds a secret or whose key is
+    /// millpond's own refused by its number, and each capture the import refuses by its line; an import that takes no
     /// capture commits nothing.
     pub fn import(&self, lines: &[String]) -> Result<Report, String> {
+        let mut told = Report::default();
         let mut refused = Vec::new();
         let mut captures: Vec<ImportedCapture> = Vec::new();
         let mut line_of = Vec::new();
         for (n, line) in (1..).zip(lines) {
+            if let Some(held) = secret::in_import_line(line) {
+                told.hold_back(n, held);
+                continue;
+            }
             match read_import_line(line) {
                 Ok(read) => {
                     let capture: ImportedCapture = read.into();
@@ -414,14 +514,11 @@ impl Taker<'_> {
                 reason: format!("`{}` {}", refusal.field, refusal.why),
             });
         }
-        refused.sort_by_key(|refusal| refusal.line);
-        Ok(Report {
-            taken: report.written,
-            held: report.held,
-            refused,
-            ..Report::default()
-        }
-        .finish(true))
+        told.of.refused.extend(refused);
+        told.of.refused.sort_by_key(|refusal| refusal.line);
+        told.of.taken = report.written;
+        told.of.held = report.held;
+        Ok(told.finish(true))
     }
 }
 
@@ -455,7 +552,7 @@ pub(crate) fn windowless_of(settings: &Settings) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use jiff::tz::TimeZone;
-    use serde_json::{json, Value};
+    use serde_json::json;
     use time::format_description::well_known::Rfc3339;
     use time::OffsetDateTime;
     use weir_policy::People;

@@ -23,6 +23,8 @@ model {
           'crates/millpond/src/questions.rs',
           'crates/millpond/src/refusals.rs',
           'crates/millpond/src/run.rs',
+          'crates/millpond/src/secret.rs',
+          'crates/millpond/src/landings.rs',
           'crates/millpond/src/send.rs',
           'crates/millpond/src/settings/**',
           'crates/millpond/src/starts.rs',
@@ -70,6 +72,7 @@ model {
     command -[calls]-> boomdrive.boom 'takes notes, proposes intents'
     command -[calls]-> boomdrive.flume 'launches work with'
     command -[calls]-> boomdrive.sluice 'asks what landed'
+    command -[calls]-> boomdrive.timber 'asks which key signs'
     command -[calls]-> boomdrive.cloud 'syncs its store with'
     command -[calls]-> boomdrive.weir 'builds in'
     resident -[calls]-> command 'starts each tick of'

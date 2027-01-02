@@ -9,13 +9,17 @@ use clap::{Args, Parser, Subcommand};
 use jiff::Timestamp;
 use serde_json::Value;
 use weir_capture::CameIn;
+use weir_sign::SshKeygen;
 
 use millpond::host::{HostConfig, Inbox};
 use millpond::resident;
 use millpond::run;
+use millpond::settings::owner::{self, Named};
+use millpond::settings::save::{Owner, Save};
 use millpond::state;
 use millpond::store::drive::{command_drive, read_drive};
 use millpond::store::kept::Kept;
+use millpond::store::ledger;
 use millpond::store::open::Stores;
 use millpond::take::Taker;
 use millpond::{boom, clock, curation, cut, items, settings, status, tick, updates};
@@ -160,9 +164,13 @@ enum Command {
         #[arg(long)]
         drive: Option<String>,
         /// Record this file's text whole as the drive's settings, once they
-        /// read
+        /// read. In a drive of an account its owner signs it with a touch
         #[arg(long)]
         set: Option<PathBuf>,
+        /// The file of the security key that signs this save, in place of the
+        /// one that timber names
+        #[arg(long, requires = "set")]
+        key: Option<PathBuf>,
         /// Print JSON (the only form)
         #[arg(long)]
         json: bool,
@@ -286,7 +294,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                     .take_lines(&stdin_lines()?, raw_dir.as_deref(), CameIn::Intake)?
                     .finish(true)
             };
-            Ok(serde_json::from_str(&report.to_json()).map_err(|e| e.to_string())?)
+            report.to_json()
         }
         Command::Run { adapter, which } => {
             let (inbox, host, machine) = reach(&which)?;
@@ -301,7 +309,7 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
             if let Some(why) = &ran.without_trust {
                 eprintln!("millpond: `{adapter}` ran without trust: {why}");
             }
-            Ok(serde_json::from_str(&ran.report.to_json()).map_err(|e| e.to_string())?)
+            ran.report.to_json()
         }
         Command::Tick { which } => {
             let (inbox, host, machine) = reach(&which)?;
@@ -323,21 +331,28 @@ fn command(command: Command, stores: &Stores) -> Result<Value, String> {
                 status::unstored(&inbox, &machine)
             }
         }
-        Command::Settings { drive, set, .. } => match set {
+        Command::Settings {
+            drive, set, key, ..
+        } => match set {
             Some(path) => {
                 let (inbox, _, machine) = reach_drive(drive.as_deref())?;
                 let text = std::fs::read_to_string(&path)
                     .map_err(|error| format!("{}: {error}", path.display()))?;
-                let held = stores.hold(&inbox.drive)?;
-                let answer = settings::record(
-                    &held,
-                    inbox.drive.as_str(),
-                    &text,
-                    &machine,
-                    &clock::stamp(),
-                );
-                held.shut();
-                answer
+                let save = Save {
+                    drive: &inbox.drive,
+                    text: &text,
+                    host: &machine,
+                    at: &clock::stamp(),
+                };
+                let owner = Owner {
+                    named: &|| match &key {
+                        Some(path) => Ok(Named::file(path)),
+                        None => owner::asked(&owner::timber()),
+                    },
+                    keys: &SshKeygen::default(),
+                    holders: &|| Ok(Box::new(ledger::read(stores, &inbox.drive)?)),
+                };
+                settings::save::save(stores, save, &owner)
             }
             None => {
                 let (_, kept, _) = reach_read(stores, drive.as_deref())?;

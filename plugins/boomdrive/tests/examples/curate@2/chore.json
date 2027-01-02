@@ -1,0 +1,18 @@
+{
+  "joins": [],
+  "attaches": [],
+  "chores": [
+    {
+      "signal": "palette/dlv-f0123456789abcdef0123456789abcde#1",
+      "repository": "acme/shop",
+      "subject": "Bump the framework in acme/shop by one version",
+      "why": "The words name one bump of one version.",
+      "questions": []
+    }
+  ],
+  "others": [
+    { "signal": "palette/dlv-abcdef0123456789abcdef0123456789#1", "move": "drop", "claim": null, "why": "The words are a test and ask for nothing." }
+  ],
+  "intents": [],
+  "elaborations": []
+}

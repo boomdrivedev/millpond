@@ -45,7 +45,8 @@ A closed item with a brief and no send, of a rule that names a place kind
 and a repository and whose level has a number, SHALL be sent by `flume
 launch --json` with `--kind` the rule's kind, `--name <item>--1`, and
 `--repository` the folder of the rule's repository (52; C.5), unless it is
-an update that waits by `update-limit`.
+an update that waits by `update-limit`, or the settings may start no work by
+`inbox-settings`.
 
 #### Scenario: The family's item launched
 
@@ -88,13 +89,13 @@ passed over (53, 115).
 
 ### Requirement: The landing read from sluice's record, once
 
-Each tick SHALL read, once in each repository of an open send to a
-place, the branches `sluice overview --json` names and each one's record
-by `sluice status <branch> --all --json`. Where a landed submission's
-head ends with `/<place name>`, on whichever branch, it SHALL write the
-send's landing, naming that branch and the revision, once, as one
-`SendLanded`, a later landing of the send in the store's order being
-passed over (55, 117; C.7).
+Each tick SHALL take, once in each repository of an open send to a place,
+sluice's record of each branch that its overview names, read or kept. Where a
+submission landed, on whichever branch, and the branch it came from, its
+`from.head`, else its `from.worktree`, ends with `/<place name>`, the tick
+SHALL write the send's landing, naming the branch that it landed on and the
+revision, once, as one `SendLanded`, a later landing of the send in the
+store's order being passed over (55, 117; C.7).
 
 #### Scenario: The place's work lands
 
@@ -105,6 +106,35 @@ passed over (55, 117; C.7).
 
 - **WHEN** sluice's overview names main and `bolt/the-set-takes-sluice-0-97`, and the bolt's record shows `update/family-20261119T101000Z--1` landed there as `def5678`
 - **THEN** the tick asks sluice for the overview and each branch's record once, and writes the landing as one `SendLanded`, the item's send showing `landing bolt/the-set-takes-sluice-0-97 def5678`
+
+#### Scenario: Each sort of submission
+
+- **WHEN** sluice's records hold one landing from the place's own worktree, which names `from.worktree` alone, one of a pull request, whose `from.worktree` is `pull/348` and whose `from.head` is the place's branch, and one of a branch submitted by its name
+- **THEN** each is its place's landing
+
+#### Scenario: Work that did not land
+
+- **WHEN** sluice's record shows the place's submission sent back or withdrawn
+- **THEN** the tick writes no landing and the send stays open
+
+### Requirement: Records that did not change are not read again
+
+A tick SHALL keep each branch's landings in the drive's per-host state, with
+the version of its records that sluice's overview gave. A later tick SHALL ask
+sluice for a branch's record only where the version is another, where none is
+kept, or where sluice could not read the branch, and SHALL look for each open
+send in what is kept too. Where that state is lost, the next tick SHALL read
+each branch once.
+
+#### Scenario: A send that waits
+
+- **WHEN** a send waits for its landing, two ticks run, and sluice wrote nothing of `main` between them
+- **THEN** the first asks for the overview and for main's record, and the second for the overview alone
+
+#### Scenario: One branch of two moves
+
+- **WHEN** a tick read `main` and `bolt/web-next`, and sluice then lands a place's work on `main`
+- **THEN** the next tick asks for main's record and not for the bolt's, and writes the landing
 
 ### Requirement: An inbox whose items go to a planner sends nothing
 

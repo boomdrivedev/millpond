@@ -20,5 +20,5 @@ inputs:
   # A beta set: its marks.json marks version 1 of millpond's store beta, so
   # millpond:schema-stable keeps it off main.
   schemas:
-    url: github:boomdrivedev/schemas/d326e9eb8389e8da3bd0325f81b41a04ee493306
+    url: github:boomdrivedev/schemas/8636a05e1e55a86ab3f4e09db46838313daa95da
     flake: false

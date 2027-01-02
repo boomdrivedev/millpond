@@ -27,6 +27,12 @@ weir-attach.workspace = true
 # call.
 weir-instance.workspace = true
 weir-words.workspace = true
+weir-sign.workspace = true
+weir-ledger.workspace = true
+weir-tree.workspace = true
+serde_json_canonicalizer.workspace = true
+sha2.workspace = true
+base64.workspace = true
 livestore.workspace = true
 livestore-schema.workspace = true
 livestore-sync.workspace = true
@@ -53,6 +59,8 @@ proptest.workspace = true
 # state folder on tokio's paused clock
 # (weir-residents-kit-makes-a-unit-test-the-easy-test).
 weir-resident = { workspace = true, features = ["kit"] }
+# Software keys, with which a test signs a save as an owner's security key does.
+weir-sign = { workspace = true, features = ["soft"] }
 futures.workspace = true
 tokio-tungstenite.workspace = true
 

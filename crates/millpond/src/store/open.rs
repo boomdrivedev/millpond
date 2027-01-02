@@ -54,7 +54,7 @@ pub const STORE: &str = "millpond";
 
 /// The first word of each call the host signs to the cloud, as flume's
 /// attach names it.
-const HOST_CALLS_WORD: &str = "boomdrive";
+pub(super) const HOST_CALLS_WORD: &str = "boomdrive";
 
 /// The scheme of the header of each call the host signs to the cloud.
 const HOST_CALLS_SCHEME: &str = "BoomdriveHost";
@@ -276,6 +276,25 @@ impl Accounts {
             .find(|kept| kept.id == drive.as_str())?
             .account
             .map(|account| account.host_toml)
+    }
+
+    /// Whether an account holds `drive`, or why that is not known: a file that
+    /// does not read may be the one that names the drive's account.
+    pub fn holds(&self, drive: &DriveId) -> Result<bool, String> {
+        if drive.as_str() == LOCAL {
+            return Ok(false);
+        }
+        let listed = self.drives().map_err(|why| why.to_string())?;
+        if let Some(kept) = listed.drives.iter().find(|kept| kept.id == drive.as_str()) {
+            return Ok(kept.account.is_some());
+        }
+        match listed.unread.first() {
+            None => Ok(false),
+            Some(unread) => Err(format!(
+                "whether an account holds the drive {} is not known: {unread}",
+                drive.as_str()
+            )),
+        }
     }
 
     /// What attaches `drive`'s store to its object, where a `host.toml`
@@ -566,7 +585,7 @@ pub fn folders(state: &Path) -> Folders {
 }
 
 /// The labels of each call that the host makes to the cloud.
-fn labels() -> CallLabels {
+pub(super) fn labels() -> CallLabels {
     CallLabels::new(HOST_CALLS_WORD, HOST_CALLS_SCHEME)
         .expect("the host's calls' labels are labels")
 }
@@ -1119,7 +1138,9 @@ pub(crate) mod tests {
     fn a_store_opened_again_keeps_its_events() {
         kit::run(Setup::default(), |kit| async move {
             let store = opened(&kit, &local(), None).await;
-            store.commit(vec![example("v1.SettingsSet")]).await.unwrap();
+            let settings = example("v1.SettingsSet");
+            let written = settings.args().clone();
+            store.commit(vec![settings]).await.unwrap();
             assert_eq!(acts(&store).unwrap().len(), 1);
             store.shut().await.unwrap();
             drop(store);
@@ -1130,8 +1151,7 @@ pub(crate) mod tests {
             let (seq, name, args) = &kept[0];
             assert_eq!(*seq, 1);
             assert_eq!(name, "v1.SettingsSet");
-            assert_eq!(args["text"], "limit = 4096\n");
-            assert_eq!(args["host"], "deneb");
+            assert_eq!(args, &written);
         });
     }
 

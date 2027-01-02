@@ -2,9 +2,9 @@
 
 ## Purpose
 A drive's inbox's settings, the newest `SettingsSet` of millpond's store
-for the drive, recorded whole by a person and read at the version the
-inbox was read at, never recorded by millpond on its own: the limit,
-where items go, the lock's staleness, the adapters, and the keeper's
+for the drive, recorded whole by a person, signed by an owner where an
+account holds the drive, read at the version the inbox was read at, and
+never recorded by millpond on its own: the limit, where items go, the lock's staleness, the adapters, and the keeper's
 policy with the checks C.2 gives it (2, 125; C.2).
 
 ## Requirements
@@ -76,6 +76,146 @@ of its own (2, 125).
 
 - **WHEN** settings with the limit 4096 are recorded, and then settings with the limit 2048
 - **THEN** `millpond settings` answers the second text, and a command that names no `--limit` takes its captures under the limit 2048
+
+### Requirement: A save in a drive of an account carries its owner's signature
+
+In a drive of an account, a save SHALL carry a signature, in the namespace
+`millpond`, over the RFC 8785 JSON of every field of its `SettingsSet` but the
+signature. It SHALL name the drive, the settings that it replaces, the store's
+head as the cloud confirmed it, and the signer's save before it by any key that
+the ledger ever held for them. A drive with no account SHALL take the save with
+no signature
+(`millponds-settings-are-the-newest-settingsset-of-its-store`).
+
+#### Scenario: An owner's second key
+
+- **WHEN** an owner saves settings with one of their keys, and then others with their second key
+- **THEN** the second save names the first as the settings that it replaces and as its signer's last act
+
+#### Scenario: A save after another owner's
+
+- **WHEN** one owner saves settings, and then another owner does for the first time
+- **THEN** the second save names the first as the settings that it replaces, and no act of its signer
+
+#### Scenario: A drive with no account
+
+- **WHEN** settings are saved in the drive `local`
+- **THEN** no key is asked for, and the save's `signature` is null
+
+### Requirement: The key that signs a save is the one that timber names
+
+`millpond settings --set` SHALL sign with the key that `timber keys signing`
+names, or with the file that `--key` names for one save, and SHALL keep neither.
+It SHALL refuse, before the key signs, a key that signs with no touch and one
+that the account's ledger holds for no member or as revoked
+(`a-person-names-their-key-once-and-timber-asks-for-it`).
+
+#### Scenario: timber names no key
+
+- **WHEN** timber says that this computer holds no key of the person's, and no `--key` is given
+- **THEN** the save is refused with timber's words, saying to name a key with `--key`
+
+#### Scenario: A key with no touch
+
+- **WHEN** the key is a plain SSH key
+- **THEN** the save is refused, saying that an owner saves the settings with a touch, and the key signs nothing
+
+### Requirement: A signed save is kept only once the cloud took it
+
+A signed save SHALL reach the host's copy of the store only as an event that the
+cloud took. Where the cloud refuses it, the command SHALL fail with the cloud's
+reason, and no event of it SHALL wait on the host. Where the cloud does not
+answer within 30 seconds, the command SHALL fail saying that it is not known
+whether the settings stand. No store SHALL be open while the key signs
+(`a-tool-holds-no-store-or-connection-while-it-waits-on-a-person`).
+
+#### Scenario: The cloud refuses a save
+
+- **WHEN** the cloud refuses the push of a signed save
+- **THEN** the command fails with the cloud's reason, the host's copy holds no new `SettingsSet`, and no event waits
+
+#### Scenario: Another save meanwhile
+
+- **WHEN** other settings are saved while the owner's key waits for its touch
+- **THEN** the command fails saying so, and sends nothing
+
+#### Scenario: A computer that is offline
+
+- **WHEN** the copy does not catch up with the cloud within 30 seconds
+- **THEN** the command fails saying why, and the key signs nothing
+
+### Requirement: No save is signed over an empty store
+
+Where a store of an account's drive holds no event, a signed save SHALL be
+refused before the key signs, saying to capture something first. A save signed
+over an empty store would hold in any store of the drive that starts over.
+
+#### Scenario: A new drive
+
+- **WHEN** settings are saved in a drive of an account whose inbox holds nothing yet
+- **THEN** the save is refused, saying to capture something first
+
+### Requirement: Work starts only by settings that a member signed
+
+In a drive of an account, a tick SHALL launch a place only where the newest
+settings carry a member's signature, made with a touch, whose key counts for
+them in the account's ledger as this host holds it. It SHALL look right before
+its first launch. A drive with no account SHALL be free of it
+(`an-act-counts-for-good-once-its-head-is-in-the-ledger-before-any-revocation`).
+
+#### Scenario: Unsigned settings
+
+- **WHEN** a rule's item closes in a drive of an account whose newest settings nobody signed
+- **THEN** flume is asked for no launch, and no send is recorded
+
+#### Scenario: Settings signed again
+
+- **WHEN** an owner then saves the settings with a touch
+- **THEN** the next tick launches the item's place
+
+#### Scenario: Work in a drive with no account
+
+- **WHEN** a rule's item closes in the drive `local`, whose settings are unsigned
+- **THEN** its place is launched, and no ledger is read
+
+#### Scenario: A key that was revoked
+
+- **WHEN** the key that signed the newest settings was revoked before a head of the store that holds the save entered the ledger
+- **THEN** no place is launched
+
+#### Scenario: A key that was revoked later
+
+- **WHEN** the key was revoked after such a head entered the ledger
+- **THEN** the place is launched
+
+### Requirement: An old signature starts no work
+
+A signature SHALL start work only where its save names the drive and replaces
+the settings before it. A save from before the signed form SHALL count as
+unsigned.
+
+#### Scenario: Settings of the earlier form
+
+- **WHEN** an earlier millpond saved the newest settings, with no signature, in a drive of an account
+- **THEN** no place is launched
+
+#### Scenario: A signature of another drive
+
+- **WHEN** the newest settings hold a signed save that names another drive
+- **THEN** no place is launched
+
+### Requirement: Settings that start no work stop nothing else
+
+Where the settings may start no work, or the ledger does not say who signed
+them, the tick's errors SHALL say so once, and in the first case that an owner
+saves the settings again. The starts SHALL count in no number of a day and as
+no refusal of flume's, and stay owed. The tick SHALL do everything else that it
+does.
+
+#### Scenario: Two starts by unsigned settings
+
+- **WHEN** two items are to start by settings that nobody signed, and two offers wait
+- **THEN** the tick takes both offers and closes the items, and gives one error, which names `millpond settings --set`
 
 ### Requirement: The settings are answered as recorded
 

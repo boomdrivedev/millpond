@@ -1,15 +1,21 @@
 //! A drive's inbox's settings, the newest `SettingsSet` of the drive's
 //! store, read at the version the inbox was read at. A person records
-//! them whole with `millpond settings --set`, and millpond never records
-//! settings of its own
+//! them whole with `millpond settings --set`, signed by an owner where an
+//! account holds the drive ([`save`]), and millpond never records settings of
+//! its own
 //! (millponds-settings-are-the-newest-settingsset-of-its-store). The
 //! policy and the people list are read by weir's crate as it reads them;
 //! millpond adds two checks of its own: each level a rule names has its
 //! number in `[priorities]`, and a rule that gathers items has `[policy]`
 //! naming the host that closes them.
 
+pub mod act;
+pub mod owner;
+pub mod save;
+pub mod signed;
+
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use toml::{Table, Value};
@@ -17,10 +23,12 @@ use weir_cadence::Schedule;
 use weir_duration::{parse_duration, DurationOptions};
 use weir_policy::{People, Policy, Priority};
 
+use self::act::Base;
 use crate::advisories::Trusted;
-use crate::events::{v1, Event};
+use crate::events::Event;
 use crate::starts::News;
-use crate::store::hold::Held;
+use crate::store::hold::{Held, WAIT};
+use crate::store::led::Committed;
 use crate::store::read::Recorded;
 
 /// What a refusal of the settings names them by.
@@ -389,9 +397,9 @@ pub fn answer(drive: &str, recorded: Option<&Recorded>) -> serde_json::Value {
     answer
 }
 
-/// Records `text` whole as the settings of the drive `drive`, one
-/// `SettingsSet` made by `host` at `at` in the store `held`, only where the
-/// settings read: settings refused whole record nothing, and a refused
+/// Records `text` whole as the settings of the drive `drive`, which no
+/// account holds, one unsigned `SettingsSet` made by `host` at `at` in the
+/// store `held`, only where the settings read: settings refused whole record nothing, and a refused
 /// policy is recorded, the answer saying why it is refused
 /// (millponds-settings-are-the-newest-settingsset-of-its-store).
 pub fn record(
@@ -402,11 +410,27 @@ pub fn record(
     at: &str,
 ) -> Result<serde_json::Value, String> {
     Settings::read(Some(text))?;
-    held.commit(Event::SettingsSet(v1::SettingsSet {
-        at: v1::At(at.to_string()),
-        host: v1::Host(host.to_string()),
-        text: text.to_string(),
-    }))?;
+    if held.sync()?.backend.is_some() {
+        return Err("a drive of an account takes its settings only signed by its owner".into());
+    }
+    // It names the head that it was formed on, so it is formed again where
+    // another write came first.
+    let until = Instant::now() + WAIT;
+    loop {
+        let head = held.head()?;
+        let base = Base::unsigned(&held.acts()?, head);
+        let event = Event::SettingsSet(base.act(drive, text, host, at));
+        if held.commit_all(vec![event], head.size)? == Committed::Written {
+            break;
+        }
+        if Instant::now() >= until {
+            return Err(format!(
+                "the store {} took another write before each try of this one, for {} seconds",
+                held.id(),
+                WAIT.as_secs()
+            ));
+        }
+    }
     let recorded = Recorded {
         text: text.to_string(),
         host: host.to_string(),
@@ -568,12 +592,9 @@ mod tests {
             ("limit = 4096\n", "2026-11-19T09:00:00Z"),
             (old, "2026-11-19T09:05:00Z"),
         ] {
-            held.commit(Event::SettingsSet(v1::SettingsSet {
-                at: v1::At(at.into()),
-                host: v1::Host("deneb".into()),
-                text: text.into(),
-            }))
-            .unwrap();
+            let base = Base::unsigned(&held.acts().unwrap(), held.head().unwrap());
+            held.commit(Event::SettingsSet(base.act("local", text, "deneb", at)))
+                .unwrap();
         }
         held.shut();
 

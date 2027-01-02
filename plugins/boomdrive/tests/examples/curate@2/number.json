@@ -1,0 +1,27 @@
+{
+  "joins": [
+    { "signal": "palette/dlv-c0123456789abcdef0123456789abcde#1", "intent": "the-shop-keeps-an-order-for-some-days" }
+  ],
+  "attaches": [],
+  "chores": [],
+  "others": [],
+  "intents": [
+    {
+      "name": "the-shop-keeps-an-order-for-some-days",
+      "subject": "The shop keeps an order for a set number of days",
+      "brief": "> The shop keeps an order for some days\n\n<@mbr-01jz8q4x>, 2026-01-05 09:00 UTC, palette/dlv-c0123456789abcdef0123456789abcde#1"
+    }
+  ],
+  "elaborations": [
+    {
+      "subject": "How long an order is kept",
+      "kind": "ruling",
+      "intents": ["the-shop-keeps-an-order-for-some-days"],
+      "claims": [],
+      "why": "The words say some days and give no number.",
+      "questions": [
+        { "id": "days", "text": "How many days should the shop keep an order?", "answer": "number", "unit": "days", "least": 1, "most": 30, "start": 7 }
+      ]
+    }
+  ]
+}
